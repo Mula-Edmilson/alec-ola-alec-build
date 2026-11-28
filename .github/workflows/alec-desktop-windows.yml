@@ -227,11 +227,15 @@ jobs:
             $expectedStartup = '"' + $app.FullName + '"'
             $startup = $null
             for ($i=0; $i -lt 20; $i++) {
-              $startup = Get-ItemPropertyValue -Path $runKey -Name ALEC -ErrorAction SilentlyContinue
+              $startup = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run', 'ALEC', $null)
               if ($startup -eq $expectedStartup) { break }
               Start-Sleep -Seconds 1
             }
-            if ($startup -ne $expectedStartup) { throw 'ALEC independent autostart was not registered to the installed EXE' }
+            if ($startup -ne $expectedStartup) {
+              Write-Host "Expected startup: $expectedStartup; actual: $startup"
+              Get-ChildItem $logs -Filter *.log -ErrorAction SilentlyContinue | Get-Content -Tail 40
+              throw 'ALEC independent autostart was not registered to the installed EXE'
+            }
             Write-Host 'ALEC independent autostart verified against installed executable.'
             if ($env:GITHUB_REF_NAME -eq 'alec-signed-updater') {
               $intro = $false
