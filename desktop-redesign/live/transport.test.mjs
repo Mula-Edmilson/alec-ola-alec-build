@@ -280,3 +280,34 @@ test('Shared agent task cancellation waits for actual turn to stop',async()=>{
  const q=a.call({id:'g',name:'alec_execute_goal',args:{goal:'read file'}});jobs.shift()();await tick();
  assert.equal(a.call({id:'c',name:'alec_cancel_task',args:{task_id:q.task_id}}).state,'cancel_requested');assert.equal(seen.aborted,true);release();await tick();assert.equal(a.call({id:'s',name:'alec_task_status',args:{task_id:q.task_id}}).state,'cancelled');a.close();
 });
+
+
+// 0.5.0 direct native adapter: isolated provider-free regressions.
+test('direct native tools publish real schemas and return the actual result without a second model',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ const observed=[];
+ const core={catalog:name=>name?{name,description:name,schema:{type:'object',properties:{}}}:{tools:[{name:'web_search'},{name:'draw'}]},execute:async(name,args,signal,id)=>{observed.push([name,args,id]);return {output:'actual '+name};}};
+ const a=createDirectLiveActions({core,authorize:()=>true});
+ assert.equal(a.declarations.find(x=>x.name==='web_search').behavior,'NON_BLOCKING');
+ assert.equal(a.declarations.find(x=>x.name==='draw').behavior,undefined);
+ const responses=[];await a.batch([{id:'one',name:'draw',args:{}},{id:'two',name:'web_search',args:{}}],x=>responses.push(...x));
+ assert.equal(responses.find(x=>x.id==='one').response.result.output,'actual draw');
+ assert.equal(responses.find(x=>x.id==='two').response.result.output,'actual web_search');
+ assert.equal((await a.call({id:'one',name:'draw',args:{}})).error,'duplicate_call_not_reexecuted');
+ assert.equal(observed.length,2);a.close();
+});
+test('cancelled native call does not publish a late success and never runs queued cancelled work',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ let release,started=0;const core={catalog:name=>name?{name,description:name,schema:{type:'object'}}:{tools:[{name:'draw'}]},execute:async()=>{started++;await new Promise(r=>{release=r;});return {output:'late'};}};
+ const a=createDirectLiveActions({core,authorize:()=>true});const delivered=[];
+ const pending=a.batch([{id:'first',name:'draw'},{id:'second',name:'draw'}],x=>delivered.push(...x));
+ await new Promise(r=>setImmediate(r));a.cancelCalls(['first','second']);assert.equal(started,1);release();await pending;
+ assert.equal(started,1);assert.deepEqual(delivered,[]);assert.equal(a.pending,0);a.close();
+});
+test('direct native authorization and failures never produce a success receipt',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ let allowed=true,called=0;const core={catalog:name=>name?{name,description:name,schema:{type:'object'}}:{tools:[{name:'open'}]},execute:async()=>{called++;throw Error('not_approved');}};
+ const a=createDirectLiveActions({core,authorize:()=>allowed});
+ assert.equal((await a.call({id:'bad',name:'open'})).status,'failed');
+ allowed=false;assert.equal((await a.call({id:'denied',name:'open'})).error,'permission_revoked');assert.equal(called,1);a.close();
+});
