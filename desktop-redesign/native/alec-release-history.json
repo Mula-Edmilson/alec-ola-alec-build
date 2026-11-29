@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.5.0",
+    "title": "Native Live Intelligence",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Ferramentas nativas no Gemini Live",
+        "text": "O candidato usa directamente o catálogo nativo e as permissões do ALEC, sem delegação obrigatória a outro modelo."
+      },
+      {
+        "kind": "improved",
+        "title": "Actividades durante a conversa",
+        "text": "Chamadas assíncronas, resultados reais e eventos de actividade; áudio e execução seguem percursos independentes."
+      },
+      {
+        "kind": "fixed",
+        "title": "Cancelamento e confirmação",
+        "text": "Evita repetir identificadores de chamadas e distingue pedidos de abertura de janelas efectivamente verificadas. Validação física pendente."
+      }
+    ]
+  },
+  {
     "version": "0.4.5",
     "title": "Shared Agent Runtime",
     "date": null,
