@@ -77,7 +77,8 @@ assert.equal(after(core+'alec-proactive.mjs'),readFileSync(new URL('./alec-proac
 assert.ok(source.includes('alecProactive.tick()')&&source.includes('alec_proactive_settings'),'Proactive native integration missing');
 assert.equal(after(core+'alec-adaptive-memory.mjs'),readFileSync(new URL('./alec-adaptive-memory.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Adaptive memory module integrity mismatch');
 assert.ok(source.includes('tools: textChat ? [] : alecSharedTools()'),'Normal tool-capable agent must use the shared catalogue');
-assert.ok(source.includes('createUnifiedLiveActions({runGoal:alecRunUnifiedGoal')&&source.includes("await prompt(goal,null,'',false,null,false)"),'Live must enter the same normal agent runtime');
+assert.ok(source.includes('createDirectLiveActions({core,context,authorize:authorized')&&source.includes('createLiveCore({registry:alecSharedTools,nativePolicy:true'),'Live must directly invoke the shared native tool catalogue and policy');
+assert.ok(!source.includes('alecLiveActions=createUnifiedLiveActions('),'Desktop Live must not delegate to a second model');
 // Execute the actual transformed catalogue with synthetic tools and every relevant gate combination.
 const catalogueStart=source.indexOf('function alecSharedTools(){');
 const catalogueEnd=source.indexOf('\nasync function alecExtensionPermission',catalogueStart);

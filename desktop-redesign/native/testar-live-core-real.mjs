@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 const root=path.resolve(process.argv[2],'showcase/tauri/sidecar');
 const {createTools}=await import(pathToFileURL(path.join(root,'tools.mjs')).href);
-const {createLiveCore,createUnifiedLiveActions}=await import(pathToFileURL(path.join(root,'alec-live-transport.mjs')).href);
+const {createLiveCore,createUnifiedLiveActions,createDirectLiveActions}=await import(pathToFileURL(path.join(root,'alec-live-transport.mjs')).href);
 const dir=await fs.mkdtemp(path.join(os.homedir(),'alec-live-fixture-'));
 let allow=true,skip=true,asks=0,duplicate=0;const events=[];
 const signal=new AbortController().signal;
@@ -31,6 +31,18 @@ try{
  allow=true;skip=false;await execute('write_file',{path:file,content:'reviewed'});assert.equal(asks,1);assert.equal(duplicate,0);
  assert.equal(events.filter(e=>e[0]==='start').length,events.filter(e=>e[0]==='end').length);
  console.log('Legacy low-level native tools regression: read, list, write/readback, command and permissions verified.');
+ const directCore=createLiveCore({registry:()=>tools,nativePolicy:true,actionsAllowed:()=>allow,skipAllow:()=>allow&&skip,schema:()=>({type:'object'}),confirm:async()=>false});
+ const direct=createDirectLiveActions({core:directCore,authorize:()=>true});
+ try{
+  const read=await direct.call({id:'real-read',name:'read_file',args:{path:file}});
+  assert.equal(read.result.output,'reviewed');
+  const result=await direct.call({id:'real-command',name:'run_command',args:{command:'echo ALEC_DIRECT_NATIVE_EXECUTION'}});
+  assert.match(result.result.output,/ALEC_DIRECT_NATIVE_EXECUTION/);
+  allow=false;
+  const denied=await direct.call({id:'real-denied',name:'write_file',args:{path:file,content:'forbidden'}});
+  assert.equal(denied.status,'failed');assert.equal(await fs.readFile(file,'utf8'),'reviewed');
+ }finally{direct.close();allow=true;}
+ console.log('Direct native adapter: actual native read, command and denied write verified.');
  // Test the real prepared channel-to-prompt adapter, with the model loop represented by a deterministic
  // fixture using the same actual native tool objects. No claim of a live Gemini/provider integration test.
  const side=await fs.readFile(path.join(root,'sidekick.mjs'),'utf8');

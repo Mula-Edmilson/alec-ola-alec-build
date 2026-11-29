@@ -311,3 +311,23 @@ test('direct native authorization and failures never produce a success receipt',
  assert.equal((await a.call({id:'bad',name:'open'})).status,'failed');
  allowed=false;assert.equal((await a.call({id:'denied',name:'open'})).error,'permission_revoked');assert.equal(called,1);a.close();
 });
+
+
+test('direct native websocket handles audio while a slow tool runs; duplicate pending id is not replayed',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ const ws=new Fake(),events=[];let release,started=0;
+ const core={catalog:name=>name?{name,description:name,schema:{type:'object'}}:{tools:[{name:'web_search'}]},execute:async()=>{started++;await new Promise(r=>{release=r;});return {output:'observed search result'};}};
+ const actions=createDirectLiveActions({core,authorize:()=>true});
+ const session=createLiveSession({apiKey:'fixture',model:'gemini-3.8-live',socket:()=>ws,actions,emit:e=>events.push(e)});
+ try{
+  ws.dispatchEvent(new Event('open'));assert.equal(ws.sent[0].setup.tools[0].functionDeclarations[0].behavior,'NON_BLOCKING');
+  ws.message({setupComplete:{}});await tick();
+  const call={toolCall:{functionCalls:[{id:'unique',name:'web_search',args:{}}]}};
+  ws.message(call);await tick();assert.equal(started,1);
+  ws.message(call);ws.message({serverContent:{modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:'AAAAAA=='}}]}}});await tick();
+  assert.equal(started,1);assert.ok(events.some(e=>e.type==='audio'));assert.ok(!ws.sent.some(m=>m.toolResponse));
+  release();await tick();await tick();
+  const results=ws.sent.filter(m=>m.toolResponse);assert.equal(results.length,1);
+  assert.equal(results[0].toolResponse.functionResponses[0].response.result.output,'observed search result');
+ }finally{session.close();actions.close();}
+});

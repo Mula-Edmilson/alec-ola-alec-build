@@ -62,9 +62,9 @@ export function createLiveSession({apiKey,model,voice='Charon',socket=url=>new W
    const calls=m.toolCall.functionCalls;
    if(!Array.isArray(calls)||calls.length<1||calls.length>8||calls.some(c=>!c||typeof c.id!=='string'||!c.id||c.id.length>128||typeof c.name!=='string'||c.name.length>80)){close('invalid_tool_call');return;}
    if(actions.nativeDirect){
-    for(const c of calls)socketCalls.add(c.id);
-    emit({type:'thinking'});
-    actions.batch(calls,results=>{
+    const fresh=calls.filter(c=>{if(socketCalls.has(c.id))return false;socketCalls.add(c.id);return true;});
+    if(fresh.length)emit({type:'thinking'});
+    actions.batch(fresh,results=>{
      const functionResponses=results.filter(r=>socketCalls.delete(r.id));
      if(!closed&&functionResponses.length)send({toolResponse:{functionResponses}});
     }).catch(()=>close('tool_dispatch_error'));
