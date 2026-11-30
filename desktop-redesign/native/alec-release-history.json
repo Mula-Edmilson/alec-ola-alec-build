@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.6.2",
+    "title": "Universal Inbox",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Central de notificações",
+        "text": "Histórico local opcional, filtros por aplicação, lidas e prioritárias, e gestão de registos."
+      },
+      {
+        "kind": "improved",
+        "title": "Prioridades por aplicação",
+        "text": "Normal, prioritária ou silenciosa, sem depender de modelos de IA."
+      },
+      {
+        "kind": "improved",
+        "title": "Privacidade",
+        "text": "Somente metadados Android; histórico limitado a 200 registos e sete dias. Windows nativo pendente."
+      }
+    ]
+  },
+  {
     "version": "0.6.1",
     "title": "Connected Intelligence V2 — Spotify",
     "date": null,
