@@ -289,7 +289,7 @@ test('direct native tools publish real schemas and return the actual result with
  const core={catalog:name=>name?{name,description:name,schema:{type:'object',properties:{}}}:{tools:[{name:'web_search'},{name:'draw'}]},execute:async(name,args,signal,id)=>{observed.push([name,args,id]);return {output:'actual '+name};}};
  const a=createDirectLiveActions({core,authorize:()=>true});
  assert.equal(a.declarations.find(x=>x.name==='web_search').behavior,'NON_BLOCKING');
- assert.equal(a.declarations.find(x=>x.name==='draw').behavior,undefined);
+ assert.equal(a.declarations.find(x=>x.name==='draw').behavior,'NON_BLOCKING');
  const responses=[];await a.batch([{id:'one',name:'draw',args:{}},{id:'two',name:'web_search',args:{}}],x=>responses.push(...x));
  assert.equal(responses.find(x=>x.id==='one').response.result.output,'actual draw');
  assert.equal(responses.find(x=>x.id==='two').response.result.output,'actual web_search');
