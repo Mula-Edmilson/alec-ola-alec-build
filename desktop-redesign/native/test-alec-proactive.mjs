@@ -96,3 +96,12 @@ test('Connections: muted app still enters inbox without alert',async()=>{
  try{c.configure({social:true});const id='e'.repeat(32);await writeFile(join(dir,'event-'+id+'.json'),JSON.stringify({id,app:'com.spotify.music',at:Date.now()/1000}));assert.equal(await c.tick(),true);assert.equal(notes.length,0);assert.equal(inbox.snapshot().unread,1);}
  finally{await rm(dir,{recursive:true,force:true});}
 });
+
+
+test('Inbox: Microsoft metadata source and opt-in preference suggestions',async()=>{
+ const {createInbox}=await import('./alec-proactive.mjs');const at=Date.now();const i=createInbox({now:()=>at});
+ i.configure({learning:true});
+ for(let x=0;x<3;x++){i.add([{app:'Outlook',source:'microsoft',count:1,at}]);i.read(i.snapshot().records.find(r=>!r.read).id);}
+ assert.deepEqual(i.snapshot().suggestions,[{app:'Outlook',count:3}]);assert.equal(i.priority('Outlook'),'normal');
+ assert.equal(i.snapshot().records[0].source,'microsoft');i.configure({learning:false});assert.deepEqual(i.snapshot().suggestions,[]);
+});

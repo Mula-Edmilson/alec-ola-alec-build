@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.6.4",
+    "title": "Microsoft & Social Intelligence",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Outlook",
+        "text": "Monitorização de mensagens por ler através de Microsoft Graph."
+      },
+      {
+        "kind": "new",
+        "title": "Microsoft Calendar",
+        "text": "Agenda principal e lembretes locais."
+      },
+      {
+        "kind": "improved",
+        "title": "Social Intelligence",
+        "text": "Sugestões locais de prioridades com autorização explícita, sem alterações automáticas."
+      }
+    ]
+  },
+  {
     "version": "0.6.3",
     "title": "Google Workspace Intelligence",
     "date": null,
