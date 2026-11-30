@@ -331,3 +331,39 @@ test('direct native websocket handles audio while a slow tool runs; duplicate pe
   assert.equal(results[0].toolResponse.functionResponses[0].response.result.output,'observed search result');
  }finally{session.close();actions.close();}
 });
+
+
+test('shared reliable registry: transient reads retry once, mutations and refusals never retry, receipts distinguish effects',async()=>{
+ const {createReliableRegistry,restrictedConversationRequest}=await import('./transport.mjs');
+ const params={safeParse:a=>({success:true,data:a})};
+ let reads=0,writes=0,opens=0,blocked=0,text='initial',rows=[];
+ const tools=[
+ {name:'read_file',parameters:params,execute:async()=>{reads++;if(reads===1)throw Object.assign(Error('connection reset'),{code:'ECONNRESET'});return text;}},
+ {name:'write_file',parameters:params,execute:async a=>{writes++;if(a.content==='fail')throw Object.assign(Error('timeout'),{code:'ETIMEDOUT'});text=a.content;return 'wrote';}},
+ {name:'open',parameters:params,execute:async()=>{opens++;return 'Opened';}},
+ {name:'list_files',parameters:params,execute:async()=>{blocked++;throw Object.assign(Error('Blocked for safety: permission denied'),{code:'EAGAIN'});}}
+ ];
+ const r=createReliableRegistry({registry:()=>tools,record:x=>rows.push(x),sleep:async()=>{}});
+ const get=n=>r.tools().find(t=>t.name===n),ctx={signal:new AbortController().signal,toolCallId:'t'};
+ assert.equal(await get('read_file').execute({},ctx),'initial');assert.equal(reads,2);
+ assert.match(await get('write_file').execute({path:'x',content:'ok'},ctx),/Escrita verificada/);
+ await assert.rejects(get('write_file').execute({path:'x',content:'fail'},ctx),/timeout/);assert.equal(writes,2);
+ assert.match(await get('open').execute({},ctx),/efeito externo não foi confirmado/);assert.equal(opens,1);
+ await assert.rejects(get('list_files').execute({},ctx),/Blocked/);assert.equal(blocked,1);
+ assert.ok(rows.some(x=>x.state==='retrying'));assert.ok(rows.some(x=>x.state==='verified'));assert.ok(rows.some(x=>x.state==='effect_unverified'));
+ assert.equal(restrictedConversationRequest('Olá Alec, abre a calculadora'),true);
+ assert.equal(restrictedConversationRequest('podes verificar os ficheiros?'),true);
+ assert.equal(restrictedConversationRequest('notícias de hoje'),true);
+ assert.equal(restrictedConversationRequest('como abrir uma aplicação?'),false);
+ assert.equal(restrictedConversationRequest('explica o que é um computador'),false);
+ assert.equal(restrictedConversationRequest('olá'),false);
+ assert.equal(restrictedConversationRequest('o que é isto?',{image:true}),true);
+});
+test('read retry stops on cancellation and never repeats a structured failure',async()=>{
+ const {createReliableRegistry}=await import('./transport.mjs');let count=0;const ac=new AbortController();
+ const t={name:'read_file',execute:async()=>{count++;throw Error('timeout');}};
+ const r=createReliableRegistry({registry:()=>[t],sleep:async()=>ac.abort()});
+ await assert.rejects(r.tools()[0].execute({}, {signal:ac.signal}),/cancelled/);assert.equal(count,1);
+ const r2=createReliableRegistry({registry:()=>[{name:'read_file',execute:async()=>{count++;return {ok:false};}}]});
+ await assert.rejects(r2.tools()[0].execute({}),/native_tool_failed/);assert.equal(count,2);
+});

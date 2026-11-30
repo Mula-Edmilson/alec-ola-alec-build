@@ -363,6 +363,71 @@ export const CORE_LIVE_TOOLS=Object.freeze({
  snooze_reminder:'action',schedule_job:'action',update_job:'action',list_jobs:'private',
  start_focus:'action',stop_focus:'action'
 });
+
+// Shared execution reliability: retry only explicitly transient, side-effect-free reads.
+// Never retry a mutation or denied/cancelled request, even if a provider labels it transient.
+const SAFE_READ_RETRY=new Set(['list_files','read_file','search_files','list_windows','desktop_snapshot','web_search','web_fetch','sigma_search','sigma_list']);
+const transientReadError=e=>{
+ const message=String(e?.message||'');
+ if(/denied|permission|not.approved|said no|blocked|for safety|cancel|abort|unauthori[sz]ed|forbidden|invalid|not found|no such|ENOENT/i.test(message)||['AbortError','TimeoutError'].includes(e?.name)&&e?.name==='AbortError')return false;
+ return ['EAGAIN','EBUSY','ETIMEDOUT','ECONNRESET','ECONNREFUSED','EAI_AGAIN'].includes(e?.code)||/\b(?:temporarily unavailable|connection reset|timed out|timeout|HTTP 502|HTTP 503|HTTP 504)\b/i.test(message);
+};
+function reliableFailure(v){return !!(v&&typeof v==='object'&&(v.isError===true||v.ok===false||v.success===false||v.error));}
+const evidenceNote='O pedido nativo retornou, mas o efeito externo não foi confirmado. Não afirmes sucesso sem uma observação independente.';
+export function restrictedConversationRequest(text,{image=false}={}){
+ if(image)return true;
+ const s=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ // Explicit user request, not hypothetical/explanatory questions or incidental words.
+ if(/^(?:como|porque|por que|o que|qual a diferenca|explica|ensina|how|why|what is|explain)\b/.test(s))return false;
+ if(/^(?:(?:ola|alec|por favor|please)[, !]*\s*)*(?:(?:podes?|consegues?|quero que|preciso que|can you|could you)\s+)?(?:abre|abrir|fecha|fechar|executa|executar|instala|instalar|desinstala|cria|criar|apaga|apagar|elimina|move|copia|copiar|procura|procurar|pesquisa|pesquisar|verifica|verificar|consulta|consultar|acede|acessa|aceder|acessar|mostra|mostre|le|ler|leia|desenha|desenhar|tira|captura|open|close|run|install|search|check|read|delete|move|copy|draw|capture)\b/.test(s))return true;
+ return /\b(?:noticias|news|cotacao|preco|precos|resultado|resultados|meteorologia|tempo|weather|score|scores|exchange rate|stock price|presidente|president)\b.{0,75}\b(?:hoje|agora|actual|atual|actualmente|atualmente|mais recente|ultim[oa]s?|today|now|latest|current)\b|\b(?:hoje|agora|actualmente|atualmente|latest|current|today)\b.{0,75}\b(?:noticias|news|cotacao|preco|precos|resultado|resultados|meteorologia|tempo|weather|score|scores|presidente|president)\b/i.test(s);
+}
+export function createReliableRegistry({registry,allowed=()=>true,available=()=>true,record=()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+ if(typeof registry!=='function')throw Error('native_registry_required');
+ const cached=new WeakMap();
+ const report=x=>{try{record(x);}catch{}};
+ async function execute(t,args,ctx={}){
+  const signal=ctx.signal,tool=t.name;const id=String(ctx.toolCallId||'').slice(0,100);
+  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool))throw Error('permission_revoked');};
+  ready();
+  let result;
+  for(let attempt=1;attempt<=2;attempt++){
+   try{
+    ready();result=await t.execute(args,ctx);
+    if(reliableFailure(result))throw Error('native_tool_failed');
+    ready();break;
+   }catch(e){
+    const retry=attempt===1&&SAFE_READ_RETRY.has(tool)&&!signal?.aborted&&available(tool)&&transientReadError(e);
+    report({tool,id,state:retry?'retrying':'failed',attempt});
+    if(!retry)throw e;
+    await sleep(250);
+   }
+  }
+  if(tool==='write_file'){
+   let verified=false;
+   const reader=registry().find(x=>x.name==='read_file');
+   try{ready();if(allowed()&&reader&&available('read_file')&&typeof args?.content==='string'){const parsed=reader.parameters.safeParse({path:args.path});if(parsed.success){const actual=await reader.execute(parsed.data,{...ctx,toolCallId:id+'-verify',toolName:'read_file'});verified=actual===args.content;}}}catch{}
+   ready();report({tool,id,state:verified?'verified':'effect_unverified'});
+   return verified?'Escrita verificada por leitura independente do conteúdo exacto.':'Escrita solicitada; leitura independente não confirmou o conteúdo. '+evidenceNote;
+  }
+  if(tool==='open'){
+   report({tool,id,state:'effect_unverified'});
+   return (typeof result==='string'?result+'\n':'')+evidenceNote+' Verifica com list_windows quando aplicável.';
+  }
+  if(tool==='run_command'){
+   report({tool,id,state:'returned'});
+   return typeof result==='string'?result+'\n[Execução] O comando retornou. Isto não comprova efeitos externos; verifica-os quando o pedido o exigir.':result;
+  }
+  report({tool,id,state:'returned'});
+  return result;
+ }
+ function wrap(t){
+  if(cached.has(t))return cached.get(t);
+  const next={...t,execute:(args,ctx)=>execute(t,args,ctx)};cached.set(t,next);return next;
+ }
+ return Object.freeze({tools:()=>registry().filter(t=>available(t.name)).map(wrap)});
+}
+
 export function createLiveCore({registry,available=()=>true,confirm=async()=>false,actionsAllowed=()=>false,nativePolicy=false,skipAllow=()=>false,invoke=(tool,args,ctx)=>tool.execute(args,ctx),schema=t=>t.rawInputSchema,redact=s=>s,sendImage=()=>false}={}){
  if(typeof registry!=='function')throw Error('Native registry unavailable');
  const extra=name=>name==='alec_webcam_capture'||name.startsWith('alec_agent_');
@@ -387,7 +452,7 @@ export function createLiveCore({registry,available=()=>true,confirm=async()=>fal
   if(signal.aborted||!available(name)||(mode==='action'&&!actionsAllowed()))throw Error('permission_revoked');
   const result=await invoke(t,valid.data,{signal,toolCallId,toolName:name});
   if(signal.aborted)throw Error('cancelled');
-  if(result&&typeof result==='object'&&(result.isError===true||result.ok===false||result.success===false||result.error))throw Error('native_tool_failed');
+  if(reliableFailure(result))throw Error('native_tool_failed');
   if(name==='take_screenshot'||name==='alec_webcam_capture'){
    const images=Array.isArray(result?.content)?result.content.filter(x=>x?.type==='image'):[];
    const frame=images[0];if(images.length!==1||frame.mediaType!=='image/jpeg'||typeof frame.data!=='string'||frame.data.length>700000||!/^[A-Za-z0-9+/]+={0,2}$/.test(frame.data))throw Error('image_unavailable');
@@ -493,8 +558,9 @@ export function createDirectLiveActions({core,context,authorize,changed=()=>{},s
     if(signal.aborted||closed)return {error:'cancelled',status:'effect_unknown'};
     // Preserve an actual failure category without reflecting arbitrary exception text or secrets into cloud.
     const msg=String(err?.message||'');
+    const category=/said no|not.approved|denied|blocked for safety|permission|forbidden/i.test(msg)?'not_approved':/no such|not found|ENOENT/i.test(msg)?'target_not_found':transientReadError(err)?'transient_read_failed':null;
     const known=/^(invalid_native_arguments|native_actions_disabled|not_approved|permission_revoked|tool_unavailable|native_tool_failed|image_unavailable|image_not_sent|argument_limit|cancelled)$/;
-    return {error:known.test(msg)?msg:'native_execution_failed',status:'failed',note:'The operation did not return a verified result. Do not claim success.'};
+    return {error:known.test(msg)?msg:category||'native_execution_failed',status:'failed',note:category==='not_approved'?'Permission denied or protected operation. Stop; do not bypass.':category==='target_not_found'?'Target not found. If permitted, inspect a different path or tool.': 'The operation did not return a verified result. Do not claim success. For a failed mutation verify existing state before any further attempt.'};
    }
   });
   // Local confirmations and stateful desktop operations remain serialized. Audio is never queued here.

@@ -23,6 +23,11 @@
         "kind": "improved",
         "title": "Estabilidade",
         "text": "Testes de geometria e navegação para as ligações. Validação física ainda necessária."
+      },
+      {
+        "kind": "fixed",
+        "title": "Core Intelligence & Reliability",
+        "text": "Execução nativa partilhada com retentativa limitada de leituras transitórias, recibos locais, leitura de verificação após escrita e bloqueio de pedidos de execução explícitos no modelo de conversa."
       }
     ]
   },
