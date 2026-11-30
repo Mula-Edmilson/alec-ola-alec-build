@@ -35,7 +35,7 @@
   }catch{await result(null);}finally{if(s.camera===c)cancelCamera(s,id);}
  }
  function cleanup(s,notify=false,reason='stopped'){
-  if(active!==s)return;cancelCamera(s);active=null;clearInterval(s.heartbeat);clearInterval(s.playbackTimer);clearTimeout(s.startDeadline);
+  if(active!==s)return;cancelCamera(s);active=null;clearInterval(s.heartbeat);clearInterval(s.playbackTimer);if(s.animation!=null)cancelAnimationFrame(s.animation);clearTimeout(s.startDeadline);
   s.stream?.getTracks().forEach(t=>t.stop());s.node?.disconnect();s.source?.disconnect();flush(s);s.ctx?.close().catch(()=>{});
   R.alecNativeLiveVisual=null;R.alecNativeLiveSession=null;R.alecLiveRelease?.();
   if(reason!=='stopped')R.alecLiveStatus?.(reason);
@@ -92,11 +92,10 @@
    source.onended=()=>{s.playing.delete(source);if(active===s){drain(s);refresh(s);}};
   }}catch{cleanup(s,true,'playback_failed');}
  }
- function animate(){requestAnimationFrame(animate);const s=active;if(!s)return;let mode=modeOf(s),level=s.mic||0;
-  if(s.playing.size&&s.analyser){const buf=new Float32Array(s.analyser.fftSize);s.analyser.getFloatTimeDomainData(buf);let sum=0;for(const x of buf)sum+=x*x;level=Math.min(1,Math.sqrt(sum/buf.length)*5);mode=s.ready?'talk':'think';}
+ function animate(s){if(active!==s)return;s.animation=requestAnimationFrame(()=>animate(s));let mode=modeOf(s),level=s.mic||0;
+  if(s.playing.size&&s.analyser){const buf=s.meter??=new Float32Array(s.analyser.fftSize);s.analyser.getFloatTimeDomainData(buf);let sum=0;for(const x of buf)sum+=x*x;level=Math.min(1,Math.sqrt(sum/buf.length)*5);mode=s.ready?'talk':'think';}
   visual(s,mode,level);
  }
- requestAnimationFrame(animate);
  R.alecNativeLiveStop=()=>{if(active)cleanup(active,true);};
  R.alecNativeLiveResume=()=>{if(active?.waitingGesture){capture(active);return true;}return false;};
  window.__alecNativeLive=event=>{
@@ -106,7 +105,7 @@
    const s={id:event.session,playing:new Set(),pending:[],pendingBytes:0,frames:[],next:0,ready:false,epoch:0,lastPong:performance.now(),mic:0,thinking:true,running:false,turnEnded:false};active=s;R.alecNativeLiveSession=s.id;R.alecLivePin?.();visual(s,'think');
    s.startDeadline=setTimeout(()=>cleanup(s,true,'audio_start_timeout'),20000);
    s.heartbeat=setInterval(()=>{if(performance.now()-s.lastPong>20000){cleanup(s,true,'sidecar_unavailable');return;}send(s,'alec_native_live_ping',{playing:s.playing.size>0||s.pending.length>0}).catch(()=>cleanup(s,true,'ipc_failed'));},3000);
-   s.playbackTimer=setInterval(()=>drain(s),50);capture(s);return;
+   s.animation=requestAnimationFrame(()=>animate(s));s.playbackTimer=setInterval(()=>{if(s.pending.length)drain(s);},50);capture(s);return;
   }
   const s=active;if(!s||s.id!==event.session)return;
   if(event.type==='pong'){s.lastPong=performance.now();return;}

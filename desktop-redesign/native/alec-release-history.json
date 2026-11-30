@@ -33,6 +33,11 @@
         "kind": "fixed",
         "title": "Live Experience",
         "text": "Estados da Orb sincronizados com áudio e actividade reais, limpeza de áudio antigo em reconexões e desenho nativo não bloqueante com legendas identificadas correctamente."
+      },
+      {
+        "kind": "improved",
+        "title": "Performance & Optimization",
+        "text": "Animação Live apenas durante a sessão, reutilização do medidor de áudio, mensagens de estado sem duplicação e limpezas de disco de integrações desactivadas menos frequentes."
       }
     ]
   },

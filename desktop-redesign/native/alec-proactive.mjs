@@ -130,18 +130,26 @@ const EVENT_FILE=/^event-([a-f0-9]{32})\.json$/;
 const SEEN_FILE=/^seen-([a-f0-9]{32})\.json$/;
 const SOCIAL_TTL=600000;
 export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Data','social-v1'),now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{},receive=()=>{},priority=()=> 'normal',duplicate=()=>false}={}){
- let enabled=false,voice=false,busy=false,revision=0,recent=[],last=0,issue=null;
+ let enabled=false,voice=false,busy=false,revision=0,recent=[],last=0,issue=null,nextDisabledSweep=-Infinity;
  const marker=path.join(dir,'enabled');
  const snapshot=()=>({enabled,voice,recent:structuredClone(recent),last,issue});
- const configure=value=>{const on=value?.social===true,spoken=value?.socialVoice===true;if(on!==enabled){revision++;recent=[];last=0;}enabled=on;voice=spoken;};
+ const configure=value=>{const on=value?.social===true,spoken=value?.socialVoice===true;if(on!==enabled){revision++;recent=[];last=0;nextDisabledSweep=-Infinity;}enabled=on;voice=spoken;};
  async function tick(){
-  if(busy)return false;busy=true;const generation=revision;
+  if(busy||(!enabled&&now()<nextDisabledSweep))return false;busy=true;const generation=revision;
   try{
    if(!enabled){
-    try{const st=await fs.lstat(dir);if(!st.isDirectory()||st.isSymbolicLink())return false;
-      await fs.unlink(marker).catch(()=>{});
-      for(const name of await fs.readdir(dir))if(EVENT_FILE.test(name)||SEEN_FILE.test(name))await fs.unlink(path.join(dir,name)).catch(()=>{});
-    }catch{}return false;
+    // Revoke immediately on disable, then do a low-frequency safety sweep.
+    // Retain two-second retries if cleanup fails, and never touch a symlinked directory.
+    try{
+      const st=await fs.lstat(dir);if(!st.isDirectory()||st.isSymbolicLink())return false;
+      if(enabled||revision!==generation)return false;
+      await fs.unlink(marker).catch(e=>{if(e.code!=='ENOENT')throw e;});
+      for(const name of await fs.readdir(dir)){
+       if(enabled||revision!==generation)return false;
+       if(EVENT_FILE.test(name)||SEEN_FILE.test(name))await fs.unlink(path.join(dir,name)).catch(e=>{if(e.code!=='ENOENT')throw e;});
+      }
+      if(!enabled&&revision===generation)nextDisabledSweep=now()+60000;
+    }catch(e){if(e.code==='ENOENT'&&!enabled&&revision===generation)nextDisabledSweep=now()+60000;}return false;
    }
    await fs.mkdir(dir,{recursive:true,mode:0o700});
    const d=await fs.lstat(dir);if(!d.isDirectory()||d.isSymbolicLink())throw Error('directory');

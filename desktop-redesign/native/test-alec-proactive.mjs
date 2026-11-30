@@ -105,3 +105,19 @@ test('Inbox: Microsoft metadata source and opt-in preference suggestions',async(
  assert.deepEqual(i.snapshot().suggestions,[{app:'Outlook',count:3}]);assert.equal(i.priority('Outlook'),'normal');
  assert.equal(i.snapshot().records[0].source,'microsoft');i.configure({learning:false});assert.deepEqual(i.snapshot().suggestions,[]);
 });
+
+
+test('Disabled Connections sweeps once per minute, revokes immediately on disable, never delays active receipt',async()=>{
+ const {createConnections}=await import('./alec-proactive.mjs');
+ const {mkdtemp,writeFile,readdir,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=await mkdtemp(join(tmpdir(),'alec-idle-'));let t=Date.now();
+ const e=createConnections({dir,now:()=>t});
+ try{
+  await writeFile(join(dir,'enabled'),'1');await e.tick();assert.deepEqual(await readdir(dir),[]);
+  await writeFile(join(dir,'enabled'),'1');t+=2000;await e.tick();assert.deepEqual(await readdir(dir),['enabled']);
+  t+=58000;await e.tick();assert.deepEqual(await readdir(dir),[]);
+  e.configure({social:true});await e.tick();assert.deepEqual(await readdir(dir),['enabled']);
+  e.configure({social:false});await e.tick();assert.deepEqual(await readdir(dir),[]);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
