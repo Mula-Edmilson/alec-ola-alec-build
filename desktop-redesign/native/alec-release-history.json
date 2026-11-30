@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.6.0",
+    "title": "Connected Intelligence",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "ALEC Connections",
+        "text": "Candidato de recepção de metadados de notificações Android seleccionadas, por Bridge e Tailscale."
+      },
+      {
+        "kind": "new",
+        "title": "Alertas locais",
+        "text": "Agrupamento e avisos na Orb, com voz opcional fora de Live. Não inclui conteúdo privado."
+      },
+      {
+        "kind": "improved",
+        "title": "Privacidade",
+        "text": "Autorização em ambos os dispositivos, fila limitada e eliminação de duplicados. Teste físico pendente."
+      }
+    ]
+  },
+  {
     "version": "0.5.0",
     "title": "Native Live Intelligence",
     "date": null,

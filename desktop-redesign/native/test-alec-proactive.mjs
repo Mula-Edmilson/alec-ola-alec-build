@@ -39,3 +39,25 @@ test('manual timeout retries once, background and non-timeout errors never retry
 });
 
 test('second real Windows inventory succeeds after the first, with no context permission',async()=>{if(process.platform!=='win32')return;const r=await sampleSystem({system:true,foreground:false,clipboard:false},{details:true});assert.equal(r.partial,false,'Repeated Windows diagnostic failed: '+(r.providerIssue||r.diskIssue||'unknown'));assert.ok(r.processes.length>0);assert.equal(r.app,null);assert.equal(r.clipSeq,null);});
+
+
+test('Connections: opt-in marker, local metadata, grouping and persistent duplicate claims',async()=>{
+ const {createConnections}=await import('./alec-proactive.mjs');
+ const {mkdtemp,writeFile,readFile,readdir,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const root=await mkdtemp(join(tmpdir(),'alec-social-')),dir=join(root,'social-v1');
+ const notes=[];let idle=false;const e=createConnections({dir,allowed:()=>idle,notify:(...a)=>notes.push(a)});
+ try{
+  assert.equal(await e.tick(),false);e.configure({social:true});await e.tick();
+  assert.equal(await readFile(join(dir,'enabled'),'utf8'),'1');
+  for(const id of ['a'.repeat(32),'b'.repeat(32)])await writeFile(join(dir,'event-'+id+'.json'),JSON.stringify({id,app:'com.instagram.android',at:Date.now()/1000}));
+  const bad='c'.repeat(32);await writeFile(join(dir,'event-'+bad+'.json'),JSON.stringify({id:bad,app:'com.instagram.android',at:Date.now()/1000,body:'private'}));
+  assert.equal(await e.tick(),false);assert.equal(notes.length,0);
+  idle=true;assert.equal(await e.tick(),true);assert.deepEqual(notes,[['Novas notificações: Instagram (2).',false]]);
+  assert.equal(e.snapshot().recent[0].count,2);
+  assert.equal((await readdir(dir)).filter(x=>x.startsWith('seen-')).length,2);
+  await writeFile(join(dir,'event-'+'a'.repeat(32)+'.json'),JSON.stringify({id:'a'.repeat(32),app:'com.instagram.android',at:Date.now()/1000}));
+  assert.equal(await e.tick(),false);assert.equal(notes.length,1);
+  e.configure({social:false});await e.tick();assert.deepEqual(await readdir(dir),[]);assert.equal(e.snapshot().recent.length,0);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

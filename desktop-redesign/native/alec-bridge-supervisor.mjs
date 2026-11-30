@@ -15,13 +15,18 @@ const ASSETS={"bridge/Capturar-Ecra.ps1":"ebbd41cc181568946e6d69f2b083778865322a
 export const auditedPaths = Object.freeze({...Object.fromEntries(Object.entries(HASHES).map(([p,h])=>['bridge/'+p,h])),...ASSETS});
 export function copyAuditedBridge(project,dest){
   if(fs.existsSync(dest))throw Error('Destino do Bridge já existe.');
+  const socialHashes={'bridge/server.py':'13e87d90522413c0f0f317947d50367f9dd3c8af86c6130f3a5eed129911261e','bridge/notifications.py':'e4274c4069f7bef86948245e881e0509144353160fa718355e65bee6cbf724be'};
+  const patchedVision='20db8bd7ccdb8a00ce53844b404098fae56abdcd38b191817bc746f7fc3bd321';
   const all=Object.entries(auditedPaths).map(([rel,hash])=>{
     const p=path.join(project,...rel.split('/'));
     if(!fs.lstatSync(p).isFile())throw Error('Ficheiro V16 indisponível.');
     const data=fs.readFileSync(p);
-    if(createHash('sha256').update(data).digest('hex')!==hash)throw Error('Bridge V16 diferente do ZIP auditado.');
+    const digest=createHash('sha256').update(data).digest('hex');
+    if(digest!==hash&&digest!==socialHashes[rel]&&!(rel==='bridge/vision.py'&&digest===patchedVision))throw Error('Bridge V16 diferente do ZIP auditado.');
     return [rel,data];
   });
+  const socialMatches=all.filter(([rel,data])=>Object.hasOwn(socialHashes,rel)&&createHash('sha256').update(data).digest('hex')===socialHashes[rel]).length;
+  if(socialMatches!==0&&socialMatches!==2)throw Error('Bridge Connections incompleta.');
   fs.mkdirSync(dest,{recursive:false,mode:0o700});
   try{for(const [rel,data] of all){const p=path.join(dest,...rel.split('/'));fs.mkdirSync(path.dirname(p),{recursive:true,mode:0o700});fs.writeFileSync(p,data,{mode:0o600,flag:'wx'});}}
   catch(e){fs.rmSync(dest,{recursive:true,force:true});throw e;}

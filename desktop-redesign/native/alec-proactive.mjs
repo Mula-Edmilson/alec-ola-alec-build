@@ -10,7 +10,7 @@ const run=promisify(execFile);
 // The default diagnostic path no longer compiles C#.
 export const diagnosticTimeout=details=>details?25000:10000;
 export const diagnosticFailure=e=>e?.killed===true?'timeout':e instanceof SyntaxError?'invalid_json':'provider_error';
-export const DEFAULT_SETTINGS=Object.freeze({enabled:false,system:true,foreground:false,clipboard:false,alerts:false});
+export const DEFAULT_SETTINGS=Object.freeze({enabled:false,system:true,foreground:false,clipboard:false,alerts:false,social:false,socialVoice:false});
 export function settings(v){return Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([k,d])=>[k,typeof v?.[k]==='boolean'?v[k]:d]));}
 const pct=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100?Math.round(n):null;
 const name=v=>typeof v==='string'&&/^[\p{L}\p{N}_. ()-]{1,80}$/u.test(v)?v:null;
@@ -118,4 +118,65 @@ export function createProactive({sample=sampleSystem,now=Date.now,allowed=()=>tr
   }catch{return false;}finally{running=false;changed();}
  }
  return {configure,snapshot,tick,clear(){alerts=[];latest=null;seq=null;pressure={cpu:0,ram:0};generation++;changed();}};
+}
+
+
+// ALEC Connections: receives ONLY an allowlisted app identifier, event ID and time
+// from the separately paired Android Bridge. No notification contents or model calls.
+const CONNECTION_APPS=Object.freeze({'com.instagram.android':'Instagram','com.spotify.music':'Spotify','com.whatsapp':'WhatsApp','com.whatsapp.w4b':'WhatsApp Business','com.facebook.katana':'Facebook','com.facebook.orca':'Messenger','org.telegram.messenger':'Telegram','org.thunderdog.challegram':'Telegram X','com.google.android.gm':'Gmail','com.linkedin.android':'LinkedIn','com.google.android.youtube':'YouTube','com.discord':'Discord'});
+const EVENT_FILE=/^event-([a-f0-9]{32})\.json$/;
+const SEEN_FILE=/^seen-([a-f0-9]{32})\.json$/;
+const SOCIAL_TTL=600000;
+export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Data','social-v1'),now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{}}={}){
+ let enabled=false,voice=false,busy=false,revision=0,recent=[],last=0,issue=null;
+ const marker=path.join(dir,'enabled');
+ const snapshot=()=>({enabled,voice,recent:structuredClone(recent),last,issue});
+ const configure=value=>{const on=value?.social===true,spoken=value?.socialVoice===true;if(on!==enabled){revision++;recent=[];last=0;}enabled=on;voice=spoken;};
+ async function tick(){
+  if(busy)return false;busy=true;const generation=revision;
+  try{
+   if(!enabled){
+    try{const st=await fs.lstat(dir);if(!st.isDirectory()||st.isSymbolicLink())return false;
+      await fs.unlink(marker).catch(()=>{});
+      for(const name of await fs.readdir(dir))if(EVENT_FILE.test(name)||SEEN_FILE.test(name))await fs.unlink(path.join(dir,name)).catch(()=>{});
+    }catch{}return false;
+   }
+   await fs.mkdir(dir,{recursive:true,mode:0o700});
+   const d=await fs.lstat(dir);if(!d.isDirectory()||d.isSymbolicLink())throw Error('directory');
+   if(!enabled||revision!==generation)return false;
+   const handle=await fs.open(marker,'wx',0o600).catch(async e=>{if(e.code!=='EEXIST')throw e;const st=await fs.lstat(marker);if(!st.isFile()||st.isSymbolicLink()||st.size!==1)throw Error('marker');return null;});
+   if(handle){try{await handle.writeFile('1');}finally{await handle.close();}}
+   else {if(await fs.readFile(marker,'utf8')!=='1')throw Error('marker');await fs.utimes(marker,new Date(now()),new Date(now()));}
+   if(!enabled||revision!==generation){await fs.unlink(marker).catch(()=>{});return false;}
+   const rows=(await fs.readdir(dir)).filter(n=>EVENT_FILE.test(n)||SEEN_FILE.test(n)).slice(0,1200);
+   const counts=new Map();let received=0;
+   for(const name of rows){
+    if(!enabled||revision!==generation)break;
+    const file=path.join(dir,name);let st;
+    try{st=await fs.lstat(file);}catch{continue;}
+    if(st.isSymbolicLink()||!st.isFile())continue;
+    if(now()-st.mtimeMs>SOCIAL_TTL){await fs.unlink(file).catch(()=>{});continue;}
+    const match=EVENT_FILE.exec(name);
+    if(!match||!allowed()||received>=32)continue;
+    let value;try{if(st.size>512)throw Error('size');value=JSON.parse(await fs.readFile(file,'utf8'));}catch{await fs.unlink(file).catch(()=>{});continue;}
+    if(!value||Object.keys(value).sort().join(',')!=='app,at,id'||value.id!==match[1]||!Object.hasOwn(CONNECTION_APPS,value.app)||typeof value.at!=='number'||!Number.isFinite(value.at)||value.at*1000<now()-SOCIAL_TTL||value.at*1000>now()+60000){await fs.unlink(file).catch(()=>{});continue;}
+    if(!enabled||revision!==generation||!allowed())break;
+    const seen=path.join(dir,'seen-'+match[1]+'.json');
+    try{await fs.lstat(seen);await fs.unlink(file);continue;}catch(e){if(e.code!=='ENOENT')continue;}
+    try{await fs.rename(file,seen);await fs.utimes(seen,new Date(now()),new Date(now()));}catch{continue;}
+    received++;const app=CONNECTION_APPS[value.app];counts.set(app,(counts.get(app)||0)+1);
+   }
+   if(received&&enabled&&revision===generation){
+    const entries=[...counts].map(([app,count])=>({app,count,at:now()}));
+    recent=[...entries,...recent].slice(0,12);last=now();
+    const list=entries.map(e=>e.count===1?e.app:e.app+' ('+e.count+')').join(', ');
+    notify((received===1?'Nova notificação: ':'Novas notificações: ')+list+'.',voice);
+    changed();
+   }
+   if(issue){issue=null;changed();}
+   return !!received;
+  }catch{if(issue!=='queue_unavailable'){issue='queue_unavailable';changed();}return false;}
+  finally{busy=false;}
+ }
+ return {configure,tick,snapshot};
 }
