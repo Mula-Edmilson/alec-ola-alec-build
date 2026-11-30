@@ -8,6 +8,7 @@ const root=path.resolve(process.argv[2]||'upstream');
 const git=(...a)=>execFileSync('git',['-C',root,...a],{encoding:'utf8',maxBuffer:16*1024*1024});
 assert.equal(git('rev-parse','HEAD').trim(),'362645466349f4c520ad453d94a94c2481776c2f');
 const allowed=new Set([
+ 'showcase/tauri/sidecar/tools.mjs',
  'showcase/tauri/sidecar/test/fish.test.mjs',
  'showcase/tauri/src-tauri/build.rs',
  "showcase/tauri/src-tauri/icons/icon.ico","showcase/tauri/src-tauri/icons/32x32.png","showcase/tauri/src-tauri/icons/128x128.png","showcase/tauri/src-tauri/icons/128x128@2x.png","showcase/tauri/src-tauri/icons/icon.png","showcase/tauri/src-tauri/icons/icon.icns",
@@ -66,6 +67,8 @@ const core='showcase/tauri/sidecar/';
 const protectedPaths=git('ls-files','showcase/roamies',core,'showcase/tauri/src-tauri/hands-win','showcase/tauri/src-tauri/voice-win').trim().split('\n').filter(f=>!allowed.has(f));
 assert.ok(protectedPaths.length>30,'Native module inventory incomplete');
 const tools=after(core+'tools.mjs');
+const expectedTools=before(core+'tools.mjs').replace('const drawn = [], shut = [];','const drawn = [], shut = [], voicedCaptions = [];').replace('said.push(...out.map((b) => b.caption));','said.push(...out.map((b) => b.caption));voicedCaptions.push(...out.filter(b=>b.voiced).map(b=>b.caption));').replace('const spoken = said.filter(Boolean);','const spoken = voicedCaptions.filter(Boolean);');
+assert.equal(tools,expectedTools,'Only the three reviewed caption bookkeeping changes are permitted in native tools');
 for(const n of ['draw','take_screenshot','read_window','act_in_app','pointer_drag','read_file','list_files','search_files','write_file','run_command','open','use_skill','install_skill','schedule_job','remember_commitment'])assert.ok(tools.includes("name: '"+n+"'"),'Missing native tool: '+n);
 const source=after(core+'sidekick.mjs');
 assert.equal(after(core+'alec-conversation.mjs'),readFileSync(new URL('./alec-conversation.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Conversation module integrity mismatch');
