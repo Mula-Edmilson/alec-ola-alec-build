@@ -36,6 +36,7 @@ newAllowed.add('showcase/tauri/sidecar/alec-learn.mjs');
 for(const n of ['alec-cloud.mjs','alec-cloud-local.mjs','alec-evolution.mjs'])newAllowed.add('showcase/tauri/sidecar/'+n);
 newAllowed.add('showcase/tauri/sidecar/alec-adaptive-memory.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-proactive.mjs');
+newAllowed.add('showcase/tauri/sidecar/alec-spotify.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-universal.mjs');
 for(const n of ['alec-agent-plans.mjs','alec-browser-adapter.mjs','alec-developer-adapter.mjs','alec-native-agents.mjs'])newAllowed.add('showcase/tauri/sidecar/'+n);
 newAllowed.add('showcase/tauri/sidecar/alec-conversation.mjs');
@@ -74,6 +75,7 @@ assert.ok(after('showcase/panel/panel.js').includes('alecAgentsCard()'),'Agent p
 assert.equal(after(core+'alec-universal.mjs'),readFileSync(new URL('./alec-universal.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Universal module integrity mismatch');
 assert.ok(source.includes('verifyFreeModel(s,raw)')&&source.includes('if(singleMode(config)){turnNamed=null;routeBack();return null;}'),'Free model verification and exclusive route missing');
 assert.equal(after(core+'alec-proactive.mjs'),readFileSync(new URL('./alec-proactive.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Proactive module integrity mismatch');
+assert.equal(after(core+'alec-spotify.mjs'),readFileSync(new URL('./alec-spotify.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Spotify module integrity mismatch');
 assert.ok(source.includes('alecProactive.tick()')&&source.includes('alec_proactive_settings'),'Proactive native integration missing');
 assert.equal(after(core+'alec-adaptive-memory.mjs'),readFileSync(new URL('./alec-adaptive-memory.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Adaptive memory module integrity mismatch');
 assert.ok(source.includes('tools: textChat ? [] : alecSharedTools()'),'Normal tool-capable agent must use the shared catalogue');
