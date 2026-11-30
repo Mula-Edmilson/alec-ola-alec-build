@@ -85,6 +85,18 @@ try{
      assert.deepEqual(errors,[],'JavaScript errors in '+route);
     }catch(e){await page.screenshot({path:path.join(dest,'failure-'+route+'-'+width+'.png')}).catch(()=>{});failures.push({viewport:[width,height],scenario:route,message:e.message,errors:[...errors]});console.error(route+' '+width+'x'+height+': '+e.message);}
    }
+   await open('tab=settings');
+   const settingsTab=id=>page.locator('[data-k="alec070-tab-'+id+'"]');
+   assert.equal(await page.locator('[data-k="alec070-source-google"]').count(),0,'Optional integrations hidden initially');
+   await settingsTab('inbox').click();await measure('#pane-settings','070-inbox');await page.screenshot({path:path.join(dest,'070-inbox-'+width+'.png')});
+   await settingsTab('connections').click();assert.equal(await page.locator('.alec070-source').count(),5);await measure('#pane-settings','070-connections');await page.screenshot({path:path.join(dest,'070-connections-'+width+'.png')});
+   for(const id of ['remote','windows','google','microsoft','spotify']){
+     await page.locator('[data-k="alec070-source-'+id+'"]').click();await measure('#pane-settings','070-'+id);await page.screenshot({path:path.join(dest,'070-'+id+'-'+width+'.png')});
+     await page.locator('[data-k="alec070-connections-back"]').click();
+   }
+   await settingsTab('advanced').click();await measure('#pane-settings','070-advanced');
+   await settingsTab('essential').click();assert.equal(await page.locator('.alec070-source').count(),0);
+   assert.deepEqual(errors,[],'Consolidated settings errors');
    await open('tab=listening');
    const startLive=page.locator('[data-k="alec-live-actions"]');
    assert.equal(await startLive.count(),1,'Exactly one Live start button');

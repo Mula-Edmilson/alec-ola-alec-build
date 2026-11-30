@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.7.0",
+    "title": "Simplification & Stability",
+    "date": null,
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Definições compactas",
+        "text": "Essencial, Inbox, Ligações e Avançado. Apenas uma integração de cada vez."
+      },
+      {
+        "kind": "improved",
+        "title": "Interface profissional",
+        "text": "Hierarquia visual uniforme, estados explícitos e navegação compacta."
+      },
+      {
+        "kind": "fixed",
+        "title": "Receptor Windows",
+        "text": "Menos actualizações redundantes do painel; preserva referência de notificações após falhas transitórias."
+      },
+      {
+        "kind": "improved",
+        "title": "Estabilidade",
+        "text": "Testes de geometria e navegação para as ligações. Validação física ainda necessária."
+      }
+    ]
+  },
+  {
     "version": "0.6.5",
     "title": "Windows Intelligence",
     "date": null,

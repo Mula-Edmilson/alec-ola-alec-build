@@ -28,7 +28,7 @@ export function createWindowsNotifications({read=readWindowsPipe,platform=proces
  }
  async function tick(){
   if(busy||!enabled||!apps.length)return false;
-  busy=true;const epoch=generation;
+  busy=true;const epoch=generation,previousStatus=status,previousPending=pending.size;let received=false;
   try{
    const value=await read();if(epoch!==generation||!enabled)return false;
    if(!value||!['allowed','denied','unspecified','paused','unavailable'].includes(value.status))throw Error('schema');
@@ -39,11 +39,11 @@ export function createWindowsNotifications({read=readWindowsPipe,platform=proces
    if(seen!==null)for(const [id,r] of current){if(seen.has(id)||!apps.includes(r.app)||r.at<now()-600000)continue;counts.set(r.app,(counts.get(r.app)||0)+1);}
    seen=new Set([...(seen||[]),...current.keys()].slice(-8192));status='allowed';last=now();
    for(const [app,count] of counts){
-    const at=now();for(let remaining=count;remaining>0;remaining-=32)receive([{app,at,count:Math.min(remaining,32),source:'windows'}]);
+    received=true;const at=now();for(let remaining=count;remaining>0;remaining-=32)receive([{app,at,count:Math.min(remaining,32),source:'windows'}]);
     if(priority(app)!=='silent'&&!(cross&&duplicate(app,count,'windows',at))){const old=pending.get(app);pending.set(app,{count:Math.min(512,(old?.count||0)+count),at});}
    }
    flush();return true;
-  }catch{if(epoch===generation){status='unavailable';seen=null;pending.clear();}return false;}finally{busy=false;changed();}
+  }catch{if(epoch===generation){status='unavailable';pending.clear();}return false;}finally{busy=false;if(previousStatus!==status||received||previousPending!==pending.size)changed();}
  }
  return {configure,snapshot,tick};
 }
