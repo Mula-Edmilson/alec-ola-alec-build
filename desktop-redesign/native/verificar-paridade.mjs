@@ -92,7 +92,9 @@ const catalogueStart=source.indexOf('function alecSharedTools(){');
 const catalogueEnd=source.indexOf('\nasync function alecExtensionPermission',catalogueStart);
 assert.ok(catalogueStart>=0&&catalogueEnd>catalogueStart,'Shared catalogue missing');
 const names=['read_file','write_file','sigma_search','alec_agent_open','alec_agent_stage','alec_webcam_capture'];
-const fixture=vm.createContext({tools:names.map(name=>({name})),config:{lite:false},LITE_TOOLS:new Set(['read_file']),SIGMA_TOOL_NAMES:new Set(['sigma_search']),alecSigma:{available:()=>fixture.sigma},alecContext:{getStore:()=>fixture.remote},alecLiveLocked:false,sigma:false,remote:null});
+const reliabilityEnabled=source.includes('let alecReliableRegistry=null;');
+const reliability=reliabilityEnabled?await import('../live/transport.mjs'):null;
+const fixture=vm.createContext({alecReliableRegistry:null,createReliableRegistry:reliability?.createReliableRegistry,logLine:()=>{},tools:names.map(name=>({name,execute:async()=>name})),config:{lite:false},LITE_TOOLS:new Set(['read_file']),SIGMA_TOOL_NAMES:new Set(['sigma_search']),alecSigma:{available:()=>fixture.sigma},alecContext:{getStore:()=>fixture.remote},alecLiveLocked:false,sigma:false,remote:null});
 vm.runInContext(source.slice(catalogueStart,catalogueEnd),fixture);
 for(const lite of [false,true])for(const sigma of [false,true])for(const remote of [null,'fixture-device'])for(const live of [false,true]){
  fixture.config.lite=lite;fixture.sigma=sigma;fixture.remote=remote;fixture.alecLiveLocked=live;
