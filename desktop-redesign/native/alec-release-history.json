@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.6.1",
+    "title": "Connected Intelligence V2 — Spotify",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Spotify OAuth",
+        "text": "Candidato com PKCE, retorno local e credenciais no armazenamento seguro."
+      },
+      {
+        "kind": "new",
+        "title": "Controlo de reprodução",
+        "text": "Pesquisa, reprodução, pausa, navegação e fila no painel. Requer Premium; validação real pendente."
+      }
+    ]
+  },
+  {
     "version": "0.6.0",
     "title": "Connected Intelligence",
     "date": null,
