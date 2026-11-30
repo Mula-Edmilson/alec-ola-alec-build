@@ -192,7 +192,7 @@ export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Dat
 
 // Universal Inbox v1: only local metadata. No model calls or OS notification body.
 // Retain at most 200 entries for seven days. Disk persistence is explicitly optional.
-const INBOX_APPS=Object.freeze([...new Set(Object.values(CONNECTION_APPS))]);
+const INBOX_APPS=Object.freeze([...new Set([...Object.values(CONNECTION_APPS),'Google Calendar'])]);
 const INBOX_TTL=7*24*60*60*1000;
 const INBOX_LIMIT=200;
 const allowedPriority=v=>['normal','high','silent'].includes(v);
@@ -203,7 +203,7 @@ export function inboxPriorities(v){
 }
 export function createInbox({file,now=Date.now}={}){
  let records=[],persist=false,priorities={},issue=null;
- const valid=r=>r&&typeof r==='object'&&Object.keys(r).sort().join(',')==='app,at,count,id,read,source'&&typeof r.id==='string'&&/^[a-f0-9-]{36}$/.test(r.id)&&INBOX_APPS.includes(r.app)&&r.source==='android'&&Number.isSafeInteger(r.count)&&r.count>=1&&r.count<=32&&Number.isFinite(r.at)&&r.at<=now()+60000&&r.at>=now()-INBOX_TTL&&typeof r.read==='boolean';
+ const valid=r=>r&&typeof r==='object'&&Object.keys(r).sort().join(',')==='app,at,count,id,read,source'&&typeof r.id==='string'&&/^[a-f0-9-]{36}$/.test(r.id)&&INBOX_APPS.includes(r.app)&&(r.source==='android'||(r.source==='google'&&['Gmail','Google Calendar'].includes(r.app)))&&Number.isSafeInteger(r.count)&&r.count>=1&&r.count<=32&&Number.isFinite(r.at)&&r.at<=now()+60000&&r.at>=now()-INBOX_TTL&&typeof r.read==='boolean';
  function trim(){const seen=new Set();records=records.filter(r=>valid(r)&&!seen.has(r.id)&&seen.add(r.id)).sort((a,b)=>b.at-a.at).slice(0,INBOX_LIMIT);}
  function remove(){
   if(!file)return;
@@ -227,7 +227,7 @@ export function createInbox({file,now=Date.now}={}){
  }
  function add(entries){
   if(!Array.isArray(entries))return;
-  const added=entries.slice(0,32).map(e=>({id:randomUUID(),app:e.app,at:e.at,count:e.count,read:false,source:'android'})).filter(valid);
+  const added=entries.slice(0,32).map(e=>({id:randomUUID(),app:e.app,at:e.at,count:e.count,read:false,source:e.source==='google'?'google':'android'})).filter(valid);
   if(!added.length)return;
   records=[...added,...records];trim();save();
  }

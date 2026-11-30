@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.6.3",
+    "title": "Google Workspace Intelligence",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Gmail",
+        "text": "OAuth Desktop com metadados e monitorização de mensagens por ler."
+      },
+      {
+        "kind": "new",
+        "title": "Google Calendar",
+        "text": "Agenda principal e lembretes 15 minutos antes; somente leitura."
+      },
+      {
+        "kind": "improved",
+        "title": "Universal Inbox",
+        "text": "Integração Google com prioridades locais. Autorização real pendente."
+      }
+    ]
+  },
+  {
     "version": "0.6.2",
     "title": "Universal Inbox",
     "date": null,
