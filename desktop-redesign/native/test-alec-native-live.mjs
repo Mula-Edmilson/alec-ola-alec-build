@@ -23,8 +23,8 @@ test('actual native renderer captures only after activation, plays and interrupt
  try{
  event('start');await new Promise(r=>setImmediate(r));assert.equal(pinned,1);assert.equal(calls.at(-1).type,'alec_native_live_ready');assert.equal(calls.at(-1).echo,true);
  worklet.port.onmessage({data:new ArrayBuffer(2560)});assert.equal(calls.filter(x=>x.type==='alec_native_live_audio').length,0);
- event('ready');assert.equal(cameraOpened,0);const cameraId='01234567-89ab-cdef-0123-456789abcdef';event('camera_request',{request:cameraId});await new Promise(r=>setTimeout(r,800));assert.equal(cameraOpened,1);assert.equal(cameraStopped,1);assert.equal(calls.at(-1).type,'alec_native_live_camera_result');assert.equal(calls.at(-1).jpeg,'/9gBAv/Z');worklet.port.onmessage({data:new ArrayBuffer(2560)});await new Promise(r=>setImmediate(r));assert.equal(calls.at(-1).type,'alec_native_live_audio');assert.equal(calls.at(-1).pcm.length,3416);
- event('audio',{pcm:'AAAAAA=='});assert.deepEqual(playing,['start']);
+ event('ready');assert.equal(R.alecNativeLiveVisual.mode,'listen');event('thinking');assert.equal(R.alecNativeLiveVisual.mode,'think');event('activity',{running:true});assert.equal(R.alecNativeLiveVisual.mode,'execute');event('turn_complete');assert.equal(R.alecNativeLiveVisual.mode,'execute');event('activity',{running:false});assert.equal(R.alecNativeLiveVisual.mode,'listen');event('activity',{running:false});assert.equal(R.alecNativeLiveVisual.mode,'listen');assert.equal(cameraOpened,0);const cameraId='01234567-89ab-cdef-0123-456789abcdef';event('camera_request',{request:cameraId});await new Promise(r=>setTimeout(r,800));assert.equal(cameraOpened,1);assert.equal(cameraStopped,1);assert.equal(calls.at(-1).type,'alec_native_live_camera_result');assert.equal(calls.at(-1).jpeg,'/9gBAv/Z');worklet.port.onmessage({data:new ArrayBuffer(2560)});await new Promise(r=>setImmediate(r));assert.equal(calls.at(-1).type,'alec_native_live_audio');assert.equal(calls.at(-1).pcm.length,3416);
+ event('audio',{pcm:'AAAAAA=='});assert.deepEqual(playing,['start']);assert.equal(R.alecNativeLiveVisual.mode,'talk');
  event('interrupt');assert.deepEqual(playing,['start','stop']);
  // Ten seconds delivered in a burst must not end the live session.
  const chunk=btoa('\0'.repeat(48000));
@@ -33,7 +33,8 @@ test('actual native renderer captures only after activation, plays and interrupt
  const before=playing.filter(x=>x==='start').length;
  audioCtx.currentTime=10;
  event('audio',{pcm:'AAAAAA=='});assert.ok(playing.filter(x=>x==='start').length>before);
- event('reconnecting');assert.equal(released,0);worklet.port.onmessage({data:new ArrayBuffer(2560)});
+ const audioBeforeReconnect=calls.filter(x=>x.type==='alec_native_live_audio').length,stopsBefore=playing.filter(x=>x==='stop').length;
+ event('reconnecting');assert.equal(released,0);assert.equal(R.alecNativeLiveVisual.mode,'think');assert.ok(playing.filter(x=>x==='stop').length>stopsBefore);worklet.port.onmessage({data:new ArrayBuffer(2560)});event('audio',{pcm:'AAAAAA=='});await new Promise(r=>setImmediate(r));assert.equal(calls.filter(x=>x.type==='alec_native_live_audio').length,audioBeforeReconnect);assert.equal(R.alecNativeLiveVisual.mode,'think');
  event('ready');event('context_reset');assert.deepEqual(notices,['context_reset']);event('interrupt');assert.equal(tracks.length,0);
  ctx.window.__alecNativeLive({session:'stale',type:'closed'});assert.equal(tracks.length,0);
  event('closed',{reason:'policy_or_quota'});assert.deepEqual(notices,['context_reset','policy_or_quota']);assert.equal(tracks.length,1);assert.equal(closed,1);assert.equal(released,1);assert.equal(R.alecNativeLiveSession,null);

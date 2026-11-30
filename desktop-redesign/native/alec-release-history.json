@@ -28,6 +28,11 @@
         "kind": "fixed",
         "title": "Core Intelligence & Reliability",
         "text": "Execução nativa partilhada com retentativa limitada de leituras transitórias, recibos locais, leitura de verificação após escrita e bloqueio de pedidos de execução explícitos no modelo de conversa."
+      },
+      {
+        "kind": "fixed",
+        "title": "Live Experience",
+        "text": "Estados da Orb sincronizados com áudio e actividade reais, limpeza de áudio antigo em reconexões e desenho nativo não bloqueante com legendas identificadas correctamente."
       }
     ]
   },

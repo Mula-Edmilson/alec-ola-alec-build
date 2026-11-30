@@ -367,3 +367,18 @@ test('read retry stops on cancellation and never repeats a structured failure',a
  const r2=createReliableRegistry({registry:()=>[{name:'read_file',execute:async()=>{count++;return {ok:false};}}]});
  await assert.rejects(r2.tools()[0].execute({}),/native_tool_failed/);assert.equal(count,2);
 });
+
+
+test('native drawing and app walkthroughs are non-blocking declarations and drawing receipts retain partial overlay evidence',async()=>{
+ const {createLiveCore,createDirectLiveActions}=await import('./transport.mjs');
+ const params={safeParse:a=>({success:true,data:a})};
+ const tools=[{name:'draw',parameters:params,rawInputSchema:{type:'object'},execute:async()=> 'Drew a ring. Stopped before beat 2: no target. On screen now: ring.'},{name:'act_in_app',parameters:params,rawInputSchema:{type:'object'},execute:async()=> 'returned'}];
+ const core=createLiveCore({registry:()=>tools,nativePolicy:true});
+ const actions=createDirectLiveActions({core,authorize:()=>true});
+ try{
+  assert.equal(actions.declarations.find(d=>d.name==='draw').behavior,'NON_BLOCKING');
+  assert.equal(actions.declarations.find(d=>d.name==='act_in_app').behavior,'NON_BLOCKING');
+  const result=await actions.call({id:'draw-1',name:'draw',args:{}});
+  assert.equal(result.result.status,'drawing_returned');assert.match(result.result.output,/Stopped before beat 2/);assert.match(result.result.note,/do not assume they were spoken/);
+ }finally{actions.close();}
+});
