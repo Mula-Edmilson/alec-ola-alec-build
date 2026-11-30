@@ -1,6 +1,8 @@
 // ALEC Proactive Intelligence: original, offline and read-only diagnostics.
 import os from 'node:os';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -10,7 +12,7 @@ const run=promisify(execFile);
 // The default diagnostic path no longer compiles C#.
 export const diagnosticTimeout=details=>details?25000:10000;
 export const diagnosticFailure=e=>e?.killed===true?'timeout':e instanceof SyntaxError?'invalid_json':'provider_error';
-export const DEFAULT_SETTINGS=Object.freeze({enabled:false,system:true,foreground:false,clipboard:false,alerts:false,social:false,socialVoice:false});
+export const DEFAULT_SETTINGS=Object.freeze({enabled:false,system:true,foreground:false,clipboard:false,alerts:false,social:false,socialVoice:false,socialHistory:false});
 export function settings(v){return Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([k,d])=>[k,typeof v?.[k]==='boolean'?v[k]:d]));}
 const pct=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100?Math.round(n):null;
 const name=v=>typeof v==='string'&&/^[\p{L}\p{N}_. ()-]{1,80}$/u.test(v)?v:null;
@@ -127,19 +129,27 @@ const CONNECTION_APPS=Object.freeze({'com.instagram.android':'Instagram','com.sp
 const EVENT_FILE=/^event-([a-f0-9]{32})\.json$/;
 const SEEN_FILE=/^seen-([a-f0-9]{32})\.json$/;
 const SOCIAL_TTL=600000;
-export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Data','social-v1'),now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{}}={}){
- let enabled=false,voice=false,busy=false,revision=0,recent=[],last=0,issue=null;
+export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Data','social-v1'),now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{},receive=()=>{},priority=()=> 'normal',duplicate=()=>false}={}){
+ let enabled=false,voice=false,busy=false,revision=0,recent=[],last=0,issue=null,nextDisabledSweep=-Infinity;
  const marker=path.join(dir,'enabled');
  const snapshot=()=>({enabled,voice,recent:structuredClone(recent),last,issue});
- const configure=value=>{const on=value?.social===true,spoken=value?.socialVoice===true;if(on!==enabled){revision++;recent=[];last=0;}enabled=on;voice=spoken;};
+ const configure=value=>{const on=value?.social===true,spoken=value?.socialVoice===true;if(on!==enabled){revision++;recent=[];last=0;nextDisabledSweep=-Infinity;}enabled=on;voice=spoken;};
  async function tick(){
-  if(busy)return false;busy=true;const generation=revision;
+  if(busy||(!enabled&&now()<nextDisabledSweep))return false;busy=true;const generation=revision;
   try{
    if(!enabled){
-    try{const st=await fs.lstat(dir);if(!st.isDirectory()||st.isSymbolicLink())return false;
-      await fs.unlink(marker).catch(()=>{});
-      for(const name of await fs.readdir(dir))if(EVENT_FILE.test(name)||SEEN_FILE.test(name))await fs.unlink(path.join(dir,name)).catch(()=>{});
-    }catch{}return false;
+    // Revoke immediately on disable, then do a low-frequency safety sweep.
+    // Retain two-second retries if cleanup fails, and never touch a symlinked directory.
+    try{
+      const st=await fs.lstat(dir);if(!st.isDirectory()||st.isSymbolicLink())return false;
+      if(enabled||revision!==generation)return false;
+      await fs.unlink(marker).catch(e=>{if(e.code!=='ENOENT')throw e;});
+      for(const name of await fs.readdir(dir)){
+       if(enabled||revision!==generation)return false;
+       if(EVENT_FILE.test(name)||SEEN_FILE.test(name))await fs.unlink(path.join(dir,name)).catch(e=>{if(e.code!=='ENOENT')throw e;});
+      }
+      if(!enabled&&revision===generation)nextDisabledSweep=now()+60000;
+    }catch(e){if(e.code==='ENOENT'&&!enabled&&revision===generation)nextDisabledSweep=now()+60000;}return false;
    }
    await fs.mkdir(dir,{recursive:true,mode:0o700});
    const d=await fs.lstat(dir);if(!d.isDirectory()||d.isSymbolicLink())throw Error('directory');
@@ -169,8 +179,14 @@ export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Dat
    if(received&&enabled&&revision===generation){
     const entries=[...counts].map(([app,count])=>({app,count,at:now()}));
     recent=[...entries,...recent].slice(0,12);last=now();
-    const list=entries.map(e=>e.count===1?e.app:e.app+' ('+e.count+')').join(', ');
-    notify((received===1?'Nova notificação: ':'Novas notificações: ')+list+'.',voice);
+    // Inbox receives every accepted group, including muted applications.
+    receive(entries);
+    const audible=entries.filter(e=>priority(e.app)!=='silent'&&!duplicate(e.app,e.count,'android',e.at));
+    if(audible.length){
+      const list=audible.map(e=>e.count===1?e.app:e.app+' ('+e.count+')').join(', ');
+      const total=audible.reduce((n,e)=>n+e.count,0);
+      notify((audible.some(e=>priority(e.app)==='high')?'Prioridade: ':'')+(total===1?'Nova notificação: ':'Novas notificações: ')+list+'.',voice);
+    }
     changed();
    }
    if(issue){issue=null;changed();}
@@ -179,4 +195,57 @@ export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Dat
   finally{busy=false;}
  }
  return {configure,tick,snapshot};
+}
+
+
+// Universal Inbox v1: only local metadata. No model calls or OS notification body.
+// Retain at most 200 entries for seven days. Disk persistence is explicitly optional.
+const INBOX_APPS=Object.freeze([...new Set([...Object.values(CONNECTION_APPS),'Google Calendar','Outlook','Microsoft Calendar','Microsoft Teams','Microsoft Edge','Chrome','Windows Security','Slack','Signal'])]);
+const INBOX_TTL=7*24*60*60*1000;
+const INBOX_LIMIT=200;
+const allowedPriority=v=>['normal','high','silent'].includes(v);
+export function inboxPriorities(v){
+ const out={};
+ for(const app of INBOX_APPS)if(Object.hasOwn(v??{},app)&&allowedPriority(v[app]))out[app]=v[app];
+ return out;
+}
+export function createInbox({file,now=Date.now}={}){
+ let records=[],persist=false,priorities={},issue=null,learn=false,signals={};
+ const valid=r=>r&&typeof r==='object'&&Object.keys(r).sort().join(',')==='app,at,count,id,read,source'&&typeof r.id==='string'&&/^[a-f0-9-]{36}$/.test(r.id)&&INBOX_APPS.includes(r.app)&&(r.source==='android'||(r.source==='windows'&&!['Google Calendar','Microsoft Calendar'].includes(r.app))||(r.source==='google'&&['Gmail','Google Calendar'].includes(r.app))||(r.source==='microsoft'&&['Outlook','Microsoft Calendar'].includes(r.app)))&&Number.isSafeInteger(r.count)&&r.count>=1&&r.count<=32&&Number.isFinite(r.at)&&r.at<=now()+60000&&r.at>=now()-INBOX_TTL&&typeof r.read==='boolean';
+ function trim(){const seen=new Set();records=records.filter(r=>valid(r)&&!seen.has(r.id)&&seen.add(r.id)).sort((a,b)=>b.at-a.at).slice(0,INBOX_LIMIT);}
+ function remove(){
+  if(!file)return;
+  try{fsSync.unlinkSync(file);issue=null;}catch(e){if(e.code!=='ENOENT')issue='Não foi possível eliminar o histórico local.';else issue=null;}
+ }
+ function save(){
+  if(!persist||!file)return;
+  const tmp=file+'.'+randomUUID()+'.tmp';
+  try{fsSync.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});fsSync.writeFileSync(tmp,JSON.stringify(records),{mode:0o600,flag:'wx'});fsSync.renameSync(tmp,file);issue=null;}
+  catch{issue='Não foi possível guardar o histórico local.';try{fsSync.unlinkSync(tmp);}catch{}}
+ }
+ function configure({history=false,priority={},learning=false}={}){
+  learn=learning===true;if(!learn)signals={};
+  priorities=inboxPriorities(priority);
+  const next=history===true;
+  if(next&&!persist&&file){
+   try{const st=fsSync.lstatSync(file);if(!st.isFile()||st.isSymbolicLink()||st.size>131072)throw Error('invalid history');const saved=JSON.parse(fsSync.readFileSync(file,'utf8'));if(!Array.isArray(saved))throw Error('invalid history');records=[...records,...saved.filter(valid)];issue=null;}
+   catch(e){if(e.code!=='ENOENT')issue='Histórico local inválido ou indisponível.';}
+  }
+  const was=persist;persist=next;trim();
+  if(!next)remove();else if(!was)save();
+ }
+ function add(entries){
+  if(!Array.isArray(entries))return;
+  const added=entries.slice(0,32).map(e=>({id:randomUUID(),app:e.app,at:e.at,count:e.count,read:false,source:['google','microsoft','windows'].includes(e.source)?e.source:'android'})).filter(valid);
+  if(!added.length)return;
+  records=[...added,...records];trim();save();
+ }
+ function read(id){const r=records.find(r=>r.id===id);if(!r)return false;if(learn&&!r.read&&now()-r.at>=0&&now()-r.at<=300000)signals[r.app]=Math.min(20,(signals[r.app]||0)+1);r.read=true;save();return true;}
+ function readAll(){for(const r of records)r.read=true;save();}
+ function clear(){records=[];signals={};if(persist)save();else remove();}
+ function prune(){const old=records.length;trim();if(records.length!==old){save();return true;}return false;}
+ const priority=app=>Object.hasOwn(priorities,app)?priorities[app]:'normal';
+ function snapshot(){prune();return {persist,issue,learning:learn,suggestions:learn?Object.entries(signals).filter(([app,count])=>count>=3&&priority(app)==='normal').map(([app,count])=>({app,count})):[],unread:records.reduce((n,r)=>n+(r.read?0:r.count),0),apps:INBOX_APPS.slice(),priorities:{...priorities},records:records.map(r=>({...r,priority:priority(r.app)}))};}
+ const recentOther=(app,count,source,at)=>records.some(r=>r.app===app&&r.count===count&&r.source===(source==='windows'?'android':'windows')&&Math.abs(r.at-at)<=30000);
+ return {configure,add,read,readAll,clear,prune,priority,snapshot,recentOther};
 }

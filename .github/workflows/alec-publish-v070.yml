@@ -1,13 +1,13 @@
-name: ALEC Publish validated 0.6.0
+name: ALEC Publish validated 0.7.0
 on:
   push:
     branches: [alec-signed-updater]
-    paths: ['.github/workflows/alec-publish-v060.yml']
+    paths: ['.github/workflows/alec-publish-v070.yml']
 permissions:
   actions: read
   contents: write
 concurrency:
-  group: alec-publish-v060
+  group: alec-publish-v070
   cancel-in-progress: false
 jobs:
   publish:
@@ -15,8 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      EXPECTED_SHA: cc339843f305da70c109757449433a13598f270a
-      TAG: v0.6.0
+      EXPECTED_SHA: 314b23ac45ec8688afa4adecf2d187fe571ad114
+      TAG: v0.7.0
     steps:
       - uses: actions/checkout@v5
         with:
@@ -30,9 +30,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$EXPECTED_SHA"
-          test "$(git diff --name-only "$EXPECTED_SHA" HEAD)" = ".github/workflows/alec-publish-v060.yml"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46337048236" | jq -e --arg sha "$EXPECTED_SHA" '.status=="completed" and .conclusion=="success" and .head_sha==$sha and .head_branch=="alec-060-connections" and .path==".github/workflows/alec-desktop-windows.yml"'
+          test "$(git rev-parse HEAD^2)" = "$EXPECTED_SHA"
+          test "$(git diff --name-only "$EXPECTED_SHA" HEAD | sort)" = "$(printf '%s\n' .github/workflows/alec-desktop-windows.yml .github/workflows/alec-publish-v070.yml desktop-redesign/native/UNIFIED-INSTALLATION-070.md desktop-redesign/native/alec-release-history.json | sort)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46472077785" | jq -e --arg sha "$EXPECTED_SHA" '.status=="completed" and .conclusion=="success" and .head_sha==$sha and .head_branch=="alec-070-simplification" and .path==".github/workflows/alec-desktop-windows.yml"'
           deadline=$((SECONDS+6500))
           wait_workflow() {
             local file="$1" run
@@ -59,11 +59,12 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" | jq -e --arg sha "$GITHUB_SHA" '[.artifacts[] | select(.expired==false and .name=="ALEC-Desktop-Preview-Windows-x64-candidate" and .workflow_run.head_sha==$sha)] | length==1'
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name ALEC-Desktop-Preview-Windows-x64-candidate --dir candidate
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name ALEC-panel-layout-evidence --dir visual-evidence
-          test "$(node -p "require('./desktop-redesign/native/alec-version.json').version")" = "0.6.0"
+          test "$(node -p "require('./desktop-redesign/native/alec-version.json').version")" = "0.7.0"
           node desktop-redesign/native/verify-alec-release.mjs candidate
           test "$(tail -n 1 candidate/SOURCE.txt | tr -d '\r')" = "$GITHUB_SHA"
           jq -e '.navigationVerified==true and .revision=="ALEC_ORB_EVOLUTION_V1" and .visible==true and .tabs==8 and .coreLit>=100 and .motionPixels>=50 and .voicePixels>=50' candidate/ALEC-native-visual-report.json
-          jq -e '.failures==[] and (.results|length)==172 and all(.results[]; .outside==[] and .collisions==[] and .headerOutside==[] and .headerCollisions==[] and .paletteIssues==[] and .untranslated==[] and .reachable==true)' visual-evidence/layout-report.json
+          jq -e '.failures==[] and (.results|length)==204 and all(.results[]; .outside==[] and .collisions==[] and .headerOutside==[] and .headerCollisions==[] and .paletteIssues==[] and .untranslated==[] and .reachable==true)' visual-evidence/layout-report.json
+          jq -e '.from=="0.6.0" and .to=="0.7.0" and .installerExitCode==0 and .preserved==5 and .synthetic==true' candidate/ALEC-upgrade-report.json
           test -s candidate/LICENSE
           test -s candidate/ALEC-source.patch
           test -s candidate/new-source/showcase/tauri/sidecar/alec-live-transport.mjs
@@ -73,7 +74,7 @@ jobs:
           test -s candidate/third-party-licenses/Playwright-LICENSE
           test -s candidate/third-party-licenses/Playwright-Core-LICENSE
           (cd candidate && zip -qr ALEC-corresponding-source.zip ALEC-source.patch new-source LICENSE SOURCE.txt BUILD-CANDIDATE.md third-party-licenses)
-      - name: Publish signed 0.6.0 as latest single-channel update
+      - name: Publish signed 0.7.0 as latest single-channel update
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -82,16 +83,19 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo 'Release already exists; refusing replacement'; exit 1; fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then echo 'Tag already exists; refusing replacement'; exit 1; fi
           cat > notes.md <<'EOF'
-          ## ALEC 0.6.0 — Connected Intelligence
-          - Recepção de notificações sociais seleccionadas no Remote V18 através da Bridge e Tailscale.
-          - ALEC Connections em Definições: alertas locais, agrupamento, eliminação de duplicados e voz opcional fora do Live.
-          - Autorização em ambos os dispositivos; apenas metadados da aplicação, sem conteúdo privado.
-          - Mantém o Gemini Live e as funcionalidades da 0.5.0.
-          - Candidato testado pelo utilizador no telefone e PC.
-          **Limitações:** requer Remote V18 e Bridge compatível; entrega depende do Android, ligação e estado do ALEC. Sem OAuth, controlo Spotify ou captura nativa Windows nesta versão. Alertas por voz dependem do TTS. Assinatura Tauri não é Authenticode. A actualização directa requer uma instalação com a chave pública original; candidatos não assinados podem exigir instalação manual. Faça backup do perfil.
+          ## ALEC 0.7.0 — Simplification & Stability
+          - Interface compacta e profissional: Essencial, Inbox, Ligações e Avançado.
+          - Núcleo partilhado de execução, verificação de resultados e retentativas seguras de leituras.
+          - Live nativo com estados reais da Orb, desenho não bloqueante e recuperação de ligação sem áudio antigo.
+          - Optimizações de actividade em repouso, memória de áudio e mensagens de estado.
+          - Integrações anteriores opcionais, sem novas dependências obrigatórias.
+          - Instalador Desktop consolidado; teste de instalação por cima da 0.6.0 com cinco ficheiros sintéticos preservados.
+          - As primeiras quatro fases foram aprovadas pelo utilizador no PC; o instalador final exige validação prática.
+          **Instalação:** fecha o ALEC e faz uma cópia de segurança de ~/Roamies e da Bridge. Instala por cima da versão existente, sem desinstalar. Se tens um candidato 0.7.0 sem assinatura, instala manualmente esta edição uma vez; a comparação de versões não oferece actualizações da mesma versão. Nas instalações oficiais anteriores com chave válida, a actualização directa é suportada.
+          **Limitações:** assinatura Tauri não é Authenticode. Remote V18/Bridge e receptor MSIX Windows continuam opcionais e separados; não reinstalar se já funcionam. OAuth e permissões Windows continuam explícitos. Sem garantia de visão contínua, sincronização exacta voz/desenho, eliminação de alucinações ou redução quantificada de CPU/RAM.
           EOF
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ALEC 0.6.0 — Connected Intelligence" --notes-file notes.md --draft --latest=false \
-            candidate/ALEC-Desktop-0.6.0-Preview-x64-setup.exe \
-            candidate/ALEC-Desktop-0.6.0-Preview-x64-setup.exe.sig \
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ALEC 0.7.0 — Simplification & Stability" --notes-file notes.md --draft --latest=false \
+            candidate/ALEC-Desktop-0.7.0-Preview-x64-setup.exe \
+            candidate/ALEC-Desktop-0.7.0-Preview-x64-setup.exe.sig \
             candidate/latest.json candidate/SHA256.txt candidate/LICENSE candidate/ALEC-corresponding-source.zip
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=true

@@ -8,6 +8,7 @@ const root=path.resolve(process.argv[2]||'upstream');
 const git=(...a)=>execFileSync('git',['-C',root,...a],{encoding:'utf8',maxBuffer:16*1024*1024});
 assert.equal(git('rev-parse','HEAD').trim(),'362645466349f4c520ad453d94a94c2481776c2f');
 const allowed=new Set([
+ 'showcase/tauri/sidecar/tools.mjs',
  'showcase/tauri/sidecar/test/fish.test.mjs',
  'showcase/tauri/src-tauri/build.rs',
  "showcase/tauri/src-tauri/icons/icon.ico","showcase/tauri/src-tauri/icons/32x32.png","showcase/tauri/src-tauri/icons/128x128.png","showcase/tauri/src-tauri/icons/128x128@2x.png","showcase/tauri/src-tauri/icons/icon.png","showcase/tauri/src-tauri/icons/icon.icns",
@@ -36,6 +37,10 @@ newAllowed.add('showcase/tauri/sidecar/alec-learn.mjs');
 for(const n of ['alec-cloud.mjs','alec-cloud-local.mjs','alec-evolution.mjs'])newAllowed.add('showcase/tauri/sidecar/'+n);
 newAllowed.add('showcase/tauri/sidecar/alec-adaptive-memory.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-proactive.mjs');
+newAllowed.add('showcase/tauri/sidecar/alec-spotify.mjs');
+newAllowed.add('showcase/tauri/sidecar/alec-google.mjs');
+newAllowed.add('showcase/tauri/sidecar/alec-microsoft.mjs');
+newAllowed.add('showcase/tauri/sidecar/alec-windows-notifications.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-universal.mjs');
 for(const n of ['alec-agent-plans.mjs','alec-browser-adapter.mjs','alec-developer-adapter.mjs','alec-native-agents.mjs'])newAllowed.add('showcase/tauri/sidecar/'+n);
 newAllowed.add('showcase/tauri/sidecar/alec-conversation.mjs');
@@ -62,6 +67,8 @@ const core='showcase/tauri/sidecar/';
 const protectedPaths=git('ls-files','showcase/roamies',core,'showcase/tauri/src-tauri/hands-win','showcase/tauri/src-tauri/voice-win').trim().split('\n').filter(f=>!allowed.has(f));
 assert.ok(protectedPaths.length>30,'Native module inventory incomplete');
 const tools=after(core+'tools.mjs');
+const expectedTools=before(core+'tools.mjs').replace('const drawn = [], shut = [];','const drawn = [], shut = [], voicedCaptions = [];').replace('said.push(...out.map((b) => b.caption));','said.push(...out.map((b) => b.caption));voicedCaptions.push(...out.filter(b=>b.voiced).map(b=>b.caption));').replace('const spoken = said.filter(Boolean);','const spoken = voicedCaptions.filter(Boolean);');
+assert.equal(tools,expectedTools,'Only the three reviewed caption bookkeeping changes are permitted in native tools');
 for(const n of ['draw','take_screenshot','read_window','act_in_app','pointer_drag','read_file','list_files','search_files','write_file','run_command','open','use_skill','install_skill','schedule_job','remember_commitment'])assert.ok(tools.includes("name: '"+n+"'"),'Missing native tool: '+n);
 const source=after(core+'sidekick.mjs');
 assert.equal(after(core+'alec-conversation.mjs'),readFileSync(new URL('./alec-conversation.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Conversation module integrity mismatch');
@@ -74,6 +81,10 @@ assert.ok(after('showcase/panel/panel.js').includes('alecAgentsCard()'),'Agent p
 assert.equal(after(core+'alec-universal.mjs'),readFileSync(new URL('./alec-universal.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Universal module integrity mismatch');
 assert.ok(source.includes('verifyFreeModel(s,raw)')&&source.includes('if(singleMode(config)){turnNamed=null;routeBack();return null;}'),'Free model verification and exclusive route missing');
 assert.equal(after(core+'alec-proactive.mjs'),readFileSync(new URL('./alec-proactive.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Proactive module integrity mismatch');
+assert.equal(after(core+'alec-spotify.mjs'),readFileSync(new URL('./alec-spotify.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Spotify module integrity mismatch');
+assert.equal(after(core+'alec-google.mjs'),readFileSync(new URL('./alec-google.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Google module integrity mismatch');
+assert.equal(after(core+'alec-microsoft.mjs'),readFileSync(new URL('./alec-microsoft.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Microsoft module integrity mismatch');
+assert.equal(after(core+'alec-windows-notifications.mjs'),readFileSync(new URL('./alec-windows-notifications.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Windows notifications module integrity mismatch');
 assert.ok(source.includes('alecProactive.tick()')&&source.includes('alec_proactive_settings'),'Proactive native integration missing');
 assert.equal(after(core+'alec-adaptive-memory.mjs'),readFileSync(new URL('./alec-adaptive-memory.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Adaptive memory module integrity mismatch');
 assert.ok(source.includes('tools: textChat ? [] : alecSharedTools()'),'Normal tool-capable agent must use the shared catalogue');
@@ -84,7 +95,9 @@ const catalogueStart=source.indexOf('function alecSharedTools(){');
 const catalogueEnd=source.indexOf('\nasync function alecExtensionPermission',catalogueStart);
 assert.ok(catalogueStart>=0&&catalogueEnd>catalogueStart,'Shared catalogue missing');
 const names=['read_file','write_file','sigma_search','alec_agent_open','alec_agent_stage','alec_webcam_capture'];
-const fixture=vm.createContext({tools:names.map(name=>({name})),config:{lite:false},LITE_TOOLS:new Set(['read_file']),SIGMA_TOOL_NAMES:new Set(['sigma_search']),alecSigma:{available:()=>fixture.sigma},alecContext:{getStore:()=>fixture.remote},alecLiveLocked:false,sigma:false,remote:null});
+const reliabilityEnabled=source.includes('let alecReliableRegistry=null;');
+const reliability=reliabilityEnabled?await import('../live/transport.mjs'):null;
+const fixture=vm.createContext({alecReliableRegistry:null,createReliableRegistry:reliability?.createReliableRegistry,logLine:()=>{},tools:names.map(name=>({name,execute:async()=>name})),config:{lite:false},LITE_TOOLS:new Set(['read_file']),SIGMA_TOOL_NAMES:new Set(['sigma_search']),alecSigma:{available:()=>fixture.sigma},alecContext:{getStore:()=>fixture.remote},alecLiveLocked:false,sigma:false,remote:null});
 vm.runInContext(source.slice(catalogueStart,catalogueEnd),fixture);
 for(const lite of [false,true])for(const sigma of [false,true])for(const remote of [null,'fixture-device'])for(const live of [false,true]){
  fixture.config.lite=lite;fixture.sigma=sigma;fixture.remote=remote;fixture.alecLiveLocked=live;

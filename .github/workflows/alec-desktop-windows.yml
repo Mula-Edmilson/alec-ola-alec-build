@@ -5,7 +5,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened]
   push:
-    branches: [alec-desktop-redesign, alec-proactive-v7, alec-qr-v7.1, alec-qr-v7.2, alec-vision-v8, alec-signed-updater, alec-browser-developer, alec-panel-polish, alec-conversation-engine, alec-live-engine, alec-native-live, alec-live-intelligence, alec-autonomous-042, alec-050-native-gemini-live, alec-060-connections]
+    branches: [alec-desktop-redesign, alec-proactive-v7, alec-qr-v7.1, alec-qr-v7.2, alec-vision-v8, alec-signed-updater, alec-browser-developer, alec-panel-polish, alec-conversation-engine, alec-live-engine, alec-native-live, alec-live-intelligence, alec-autonomous-042, alec-050-native-gemini-live, alec-060-connections, alec-061-spotify, alec-062-universal-inbox, alec-063-google, alec-064-microsoft, alec-065-windows, alec-070-simplification]
     paths:
       - '.github/workflows/alec-desktop-windows.yml'
       - 'desktop-redesign/native/**'
@@ -56,7 +56,7 @@ jobs:
           node --test desktop-redesign/native/test-alec-orb-evolution.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-universal.mjs desktop-redesign/native/test-alec-agent-plans.mjs desktop-redesign/native/test-alec-developer-adapter.mjs desktop-redesign/native/test-alec-native-agents.mjs
           node --test desktop-redesign/native/test-alec-conversation.mjs desktop-redesign/native/test-alec-native-live.mjs
           node --test desktop-redesign/live/transport.test.mjs
-          node --test desktop-redesign/native/test-alec-proactive.mjs
+          node --test desktop-redesign/native/test-alec-proactive.mjs desktop-redesign/native/test-alec-spotify.mjs desktop-redesign/native/test-alec-google.mjs desktop-redesign/native/test-alec-microsoft.mjs desktop-redesign/native/test-alec-windows-notifications.mjs
           node desktop-redesign/native/testar-tailnet.mjs
           node desktop-redesign/native/testar-voz-alec.mjs
           node desktop-redesign/native/testar-contexto-local.mjs
@@ -94,7 +94,7 @@ jobs:
           node -e "const r=require('./conversation-bundle-test.json');if(r.engine!=='ALEC_CONVERSATION_V036'||r.ok!==true)process.exit(1)"
           rm conversation-bundle-test.json
       - name: Exercise real native tools through Live with common permission settings
-        if: github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-signed-updater'
+        if: github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-061-spotify' || github.ref_name == 'alec-062-universal-inbox' || github.ref_name == 'alec-063-google' || github.ref_name == 'alec-064-microsoft' || github.ref_name == 'alec-065-windows' || github.ref_name == 'alec-070-simplification' || github.ref_name == 'alec-signed-updater'
         shell: bash
         run: node desktop-redesign/native/testar-live-core-real.mjs upstream
       - name: Run every sidecar regression test and report all failures
@@ -116,7 +116,7 @@ jobs:
           ./wake-tests.exe
           rustc --edition=2021 --test desktop-redesign/native/test-alec-live-hotkeys.rs -o alec-live-hotkeys.exe
           ./alec-live-hotkeys.exe
-          if [ "$GITHUB_REF_NAME" = "alec-live-intelligence" ] || [ "$GITHUB_REF_NAME" = "alec-autonomous-042" ] || [ "$GITHUB_REF_NAME" = "alec-050-native-gemini-live" ] || [ "$GITHUB_REF_NAME" = "alec-060-connections" ] || [ "$GITHUB_REF_NAME" = "alec-signed-updater" ]; then node desktop-redesign/native/testar-live-integracao.mjs upstream; fi
+          if [ "$GITHUB_REF_NAME" = "alec-live-intelligence" ] || [ "$GITHUB_REF_NAME" = "alec-autonomous-042" ] || [ "$GITHUB_REF_NAME" = "alec-050-native-gemini-live" ] || [ "$GITHUB_REF_NAME" = "alec-060-connections" ] || [ "$GITHUB_REF_NAME" = "alec-061-spotify" ] || [ "$GITHUB_REF_NAME" = "alec-062-universal-inbox" ] || [ "$GITHUB_REF_NAME" = "alec-063-google" ] || [ "$GITHUB_REF_NAME" = "alec-064-microsoft" ] || [ "$GITHUB_REF_NAME" = "alec-065-windows" ] || [ "$GITHUB_REF_NAME" = "alec-070-simplification" ] || [ "$GITHUB_REF_NAME" = "alec-signed-updater" ]; then node desktop-redesign/native/testar-live-integracao.mjs upstream; fi
           rustc --edition=2021 --test upstream/showcase/tauri/src-tauri/voice-win/src/alec_conversation.rs -o conversation-tests.exe
           ./conversation-tests.exe
           rustfmt --edition 2021 --emit stdout --config skip_children=true upstream/showcase/tauri/src-tauri/voice-win/src/main.rs > /dev/null
@@ -129,7 +129,7 @@ jobs:
             upstream/showcase/tauri/src-tauri/hands-win -> target
           key: alec-windows-v7-icon
       - name: Native Windows voice session regression tests
-        if: github.ref_name == 'alec-conversation-engine' || github.ref_name == 'alec-live-engine' || github.ref_name == 'alec-native-live' || github.ref_name == 'alec-live-intelligence' || github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-signed-updater'
+        if: github.ref_name == 'alec-conversation-engine' || github.ref_name == 'alec-live-engine' || github.ref_name == 'alec-native-live' || github.ref_name == 'alec-live-intelligence' || github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-061-spotify' || github.ref_name == 'alec-062-universal-inbox' || github.ref_name == 'alec-063-google' || github.ref_name == 'alec-064-microsoft' || github.ref_name == 'alec-065-windows' || github.ref_name == 'alec-070-simplification' || github.ref_name == 'alec-signed-updater'
         shell: bash
         run: cargo test --locked --manifest-path upstream/showcase/tauri/src-tauri/voice-win/Cargo.toml --bin roamies-voice
       - name: Install Tauri CLI
@@ -158,6 +158,56 @@ jobs:
             unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
           fi
           ./build.sh release --target x86_64-pc-windows-msvc
+      - name: Verify in-place upgrade preserves existing local profile
+        if: github.event_name == 'push' && github.ref_name == 'alec-signed-updater'
+        working-directory: upstream/showcase/tauri
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $old = Join-Path $env:RUNNER_TEMP 'ALEC-0.6.0-upgrade-fixture.exe'
+          gh release download v0.6.0 --repo $env:GITHUB_REPOSITORY --pattern 'ALEC-Desktop-0.6.0-Preview-x64-setup.exe' --output $old
+          if ($LASTEXITCODE) { throw 'Could not obtain previous official installer' }
+          if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne '883d7f0fbe550894cc46eb03a8c456861b9a6a588d8259d6a1d3907aa6cae33e') { throw 'Previous installer hash mismatch' }
+          $setup = Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'No new installer produced' }
+          $p = Start-Process -FilePath $old -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "Prior installation failed ($($p.ExitCode))" }
+          $homeDir = [Environment]::GetFolderPath('UserProfile')
+          $profileDir = Join-Path $homeDir 'Roamies'
+          $bridgeDir = Join-Path $homeDir 'ALEC-Bridge'
+          $paths = @{
+            (Join-Path $profileDir 'Data/settings.json') = '{"onboarded":true,"voice":false,"upgradeFixture":"alec-070"}'
+            (Join-Path $profileDir 'Data/memory.json') = '{"upgradeFixture":"memory"}'
+            (Join-Path $profileDir 'Data/chats/upgrade-fixture.json') = '{"upgradeFixture":"conversation"}'
+            (Join-Path $profileDir 'Skills/upgrade-fixture.txt') = 'synthetic skill marker'
+            (Join-Path $bridgeDir 'Data/upgrade-fixture.txt') = 'synthetic Bridge marker'
+          }
+          $hashes = @{}
+          $created = @()
+          try {
+            foreach ($file in $paths.Keys) {
+              if (Test-Path -LiteralPath $file) { throw 'Upgrade test requires a clean synthetic profile' }
+              New-Item -ItemType Directory -Force (Split-Path $file -Parent) | Out-Null
+              Set-Content -LiteralPath $file -Value $paths[$file] -Encoding utf8NoBOM
+              $created += $file
+              $hashes[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+            }
+            $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+            if ($p.ExitCode) { throw "In-place upgrade failed ($($p.ExitCode))" }
+            foreach ($file in $paths.Keys) {
+              if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Existing profile file missing after upgrade' }
+              if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hashes[$file]) { throw 'Existing profile file changed during upgrade' }
+            }
+            $out = Join-Path $env:GITHUB_WORKSPACE 'candidate'
+            New-Item -ItemType Directory -Force $out | Out-Null
+            @{ from='0.6.0'; to='0.7.0'; installerExitCode=0; preserved=$hashes.Count; synthetic=$true } | ConvertTo-Json -Compress | Set-Content (Join-Path $out 'ALEC-upgrade-report.json') -Encoding utf8NoBOM
+            Write-Host 'In-place upgrade preserved all five synthetic profile files byte-for-byte.'
+          } finally {
+            foreach ($file in $created) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+            Remove-Item -LiteralPath $old -ErrorAction SilentlyContinue
+          }
       - name: Install and verify native helpers and runtime
         working-directory: upstream/showcase/tauri
         shell: pwsh
@@ -304,7 +354,7 @@ jobs:
         run: |
           git -C upstream diff --binary HEAD > candidate/ALEC-source.patch
           mkdir -p candidate/new-source
-          git -C upstream ls-files --others --exclude-standard -- showcase/tauri/sidecar/alec-qr-runtime.mjs showcase/tauri/sidecar/alec-qrcode.cjs showcase/tauri/sidecar/alec-local-context.mjs showcase/tauri/sidecar/alec-voice-preference.mjs showcase/tauri/sidecar/alec-legacy-profile.mjs showcase/tauri/sidecar/alec-skill-hub.mjs showcase/tauri/sidecar/alec-bridge-supervisor.mjs showcase/panel/alec-theme.css showcase/tauri/sidecar/alec-wake-phrase.mjs showcase/tauri/sidecar/test/alec-wake-phrase.test.mjs showcase/tauri/sidecar/alec-sigma-vision.mjs showcase/tauri/sidecar/alec-sigma-supervisor.mjs showcase/tauri/sidecar/alec-update.mjs showcase/tauri/sidecar/alec-trust.mjs showcase/tauri/sidecar/alec-learn.mjs showcase/tauri/sidecar/alec-cloud.mjs showcase/tauri/sidecar/alec-cloud-local.mjs showcase/tauri/sidecar/alec-evolution.mjs showcase/tauri/sidecar/alec-adaptive-memory.mjs showcase/tauri/sidecar/alec-proactive.mjs showcase/tauri/sidecar/alec-universal.mjs showcase/tauri/sidecar/alec-agent-plans.mjs showcase/tauri/sidecar/alec-browser-adapter.mjs showcase/tauri/sidecar/alec-developer-adapter.mjs showcase/tauri/sidecar/alec-native-agents.mjs showcase/tauri/sidecar/alec-conversation.mjs showcase/tauri/sidecar/alec-live-transport.mjs showcase/roamies/alec-native-live.js showcase/roamies/alec-live-capture.js showcase/tauri/src-tauri/voice-win/src/alec_conversation.rs | while IFS= read -r f; do
+          git -C upstream ls-files --others --exclude-standard -- showcase/tauri/sidecar/alec-qr-runtime.mjs showcase/tauri/sidecar/alec-qrcode.cjs showcase/tauri/sidecar/alec-local-context.mjs showcase/tauri/sidecar/alec-voice-preference.mjs showcase/tauri/sidecar/alec-legacy-profile.mjs showcase/tauri/sidecar/alec-skill-hub.mjs showcase/tauri/sidecar/alec-bridge-supervisor.mjs showcase/panel/alec-theme.css showcase/tauri/sidecar/alec-wake-phrase.mjs showcase/tauri/sidecar/test/alec-wake-phrase.test.mjs showcase/tauri/sidecar/alec-sigma-vision.mjs showcase/tauri/sidecar/alec-sigma-supervisor.mjs showcase/tauri/sidecar/alec-update.mjs showcase/tauri/sidecar/alec-trust.mjs showcase/tauri/sidecar/alec-learn.mjs showcase/tauri/sidecar/alec-cloud.mjs showcase/tauri/sidecar/alec-cloud-local.mjs showcase/tauri/sidecar/alec-evolution.mjs showcase/tauri/sidecar/alec-adaptive-memory.mjs showcase/tauri/sidecar/alec-proactive.mjs showcase/tauri/sidecar/alec-spotify.mjs showcase/tauri/sidecar/alec-google.mjs showcase/tauri/sidecar/alec-microsoft.mjs showcase/tauri/sidecar/alec-windows-notifications.mjs showcase/tauri/sidecar/alec-universal.mjs showcase/tauri/sidecar/alec-agent-plans.mjs showcase/tauri/sidecar/alec-browser-adapter.mjs showcase/tauri/sidecar/alec-developer-adapter.mjs showcase/tauri/sidecar/alec-native-agents.mjs showcase/tauri/sidecar/alec-conversation.mjs showcase/tauri/sidecar/alec-live-transport.mjs showcase/roamies/alec-native-live.js showcase/roamies/alec-live-capture.js showcase/tauri/src-tauri/voice-win/src/alec_conversation.rs | while IFS= read -r f; do
             mkdir -p "candidate/new-source/$(dirname "$f")"
             cp "upstream/$f" "candidate/new-source/$f"
           done

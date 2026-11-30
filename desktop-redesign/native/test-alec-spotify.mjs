@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {makeAuthorization,readCallback,createSpotify,REDIRECT} from './alec-spotify.mjs';
+const id='a'.repeat(32),trackId='B'.repeat(22);
+test('PKCE, exact loopback, state validation, no client secret',()=>{
+ const a=makeAuthorization(id),u=new URL(a.url);
+ assert.equal(u.origin,'https://accounts.spotify.com');assert.equal(u.searchParams.get('redirect_uri'),REDIRECT);
+ assert.equal(u.searchParams.get('code_challenge'),createHash('sha256').update(a.verifier).digest('base64url'));
+ assert.equal(u.searchParams.has('client_secret'),false);
+ assert.deepEqual(readCallback('/callback?state='+a.state+'&code=abc',a.state),{code:'abc'});
+ assert.equal(readCallback('/callback?state=wrong&code=abc',a.state),null);
+ assert.equal(readCallback('/other?state='+a.state+'&code=abc',a.state),null);
+ assert.equal(readCallback('/callback?state='+a.state+'&state='+a.state+'&code=abc',a.state),null);
+});
+test('refresh, search, selected play, queue, no token in UI, no automatic mutation retries',async()=>{
+ let stored=JSON.stringify({clientId:id,refresh:'refresh-secret'}),calls=[];
+ const store={get:async()=>stored,set:async(k,v)=>stored=v,delete:async()=>{stored=null}};
+ const fetcher=async(url,opts)=>{calls.push([url,opts]);assert.equal(opts.redirect,'error');
+ if(url.includes('/api/token'))return Response.json({access_token:'access-secret',token_type:'Bearer',expires_in:3600});
+ assert.equal(opts.headers.Authorization,'Bearer access-secret');
+ if(url.includes('/search?'))return Response.json({tracks:{items:[{id:trackId,type:'track',name:'A track',artists:[{name:'Artist'}]}]}});
+ if(url.includes('/queue?'))return new Response(null,{status:429,headers:{'Retry-After':'20'}});
+ return new Response(null,{status:204});};
+ const s=createSpotify({store,fetcher});assert.equal(await s.restore(),true);assert.equal(s.snapshot().phase,'saved');
+ assert.equal(await s.action('play',trackId),false);assert.equal(calls.length,0);
+ assert.equal(await s.action('search','hello & world'),true);assert.equal(s.snapshot().results[0].id,trackId);
+ assert.equal(await s.action('play',trackId),true);assert.equal(JSON.parse(calls.at(-1)[1].body).uris[0],'spotify:track:'+trackId);
+ assert.equal(await s.action('queue',trackId),false);const before=calls.length;
+ assert.equal(await s.action('queue',trackId),false);assert.equal(calls.length,before);
+ assert.ok(!JSON.stringify(s.snapshot()).includes('secret'));
+ assert.equal(await s.disconnect(),true);assert.equal(stored,null);assert.deepEqual(s.snapshot().results,[]);
+});
+test('no authorisation and invalid IDs do not call network',async()=>{const s=createSpotify({store:{get:async()=>null},fetcher:()=>{throw Error('network must not run');}});assert.equal(await s.restore(),true);assert.equal(await s.action('current'),false);assert.equal(await s.connect('not-an-id'),false);});

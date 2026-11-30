@@ -61,3 +61,63 @@ test('Connections: opt-in marker, local metadata, grouping and persistent duplic
   e.configure({social:false});await e.tick();assert.deepEqual(await readdir(dir),[]);assert.equal(e.snapshot().recent.length,0);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+
+test('Inbox: metadata only, read state, local opt-in persistence and expiry',async()=>{
+ const {createInbox}=await import('./alec-proactive.mjs');
+ const {mkdtemp,readFile,rm,stat}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const root=await mkdtemp(join(tmpdir(),'alec-inbox-')),file=join(root,'history.json');let t=Date.now();
+ try{
+  const a=createInbox({file,now:()=>t});a.configure({history:false,priority:{Instagram:'high',Spotify:'silent',Unknown:'high'}});
+  a.add([{app:'Instagram',count:2,at:t,body:'private'},{app:'Unknown',count:1,at:t}]);
+  assert.equal(a.snapshot().unread,2);assert.equal(a.snapshot().records[0].priority,'high');assert.equal(a.priority('Spotify'),'silent');
+  assert.equal(Object.hasOwn(a.snapshot().records[0],'body'),false);await assert.rejects(stat(file),{code:'ENOENT'});
+  a.configure({history:true});assert.equal(JSON.parse(await readFile(file,'utf8')).length,1);
+  a.read(a.snapshot().records[0].id);assert.equal(a.snapshot().unread,0);
+  const b=createInbox({file,now:()=>t});b.configure({history:true});assert.equal(b.snapshot().records.length,1);assert.equal(b.snapshot().unread,0);
+  t+=8*86400000;assert.equal(b.prune(),true);assert.deepEqual(b.snapshot().records,[]);
+  b.configure({history:false});await assert.rejects(stat(file),{code:'ENOENT'});
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+test('Inbox: limits, mark all, clear and app priorities',async()=>{
+ const {createInbox}=await import('./alec-proactive.mjs');const e=createInbox();const at=Date.now();
+ e.configure({priority:{Instagram:'high',Spotify:'silent',Gmail:'bogus'}});
+ for(let i=0;i<210;i++)e.add([{app:'Instagram',count:1,at}]);
+ assert.equal(e.snapshot().records.length,200);assert.equal(e.snapshot().unread,200);assert.equal(e.priority('Gmail'),'normal');
+ e.readAll();assert.equal(e.snapshot().unread,0);e.clear();assert.deepEqual(e.snapshot().records,[]);
+});
+test('Connections: muted app still enters inbox without alert',async()=>{
+ const {createConnections,createInbox}=await import('./alec-proactive.mjs');
+ const {mkdtemp,writeFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=await mkdtemp(join(tmpdir(),'alec-muted-'));const inbox=createInbox();inbox.configure({priority:{Spotify:'silent'}});
+ const notes=[];const c=createConnections({dir,priority:inbox.priority,receive:inbox.add,notify:t=>notes.push(t)});
+ try{c.configure({social:true});const id='e'.repeat(32);await writeFile(join(dir,'event-'+id+'.json'),JSON.stringify({id,app:'com.spotify.music',at:Date.now()/1000}));assert.equal(await c.tick(),true);assert.equal(notes.length,0);assert.equal(inbox.snapshot().unread,1);}
+ finally{await rm(dir,{recursive:true,force:true});}
+});
+
+
+test('Inbox: Microsoft metadata source and opt-in preference suggestions',async()=>{
+ const {createInbox}=await import('./alec-proactive.mjs');const at=Date.now();const i=createInbox({now:()=>at});
+ i.configure({learning:true});
+ for(let x=0;x<3;x++){i.add([{app:'Outlook',source:'microsoft',count:1,at}]);i.read(i.snapshot().records.find(r=>!r.read).id);}
+ assert.deepEqual(i.snapshot().suggestions,[{app:'Outlook',count:3}]);assert.equal(i.priority('Outlook'),'normal');
+ assert.equal(i.snapshot().records[0].source,'microsoft');i.configure({learning:false});assert.deepEqual(i.snapshot().suggestions,[]);
+});
+
+
+test('Disabled Connections sweeps once per minute, revokes immediately on disable, never delays active receipt',async()=>{
+ const {createConnections}=await import('./alec-proactive.mjs');
+ const {mkdtemp,writeFile,readdir,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=await mkdtemp(join(tmpdir(),'alec-idle-'));let t=Date.now();
+ const e=createConnections({dir,now:()=>t});
+ try{
+  await writeFile(join(dir,'enabled'),'1');await e.tick();assert.deepEqual(await readdir(dir),[]);
+  await writeFile(join(dir,'enabled'),'1');t+=2000;await e.tick();assert.deepEqual(await readdir(dir),['enabled']);
+  t+=58000;await e.tick();assert.deepEqual(await readdir(dir),[]);
+  e.configure({social:true});await e.tick();assert.deepEqual(await readdir(dir),['enabled']);
+  e.configure({social:false});await e.tick();assert.deepEqual(await readdir(dir),[]);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

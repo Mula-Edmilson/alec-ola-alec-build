@@ -48,3 +48,8 @@ assert.doesNotMatch(side,/alecLiveActions=createUnifiedLiveActions/);
 assert.match(side,/model:'gemini-3\.8-live',requireActions:true/);
 assert.doesNotMatch(side,/alecLiveActions=createLiveActions/);
 console.log('Desktop Live selects direct native tools; the previous goal adapter remains a regression fixture, not the active route.');
+
+assert.match(side,/alecLiveTurnEnded=true/);
+assert.match(side,/alecLiveState!=='ready'\?'think':alecLivePlayback/);
+assert.match(read('showcase/tauri/sidecar/tools.mjs'),/const spoken = voicedCaptions.filter\(Boolean\)/);
+console.log('Live Experience: real renderer state and native voiced-caption wiring present.');

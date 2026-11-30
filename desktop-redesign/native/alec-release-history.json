@@ -1,5 +1,152 @@
 [
   {
+    "version": "0.7.0",
+    "title": "Simplification & Stability",
+    "date": null,
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Definições compactas",
+        "text": "Essencial, Inbox, Ligações e Avançado. Apenas uma integração de cada vez."
+      },
+      {
+        "kind": "improved",
+        "title": "Interface profissional",
+        "text": "Hierarquia visual uniforme, estados explícitos e navegação compacta."
+      },
+      {
+        "kind": "fixed",
+        "title": "Receptor Windows",
+        "text": "Menos actualizações redundantes do painel; preserva referência de notificações após falhas transitórias."
+      },
+      {
+        "kind": "improved",
+        "title": "Estabilidade",
+        "text": "Testes de geometria e navegação para as ligações. Validação física ainda necessária."
+      },
+      {
+        "kind": "fixed",
+        "title": "Core Intelligence & Reliability",
+        "text": "Execução nativa partilhada com retentativa limitada de leituras transitórias, recibos locais, leitura de verificação após escrita e bloqueio de pedidos de execução explícitos no modelo de conversa."
+      },
+      {
+        "kind": "fixed",
+        "title": "Live Experience",
+        "text": "Estados da Orb sincronizados com áudio e actividade reais, limpeza de áudio antigo em reconexões e desenho nativo não bloqueante com legendas identificadas correctamente."
+      },
+      {
+        "kind": "improved",
+        "title": "Performance & Optimization",
+        "text": "Animação Live apenas durante a sessão, reutilização do medidor de áudio, mensagens de estado sem duplicação e limpezas de disco de integrações desactivadas menos frequentes."
+      },
+      {
+        "kind": "improved",
+        "title": "Unified Installation",
+        "text": "Edição Desktop consolidada, actualizador Tauri assinado e validação de instalação por cima da versão oficial anterior. Remote e receptor Windows existentes mantêm as suas permissões e instalação separada."
+      }
+    ]
+  },
+  {
+    "version": "0.6.5",
+    "title": "Windows Intelligence",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Windows Notifications",
+        "text": "Receptor local separado com consentimento Windows e metadados seleccionados."
+      },
+      {
+        "kind": "improved",
+        "title": "Universal Inbox",
+        "text": "Origem Windows e supressão opcional aproximada de alertas Android/Windows."
+      }
+    ]
+  },
+  {
+    "version": "0.6.4",
+    "title": "Microsoft & Social Intelligence",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Outlook",
+        "text": "Monitorização de mensagens por ler através de Microsoft Graph."
+      },
+      {
+        "kind": "new",
+        "title": "Microsoft Calendar",
+        "text": "Agenda principal e lembretes locais."
+      },
+      {
+        "kind": "improved",
+        "title": "Social Intelligence",
+        "text": "Sugestões locais de prioridades com autorização explícita, sem alterações automáticas."
+      }
+    ]
+  },
+  {
+    "version": "0.6.3",
+    "title": "Google Workspace Intelligence",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Gmail",
+        "text": "OAuth Desktop com metadados e monitorização de mensagens por ler."
+      },
+      {
+        "kind": "new",
+        "title": "Google Calendar",
+        "text": "Agenda principal e lembretes 15 minutos antes; somente leitura."
+      },
+      {
+        "kind": "improved",
+        "title": "Universal Inbox",
+        "text": "Integração Google com prioridades locais. Autorização real pendente."
+      }
+    ]
+  },
+  {
+    "version": "0.6.2",
+    "title": "Universal Inbox",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Central de notificações",
+        "text": "Histórico local opcional, filtros por aplicação, lidas e prioritárias, e gestão de registos."
+      },
+      {
+        "kind": "improved",
+        "title": "Prioridades por aplicação",
+        "text": "Normal, prioritária ou silenciosa, sem depender de modelos de IA."
+      },
+      {
+        "kind": "improved",
+        "title": "Privacidade",
+        "text": "Somente metadados Android; histórico limitado a 200 registos e sete dias. Windows nativo pendente."
+      }
+    ]
+  },
+  {
+    "version": "0.6.1",
+    "title": "Connected Intelligence V2 — Spotify",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Spotify OAuth",
+        "text": "Candidato com PKCE, retorno local e credenciais no armazenamento seguro."
+      },
+      {
+        "kind": "new",
+        "title": "Controlo de reprodução",
+        "text": "Pesquisa, reprodução, pausa, navegação e fila no painel. Requer Premium; validação real pendente."
+      }
+    ]
+  },
+  {
     "version": "0.6.0",
     "title": "Connected Intelligence",
     "date": null,
