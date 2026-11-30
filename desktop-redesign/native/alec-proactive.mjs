@@ -129,7 +129,7 @@ const CONNECTION_APPS=Object.freeze({'com.instagram.android':'Instagram','com.sp
 const EVENT_FILE=/^event-([a-f0-9]{32})\.json$/;
 const SEEN_FILE=/^seen-([a-f0-9]{32})\.json$/;
 const SOCIAL_TTL=600000;
-export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Data','social-v1'),now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{},receive=()=>{},priority=()=> 'normal'}={}){
+export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Data','social-v1'),now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{},receive=()=>{},priority=()=> 'normal',duplicate=()=>false}={}){
  let enabled=false,voice=false,busy=false,revision=0,recent=[],last=0,issue=null;
  const marker=path.join(dir,'enabled');
  const snapshot=()=>({enabled,voice,recent:structuredClone(recent),last,issue});
@@ -173,7 +173,7 @@ export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Dat
     recent=[...entries,...recent].slice(0,12);last=now();
     // Inbox receives every accepted group, including muted applications.
     receive(entries);
-    const audible=entries.filter(e=>priority(e.app)!=='silent');
+    const audible=entries.filter(e=>priority(e.app)!=='silent'&&!duplicate(e.app,e.count,'android',e.at));
     if(audible.length){
       const list=audible.map(e=>e.count===1?e.app:e.app+' ('+e.count+')').join(', ');
       const total=audible.reduce((n,e)=>n+e.count,0);
@@ -192,7 +192,7 @@ export function createConnections({dir=path.join(os.homedir(),'ALEC-Bridge','Dat
 
 // Universal Inbox v1: only local metadata. No model calls or OS notification body.
 // Retain at most 200 entries for seven days. Disk persistence is explicitly optional.
-const INBOX_APPS=Object.freeze([...new Set([...Object.values(CONNECTION_APPS),'Google Calendar','Outlook','Microsoft Calendar'])]);
+const INBOX_APPS=Object.freeze([...new Set([...Object.values(CONNECTION_APPS),'Google Calendar','Outlook','Microsoft Calendar','Microsoft Teams','Microsoft Edge','Chrome','Windows Security','Slack','Signal'])]);
 const INBOX_TTL=7*24*60*60*1000;
 const INBOX_LIMIT=200;
 const allowedPriority=v=>['normal','high','silent'].includes(v);
@@ -203,7 +203,7 @@ export function inboxPriorities(v){
 }
 export function createInbox({file,now=Date.now}={}){
  let records=[],persist=false,priorities={},issue=null,learn=false,signals={};
- const valid=r=>r&&typeof r==='object'&&Object.keys(r).sort().join(',')==='app,at,count,id,read,source'&&typeof r.id==='string'&&/^[a-f0-9-]{36}$/.test(r.id)&&INBOX_APPS.includes(r.app)&&(r.source==='android'||(r.source==='google'&&['Gmail','Google Calendar'].includes(r.app))||(r.source==='microsoft'&&['Outlook','Microsoft Calendar'].includes(r.app)))&&Number.isSafeInteger(r.count)&&r.count>=1&&r.count<=32&&Number.isFinite(r.at)&&r.at<=now()+60000&&r.at>=now()-INBOX_TTL&&typeof r.read==='boolean';
+ const valid=r=>r&&typeof r==='object'&&Object.keys(r).sort().join(',')==='app,at,count,id,read,source'&&typeof r.id==='string'&&/^[a-f0-9-]{36}$/.test(r.id)&&INBOX_APPS.includes(r.app)&&(r.source==='android'||(r.source==='windows'&&!['Google Calendar','Microsoft Calendar'].includes(r.app))||(r.source==='google'&&['Gmail','Google Calendar'].includes(r.app))||(r.source==='microsoft'&&['Outlook','Microsoft Calendar'].includes(r.app)))&&Number.isSafeInteger(r.count)&&r.count>=1&&r.count<=32&&Number.isFinite(r.at)&&r.at<=now()+60000&&r.at>=now()-INBOX_TTL&&typeof r.read==='boolean';
  function trim(){const seen=new Set();records=records.filter(r=>valid(r)&&!seen.has(r.id)&&seen.add(r.id)).sort((a,b)=>b.at-a.at).slice(0,INBOX_LIMIT);}
  function remove(){
   if(!file)return;
@@ -228,7 +228,7 @@ export function createInbox({file,now=Date.now}={}){
  }
  function add(entries){
   if(!Array.isArray(entries))return;
-  const added=entries.slice(0,32).map(e=>({id:randomUUID(),app:e.app,at:e.at,count:e.count,read:false,source:['google','microsoft'].includes(e.source)?e.source:'android'})).filter(valid);
+  const added=entries.slice(0,32).map(e=>({id:randomUUID(),app:e.app,at:e.at,count:e.count,read:false,source:['google','microsoft','windows'].includes(e.source)?e.source:'android'})).filter(valid);
   if(!added.length)return;
   records=[...added,...records];trim();save();
  }
@@ -238,5 +238,6 @@ export function createInbox({file,now=Date.now}={}){
  function prune(){const old=records.length;trim();if(records.length!==old){save();return true;}return false;}
  const priority=app=>Object.hasOwn(priorities,app)?priorities[app]:'normal';
  function snapshot(){prune();return {persist,issue,learning:learn,suggestions:learn?Object.entries(signals).filter(([app,count])=>count>=3&&priority(app)==='normal').map(([app,count])=>({app,count})):[],unread:records.reduce((n,r)=>n+(r.read?0:r.count),0),apps:INBOX_APPS.slice(),priorities:{...priorities},records:records.map(r=>({...r,priority:priority(r.app)}))};}
- return {configure,add,read,readAll,clear,prune,priority,snapshot};
+ const recentOther=(app,count,source,at)=>records.some(r=>r.app===app&&r.count===count&&r.source===(source==='windows'?'android':'windows')&&Math.abs(r.at-at)<=30000);
+ return {configure,add,read,readAll,clear,prune,priority,snapshot,recentOther};
 }

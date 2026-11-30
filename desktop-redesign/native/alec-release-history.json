@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.6.5",
+    "title": "Windows Intelligence",
+    "date": null,
+    "items": [
+      {
+        "kind": "new",
+        "title": "Windows Notifications",
+        "text": "Receptor local separado com consentimento Windows e metadados seleccionados."
+      },
+      {
+        "kind": "improved",
+        "title": "Universal Inbox",
+        "text": "Origem Windows e supressão opcional aproximada de alertas Android/Windows."
+      }
+    ]
+  },
+  {
     "version": "0.6.4",
     "title": "Microsoft & Social Intelligence",
     "date": null,

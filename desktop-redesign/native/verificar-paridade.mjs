@@ -39,6 +39,7 @@ newAllowed.add('showcase/tauri/sidecar/alec-proactive.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-spotify.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-google.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-microsoft.mjs');
+newAllowed.add('showcase/tauri/sidecar/alec-windows-notifications.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-universal.mjs');
 for(const n of ['alec-agent-plans.mjs','alec-browser-adapter.mjs','alec-developer-adapter.mjs','alec-native-agents.mjs'])newAllowed.add('showcase/tauri/sidecar/'+n);
 newAllowed.add('showcase/tauri/sidecar/alec-conversation.mjs');
@@ -80,6 +81,7 @@ assert.equal(after(core+'alec-proactive.mjs'),readFileSync(new URL('./alec-proac
 assert.equal(after(core+'alec-spotify.mjs'),readFileSync(new URL('./alec-spotify.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Spotify module integrity mismatch');
 assert.equal(after(core+'alec-google.mjs'),readFileSync(new URL('./alec-google.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Google module integrity mismatch');
 assert.equal(after(core+'alec-microsoft.mjs'),readFileSync(new URL('./alec-microsoft.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Microsoft module integrity mismatch');
+assert.equal(after(core+'alec-windows-notifications.mjs'),readFileSync(new URL('./alec-windows-notifications.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Windows notifications module integrity mismatch');
 assert.ok(source.includes('alecProactive.tick()')&&source.includes('alec_proactive_settings'),'Proactive native integration missing');
 assert.equal(after(core+'alec-adaptive-memory.mjs'),readFileSync(new URL('./alec-adaptive-memory.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Adaptive memory module integrity mismatch');
 assert.ok(source.includes('tools: textChat ? [] : alecSharedTools()'),'Normal tool-capable agent must use the shared catalogue');
