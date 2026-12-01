@@ -78,7 +78,7 @@ const source=after(core+'sidekick.mjs');
 assert.equal(after(core+'alec-document-engine.mjs'),readFileSync(new URL('./alec-document-engine.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'));
 assert.ok(source.includes('tools.push(...documentTools(z,alecDocuments))'));
 assert.equal(after(core+'alec-folder-access.mjs'),readFileSync(new URL('./alec-folder-access.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'));
-assert.ok(source.includes('folderWrite:(p,content,ctx)=>alecFolderAccess.write')&&source.includes("m.type==='alec_folder_grant'"));
+assert.ok(source.includes('folderWrite:(p,content,ctx)=>alecFolderAccess.write')&&source.includes("alecFolderAccess.panelRequest(m,{verified:"));
 assert.ok(after('showcase/tauri/src-tauri/src/main.rs').includes('t.starts_with("alec_folder_")'));
 assert.ok(after('showcase/panel/panel.js').includes('alecFolderAccessCard()'));
 assert.equal(after(core+'alec-conversation.mjs'),readFileSync(new URL('./alec-conversation.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Conversation module integrity mismatch');

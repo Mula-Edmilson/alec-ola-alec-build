@@ -27,3 +27,17 @@ test('actual pinned native safety permits scoped edits and retains its original 
   const access=createFolderAccess({...opts,checkRead,checkWrite});access.grant(work);assert.match(access.write(f,'Olá'),/Wrote/);assert.match(access.write(f,'Texto revisto'),/Wrote/);assert.equal(fs.readFileSync(f,'utf8'),'Texto revisto');assert.equal(access.write(path.join(other,'x.txt'),'x'),null);assert.throws(()=>access.write(path.join(work,'.ENV'),'x'));access.revoke(work);assert.equal(access.write(f,'x'),null);assert.equal(checkWrite(f,opts.home,{exists:true}).level,'block');
  });
 });
+
+test('explicit local panel approval acknowledges persistence and checks path',()=>run(({work,other,opts,access,local})=>{
+ const folder=path.join(work,'Projectos com espaços');fs.mkdirSync(folder);
+ const request={type:'alec_folder_grant',folder:'"'+folder.replace(/\\/g,'/')+'"'};
+ assert.equal(access.panelRequest(request,{verified:false}),false);assert.equal(access.snapshot().roots.length,0);
+ assert.equal(access.panelRequest(request,{verified:true,updating:true}),true);assert.equal(access.snapshot().lastPanel.ok,false);
+ assert.equal(access.panelRequest(request,{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,true);
+ assert.deepEqual(createFolderAccess(opts).snapshot().roots,[folder]);
+ const f=path.join(folder,'Relatório.pdf');fs.writeFileSync(f,'synthetic');
+ assert.equal(access.diagnose(f).authorized,true);assert.equal(access.diagnose(path.join(other,'Relatório.pdf')).code,'folder_not_authorized');
+ assert.equal(access.panelRequest({type:'alec_folder_check',folder:other},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,false);
+ local(false);assert.equal(access.panelRequest({type:'alec_folder_revoke',folder},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,false);local(true);
+ assert.equal(access.panelRequest({type:'alec_folder_revoke',folder},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,true);assert.equal(access.diagnose(f).authorized,false);
+});

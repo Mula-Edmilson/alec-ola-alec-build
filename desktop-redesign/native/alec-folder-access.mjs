@@ -35,7 +35,7 @@ function rootOf(value,home,checkRead,checkWrite){
  return r;
 }
 export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>false,enabled=()=>false}){
- let grants=[],fault=false;
+ let grants=[],fault=false,lastPanel=null;
  try{
   const st=fs.lstatSync(file);if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||st.size>65536)throw Error('invalid_store');
   const raw=JSON.parse(fs.readFileSync(file,'utf8'));
@@ -48,7 +48,7 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
   try{fs.writeFileSync(tmp,JSON.stringify({version:1,roots:next}),{flag:'wx',mode:0o600});fs.renameSync(tmp,file);grants=next;}
   finally{try{fs.unlinkSync(tmp);}catch{}}
  }
- function grant(value){if(!local())throw Error('A autorização exige o painel local.');const r=rootOf(value,home,checkRead,checkWrite);if(grants.some(g=>same(g,r)))return;if(grants.length>=32)throw Error('Limite de 32 pastas.');persist([...grants,r]);}
+ function grant(value){if(typeof value==='string'){value=value.trim();if(value.startsWith('"')&&value.endsWith('"'))value=value.slice(1,-1);}if(!local())throw Error('A autorização exige o painel local.');const r=rootOf(value,home,checkRead,checkWrite);if(grants.some(g=>same(g,r)))return;if(grants.length>=32)throw Error('Limite de 32 pastas.');persist([...grants,r]);}
  function revoke(value){if(!local())throw Error('A revogação exige o painel local.');persist(grants.filter(g=>!same(g,value)));}
  function write(value,content,{signal}={}){
   if(fault||!local()||!enabled())return null;
@@ -76,10 +76,12 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
   }finally{try{fs.unlinkSync(tmp);}catch{}}
  }
  function documentPath(value,{write=false,signal}={}){
-  if(fault||!local()||signal?.aborted||(write&&!enabled()))throw Error('permission_revoked');
+  if(fault)throw Object.assign(Error('folder_store_invalid: Registo de permissões inválido.'),{code:'folder_store_invalid'});
+  if(!local()||signal?.aborted)throw Error('permission_revoked');
+  if(write&&!enabled())throw Error('native_actions_disabled');
   const dest=checkedPath(value);
   const root=grants.filter(r=>within(dest,r)&&!same(dest,r)).sort((a,b)=>b.length-a.length)[0];
-  if(!root)throw Error('Autoriza primeiro a pasta do documento no painel local.');
+  if(!root)throw Object.assign(Error('folder_not_authorized: Autoriza a pasta exacta em Definições > Essencial > Pastas autorizadas (não em Remote). Destino: '+dest),{code:'folder_not_authorized'});
   rootOf(root,home,checkRead,checkWrite);
   const exists=noLinks(dest,write);
   if(write&&exists)throw Error('Escolhe um novo nome para preservar o original.');
@@ -101,5 +103,28 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
    return {path:dest,bytes:bytes.length,verified};
   }finally{try{fs.unlinkSync(tmp);}catch{}}
  }
- return Object.freeze({grant,revoke,write,documentPath,writeDocument,snapshot:()=>({roots:[...grants],fault})});
+ function panelRequest(m,{verified=false,updating=false}={}){
+  if(!verified)return false;
+  const action=m?.type;let receipt={ok:false,action};
+  try{
+   if(!local())throw Error('Termina a actividade remota antes de alterar permissões locais.');
+   if(updating)throw Error('Termina a actualização antes de alterar permissões.');
+   if(action==='alec_folder_grant'){
+    grant(m.folder);receipt={ok:true,action,message:'Pasta autorizada e guardada. Repete o pedido.'};
+   }else if(action==='alec_folder_revoke'){
+    if(typeof m.folder!=='string')throw Error('Pasta inválida.');
+    revoke(m.folder);receipt={ok:true,action,message:'Autorização adicional revogada.'};
+   }else if(action==='alec_folder_check'){
+    if(fault)throw Error('Registo de permissões inválido.');
+    const r=rootOf(String(m.folder??'').trim().replace(/^"(.*)"$/,'$1'),home,checkRead,checkWrite);
+    const matched=grants.find(g=>within(r,g));receipt={ok:!!matched,action,message:matched?'A pasta está abrangida pela autorização: '+matched:'A pasta existe, mas não está autorizada neste painel.'};
+   }else return false;
+  }catch(e){receipt={ok:false,action,message:String(e?.message||'Pedido recusado.').slice(0,350)};}
+  lastPanel=receipt;return true;
+ }
+ function diagnose(value,{write=false,signal}={}){
+  try{const dest=documentPath(value,{write,signal});return {authorized:true,path:dest,operation:write?'create':'read',note:'Autorização local confirmada; ainda não executou a operação.'};}
+  catch(e){const code=typeof e.code==='string'?e.code:e.message==='native_actions_disabled'?'native_actions_disabled':e.message==='permission_revoked'?'permission_revoked':'path_rejected';return {authorized:false,code,reason:String(e.message).slice(0,400),note:'Nenhum documento foi lido ou criado. Não contornar a política.'};}
+ }
+ return Object.freeze({grant,revoke,write,documentPath,writeDocument,panelRequest,diagnose,snapshot:()=>({roots:[...grants],fault,lastPanel})});
 }
