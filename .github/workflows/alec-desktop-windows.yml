@@ -374,7 +374,10 @@ jobs:
           mkdir -p candidate/new-source/showcase/tauri/document-runtime
           cp upstream/showcase/tauri/document-runtime/package.json upstream/showcase/tauri/document-runtime/package-lock.json upstream/showcase/tauri/document-runtime/alec-document-worker.mjs candidate/new-source/showcase/tauri/document-runtime/
           mkdir -p candidate/third-party-licenses/document-runtime
-          (cd upstream/showcase/tauri/document-runtime/node_modules && find . -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) -print0 | tar --null -T - -cf "$GITHUB_WORKSPACE/candidate/third-party-licenses/document-runtime/licenses.tar")
+          (cd upstream/showcase/tauri/document-runtime/node_modules && find . -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) -print0 | tar --null -T - -cf -) > candidate/third-party-licenses/document-runtime/licenses.tar
+          test -s candidate/third-party-licenses/document-runtime/licenses.tar
+          tar -tf candidate/third-party-licenses/document-runtime/licenses.tar > candidate/third-party-licenses/document-runtime/manifest.txt
+          test -s candidate/third-party-licenses/document-runtime/manifest.txt
           test -s candidate/new-source/showcase/tauri/sidecar/alec-live-transport.mjs
           test -s candidate/new-source/showcase/roamies/alec-native-live.js
           test -s candidate/new-source/showcase/roamies/alec-live-capture.js
