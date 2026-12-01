@@ -1,0 +1,79 @@
+// Persistent, explicitly local folder grants. Never changes OS permissions or shell policy.
+import fs from 'node:fs';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+const key=p=>process.platform==='win32'?p.toLowerCase():p;
+const same=(a,b)=>key(a)===key(b);
+const within=(p,r)=>same(p,r)||key(p).startsWith(key(r)+path.sep);
+const protectedParts=/^(?:windows|program files(?: \(x86\))?|programdata|appdata|roamies|alec-bridge|system volume information|\$recycle\.bin|\.alec-signing|\.git|\.gg|\.tauri|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.pki|\.mozilla|\.password-store|startup|credentials|protect|crypto|keychains|cookies|login data|web data|user data|profiles)$/i;
+const secretName=/^(?:\.env(?:\..*)?|\.npmrc|\.netrc|\.pypirc|\.git-credentials|auth\.json|secrets?\.json|credentials?\.json|token(?:s)?\.json|id_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?)$/i;
+const textTypes=/\.(?:txt|md|markdown|csv|tsv|json|jsonl|xml|yaml|yml|toml|ini|cfg|conf|log|html|css|scss|js|mjs|cjs|jsx|ts|tsx|py|rs|go|java|cs|c|cpp|h|hpp|sql|svg|sh|ps1|bat|cmd|gitignore)$/i;
+function checkedPath(value){
+ if(typeof value!=='string'||value.length>2048||!value||/[\x00-\x1f]/.test(value)||!path.isAbsolute(value))throw Error('Indica um caminho absoluto local.');
+ if(process.platform==='win32'&&(!/^[a-z]:[\\/]/i.test(value)||value.slice(2).includes(':')||value.includes('~')))throw Error('Apenas caminhos locais sem aliases ou fluxos alternativos.');
+ const parts=value.split(/[\\/]/).filter(Boolean);
+ if(parts.some(x=>x==='.'||x==='..'||/[. ]$/.test(x)||protectedParts.test(x)||secretName.test(x)||/\.(?:pem|pfx|p12|key|jks|keystore)$/i.test(x)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))throw Error('Caminho protegido ou inválido.');
+ return path.resolve(value);
+}
+function noLinks(p,leafMissing=false){
+ const root=path.parse(p).root;let current=root;
+ const parts=path.relative(root,p).split(path.sep).filter(Boolean);
+ for(let i=0;i<parts.length;i++){
+  current=path.join(current,parts[i]);let st;
+  try{st=fs.lstatSync(current);}catch(e){if(e.code==='ENOENT'&&leafMissing&&i===parts.length-1)return false;throw e;}
+  if(st.isSymbolicLink()||!same(fs.realpathSync.native(current),current))throw Error('Links, junctions e aliases não autorizados.');
+  if(i<parts.length-1&&!st.isDirectory())throw Error('Pasta intermédia inválida.');
+  if(i===parts.length-1&&st.isFile()&&st.nlink!==1)throw Error('Ficheiro com múltiplas ligações não autorizado.');
+ }
+ return true;
+}
+function rootOf(value,home,checkRead,checkWrite){
+ const r=checkedPath(value);if(same(r,path.parse(r).root)||same(r,path.resolve(home))||within(path.resolve(home),r))throw Error('Selecciona uma pasta de trabalho específica, não uma unidade ou perfil inteiro.');
+ noLinks(r);if(!fs.statSync(r).isDirectory())throw Error('A pasta tem de existir.');
+ const probe=path.join(r,'alec-scope-probe.txt');
+ for(const v of [probe,key(probe)])if(checkRead(v,home).level==='block'||checkWrite(v,key(r),{exists:false}).level==='block')throw Error('Pasta protegida pela política nativa.');
+ return r;
+}
+export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>false,enabled=()=>false}){
+ let grants=[],fault=false;
+ try{
+  const st=fs.lstatSync(file);if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||st.size>65536)throw Error('invalid_store');
+  const raw=JSON.parse(fs.readFileSync(file,'utf8'));
+  if(raw.version!==1||!Array.isArray(raw.roots)||raw.roots.length>32||raw.roots.some(r=>typeof r!=='string'))throw Error('invalid_store');
+  grants=raw.roots.map(checkedPath);
+ }catch(e){if(e.code!=='ENOENT')fault=true;}
+ function persist(next){
+  if(fault)throw Error('O ficheiro de permissões está inválido; nenhuma autorização foi aplicada.');
+  const tmp=file+'.'+randomUUID()+'.tmp';fs.mkdirSync(path.dirname(file),{recursive:true});
+  try{fs.writeFileSync(tmp,JSON.stringify({version:1,roots:next}),{flag:'wx',mode:0o600});fs.renameSync(tmp,file);grants=next;}
+  finally{try{fs.unlinkSync(tmp);}catch{}}
+ }
+ function grant(value){if(!local())throw Error('A autorização exige o painel local.');const r=rootOf(value,home,checkRead,checkWrite);if(grants.some(g=>same(g,r)))return;if(grants.length>=32)throw Error('Limite de 32 pastas.');persist([...grants,r]);}
+ function revoke(value){if(!local())throw Error('A revogação exige o painel local.');persist(grants.filter(g=>!same(g,value)));}
+ function write(value,content,{signal}={}){
+  if(fault||!local()||!enabled())return null;
+  // Only explicit grant paths receive additional privileges; the ordinary native policy is unchanged elsewhere.
+  const raw=path.resolve(String(value));const root=grants.filter(r=>within(raw,r)).sort((a,b)=>b.length-a.length)[0];
+  if(!root)return null;
+  const validate=()=>{
+   if(signal?.aborted||!local()||!enabled()||!grants.some(r=>same(r,root)))throw Error('permission_revoked');
+   const dest=checkedPath(value);if(!within(dest,root)||same(dest,root))throw Error('Caminho fora da pasta autorizada.');
+   rootOf(root,home,checkRead,checkWrite);const exists=noLinks(dest,true);
+   if(exists&&!fs.statSync(dest).isFile())throw Error('O destino não é um ficheiro.');
+   for(const v of [dest,key(dest)])if(checkRead(v,home).level==='block'||checkWrite(v,key(root),{exists,own:key(root)}).level!=='safe')throw Error('Ficheiro protegido pela política nativa.');
+   return {dest,exists};
+  };
+  const {dest,exists}=validate();
+  if(!textTypes.test(dest)||typeof content!=='string'||content.length>60000||content.includes('\0'))throw Error('Nesta fase, apenas ficheiros de texto até 60.000 caracteres.');
+  // Avoid replacing binary or legacy-encoded files with UTF-8 by mistake.
+  if(exists){if(fs.statSync(dest).size>240000)throw Error('Ficheiro demasiado extenso para edição nesta fase.');const old=new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync(dest));if(old.includes('\0'))throw Error('Ficheiro não textual.');}
+  const tmp=path.join(path.dirname(dest),'.alec-write-'+randomUUID()+'.tmp');
+  try{
+   fs.writeFileSync(tmp,content,{flag:'wx',mode:0o600});const current=validate();
+   if(current.exists!==exists)throw Error('O destino mudou durante a operação.');
+   fs.renameSync(tmp,dest);
+   return 'Wrote '+content.length+' characters to '+dest+'.';
+  }finally{try{fs.unlinkSync(tmp);}catch{}}
+ }
+ return Object.freeze({grant,revoke,write,snapshot:()=>({roots:[...grants],fault})});
+}

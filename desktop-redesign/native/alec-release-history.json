@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.8.0",
+    "title": "Universal Intelligence & Autonomy — candidato",
+    "date": null,
+    "items": [
+      {
+        "kind": "improved",
+        "title": "Access & Permission Engine",
+        "text": "Autorizações locais persistentes e revogáveis para edição de texto em pastas escolhidas pelo utilizador; sem alterações às permissões do sistema."
+      }
+    ]
+  },
+  {
     "version": "0.7.0",
     "title": "Simplification & Stability",
     "date": null,
