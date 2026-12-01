@@ -155,7 +155,7 @@ async function create(format,a){
 }
 async function pdf(bytes,a,ocr=false,exporting=false){
  const lib=await import('pdfjs-dist/legacy/build/pdf.mjs');
- const task=lib.getDocument({data:new Uint8Array(bytes),disableFontFace:true,useSystemFonts:false,isEvalSupported:false,useWorkerFetch:false,enableXfa:false,stopAtErrors:true,cMapUrl:path.join(BASE,'node_modules/pdfjs-dist/cmaps')+path.sep,cMapPacked:true,standardFontDataUrl:path.join(BASE,'node_modules/pdfjs-dist/standard_fonts')+path.sep,wasmUrl:path.join(BASE,'node_modules/pdfjs-dist/wasm')+path.sep});
+ const task=lib.getDocument({data:new Uint8Array(bytes),disableFontFace:true,useSystemFonts:false,isEvalSupported:false,useWorkerFetch:false,enableXfa:false,stopAtErrors:true,cMapUrl:path.join(BASE,'node_modules/pdfjs-dist/cmaps').split(path.sep).join('/')+'/',cMapPacked:true,standardFontDataUrl:path.join(BASE,'node_modules/pdfjs-dist/standard_fonts').split(path.sep).join('/')+'/',wasmUrl:path.join(BASE,'node_modules/pdfjs-dist/wasm').split(path.sep).join('/')+'/'});
  try{
   const doc=await task.promise,unit=unitOf(a);if(unit>doc.numPages)throw Error('Página inexistente.');
   const p=await doc.getPage(unit);
