@@ -32,11 +32,13 @@ export function createDocumentEngine({access,workerUrl=new URL('../document-runt
    const payload={...args};delete payload.path;delete payload.output;
    const result=await new Promise((resolve,reject)=>{
     if(signal?.aborted)return reject(Error('cancelled'));
-    const worker=new Worker(workerUrl,{workerData:{operation,format,payload,bytes,outputFormat:output?ext(output):null},resourceLimits:{maxOldGenerationSizeMb:256,maxYoungGenerationSizeMb:32}});
-    let done=false;const finish=(e,v)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);void worker.terminate();e?reject(e):resolve(v);};
+    const worker=new Worker(workerUrl,{workerData:{operation,format,payload,bytes,outputFormat:output?ext(output):null},stdout:true,stderr:true,resourceLimits:{maxOldGenerationSizeMb:256,maxYoungGenerationSizeMb:32}});
+    // Worker libraries may print diagnostics: never let them corrupt the stdio RPC or log document contents.
+    worker.stdout.resume();worker.stderr.resume();
+    let done=false;const finish=(e,v)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);void worker.terminate().catch(()=>{}).then(()=>e?reject(e):resolve(v));};
     const abort=()=>finish(Error('cancelled'));
     const timer=setTimeout(()=>finish(Error('Tempo limite do motor documental atingido.')),operation==='ocr'?90000:45000);
-    signal?.addEventListener('abort',abort,{once:true});
+    signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
     worker.once('message',m=>m?.ok===true?finish(null,m.result):finish(Error(String(m?.error||'Falha documental.').slice(0,180))));
     worker.once('error',()=>finish(Error('Falha no motor documental.')));
     worker.once('exit',()=>finish(Error('Motor documental terminou sem resultado.')));

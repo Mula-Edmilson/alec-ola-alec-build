@@ -9,6 +9,7 @@ const git=(...a)=>execFileSync('git',['-C',root,...a],{encoding:'utf8',maxBuffer
 assert.equal(git('rev-parse','HEAD').trim(),'362645466349f4c520ad453d94a94c2481776c2f');
 const allowed=new Set([
  'showcase/tauri/sidecar/tools.mjs',
+ 'showcase/tauri/sidecar/safety.mjs',
  'showcase/tauri/sidecar/test/fish.test.mjs',
  'showcase/tauri/src-tauri/build.rs',
  "showcase/tauri/src-tauri/icons/icon.ico","showcase/tauri/src-tauri/icons/32x32.png","showcase/tauri/src-tauri/icons/128x128.png","showcase/tauri/src-tauri/icons/128x128@2x.png","showcase/tauri/src-tauri/icons/icon.png","showcase/tauri/src-tauri/icons/icon.icns",
@@ -72,6 +73,7 @@ const tools=after(core+'tools.mjs');
 const expectedTools=before(core+'tools.mjs').replace('const drawn = [], shut = [];','const drawn = [], shut = [], voicedCaptions = [];').replace('said.push(...out.map((b) => b.caption));','said.push(...out.map((b) => b.caption));voicedCaptions.push(...out.filter(b=>b.voiced).map(b=>b.caption));').replace('const spoken = said.filter(Boolean);','const spoken = voicedCaptions.filter(Boolean);');
 assert.equal(tools,expectedTools.replace("saveAvatarPin = () => {} }) {","saveAvatarPin = () => {}, folderWrite = () => null }) {").replace("        const exists = await fs.stat(expand(p)).then(() => true, () => false);\n        const v = checkWrite(p, HOME, { exists, own });","        const scoped = folderWrite(expand(p), content, ctx);\n        if (scoped !== null) return scoped;\n        const exists = await fs.stat(expand(p)).then(() => true, () => false);\n        const v = checkWrite(p, HOME, { exists, own });"),'Only reviewed caption and local folder writer changes are permitted');
 for(const n of ['draw','take_screenshot','read_window','act_in_app','pointer_drag','read_file','list_files','search_files','write_file','run_command','open','use_skill','install_skill','schedule_job','remember_commitment'])assert.ok(tools.includes("name: '"+n+"'"),'Missing native tool: '+n);
+assert.equal(after(core+'safety.mjs'),before(core+'safety.mjs').replace("  if (name === 'write_file') return { path: args.path, content: len(args.content) };","  if (name === 'write_file') return { path: args.path, content: len(args.content) };\n  if (name.startsWith('alec_document_')) return {path:args.path,output:args.output,unit:args.unit,offset:args.offset,paragraph:args.paragraph,cell:args.cell,content:len(JSON.stringify(args.sections??args.rows??args.replacement??''))};"),'Only document argument redaction is permitted in native safety');
 const source=after(core+'sidekick.mjs');
 assert.equal(after(core+'alec-document-engine.mjs'),readFileSync(new URL('./alec-document-engine.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'));
 assert.ok(source.includes('tools.push(...documentTools(z,alecDocuments))'));

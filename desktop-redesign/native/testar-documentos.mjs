@@ -26,6 +26,8 @@ try{
  await run('create',{path:at('slides.pptx'),sections:['ALEC\nApresentação','Segundo\nSlide']});const slide=await run('read',{path:at('slides.pptx'),unit:2});assert.equal(slide.totalUnits,2);assert.match(slide.text,/Segundo/);
  const ocr=await run('ocr',{path:at('long.pdf'),unit:1,lang:'eng'});assert.match(ocr.text,/ALEC\s+PAGE\s+1/i);
  enabled=false;await assert.rejects(run('create',{path:at('blocked.docx'),sections:['x']}));enabled=true;local=false;await assert.rejects(run('read',{path:at('word.docx')}));local=true;
+ const controller=new AbortController();controller.abort();await assert.rejects(e.execute('read',{path:at('word.docx')},{signal:controller.signal}),/cancelled/);
+ const long='a'.repeat(12000);await fs.writeFile(at('large.txt'),long);const first=await run('read',{path:at('large.txt'),limit:2000});const second=await run('read',{path:at('large.txt'),offset:first.nextOffset,limit:2000});assert.equal(first.nextOffset,2000);assert.equal(second.text,long.slice(2000,4000));
  access.revoke(work);await assert.rejects(run('read',{path:at('word.docx')}));
  console.log('Document runtime: 200-page PDF, Word/Excel copies, PowerPoint, CSV, OCR, scope and revocation verified.');
 }finally{await fs.rm(tmp,{recursive:true,force:true});}
