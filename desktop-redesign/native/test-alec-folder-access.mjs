@@ -41,3 +41,26 @@ test('explicit local panel approval acknowledges persistence and checks path',()
  local(false);assert.equal(access.panelRequest({type:'alec_folder_revoke',folder},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,false);local(true);
  assert.equal(access.panelRequest({type:'alec_folder_revoke',folder},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,true);assert.equal(access.diagnose(f).authorized,false);
 }));
+
+test('native picker batch grant is atomic, persistent, deduplicated and local only',()=>run(({work,other,opts,access,local})=>{
+ const folder=path.join(work,'Academia de Vinhos');fs.mkdirSync(folder);
+ const request={type:'alec_folder_grant_many',folders:[folder,other,folder]};
+ assert.equal(access.panelRequest(request,{verified:false}),false);
+ assert.deepEqual(access.snapshot().roots,[]);
+ assert.equal(access.panelRequest(request,{verified:true,updating:true}),true);
+ assert.equal(access.snapshot().lastPanel.ok,false);
+ local(false);assert.equal(access.panelRequest(request,{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,false);local(true);
+ for(const invalid of [[],[folder,path.parse(work).root],[folder,path.join(work,'missing')],[folder,42],Array(33).fill(folder)]){
+  assert.equal(access.panelRequest({type:'alec_folder_grant_many',folders:invalid},{verified:true}),true);
+  assert.equal(access.snapshot().lastPanel.ok,false);assert.deepEqual(access.snapshot().roots,[]);
+ }
+ assert.equal(access.panelRequest(request,{verified:true}),true);
+ assert.equal(access.snapshot().lastPanel.ok,true);
+ assert.deepEqual(createFolderAccess(opts).snapshot().roots,[folder,other]);
+ assert.equal(access.panelRequest(request,{verified:true}),true);
+ assert.deepEqual(access.snapshot().roots,[folder,other]);
+ const pdf=path.join(folder,'Relatório.pdf');fs.writeFileSync(pdf,'synthetic');
+ assert.equal(access.diagnose(pdf).authorized,true);
+ assert.equal(access.diagnose(path.join(work,'outside.pdf')).code,'folder_not_authorized');
+ access.revoke(folder);assert.equal(access.diagnose(pdf).authorized,false);
+}));

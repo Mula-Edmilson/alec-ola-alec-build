@@ -48,7 +48,19 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
   try{fs.writeFileSync(tmp,JSON.stringify({version:1,roots:next}),{flag:'wx',mode:0o600});fs.renameSync(tmp,file);grants=next;}
   finally{try{fs.unlinkSync(tmp);}catch{}}
  }
- function grant(value){if(typeof value==='string'){value=value.trim();if(value.startsWith('"')&&value.endsWith('"'))value=value.slice(1,-1);}if(!local())throw Error('A autorização exige o painel local.');const r=rootOf(value,home,checkRead,checkWrite);if(grants.some(g=>same(g,r)))return;if(grants.length>=32)throw Error('Limite de 32 pastas.');persist([...grants,r]);}
+ function grantMany(values){
+  if(!local())throw Error('A autorização exige o painel local.');
+  if(fault)throw Error('O ficheiro de permissões está inválido; nenhuma autorização foi aplicada.');
+  if(!Array.isArray(values)||!values.length||values.length>32)throw Error('Selecciona entre 1 e 32 pastas.');
+  const next=[...grants];
+  for(const value of values){
+   const r=rootOf(value,home,checkRead,checkWrite);
+   if(!next.some(g=>same(g,r)))next.push(r);
+  }
+  if(next.length>32)throw Error('Limite de 32 pastas.');
+  if(next.length!==grants.length)persist(next);
+ }
+ function grant(value){if(typeof value==='string'){value=value.trim();if(value.startsWith('"')&&value.endsWith('"'))value=value.slice(1,-1);}grantMany([value]);}
  function revoke(value){if(!local())throw Error('A revogação exige o painel local.');persist(grants.filter(g=>!same(g,value)));}
  function write(value,content,{signal}={}){
   if(fault||!local()||!enabled())return null;
@@ -111,6 +123,8 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
    if(updating)throw Error('Termina a actualização antes de alterar permissões.');
    if(action==='alec_folder_grant'){
     grant(m.folder);receipt={ok:true,action,message:'Pasta autorizada e guardada. Repete o pedido.'};
+   }else if(action==='alec_folder_grant_many'){
+    grantMany(m.folders);receipt={ok:true,action,message:'Pastas seleccionadas autorizadas e guardadas. Repete o pedido.'};
    }else if(action==='alec_folder_revoke'){
     if(typeof m.folder!=='string')throw Error('Pasta inválida.');
     revoke(m.folder);receipt={ok:true,action,message:'Autorização adicional revogada.'};
