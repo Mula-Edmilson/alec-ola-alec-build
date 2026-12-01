@@ -97,6 +97,16 @@ try{
    await settingsTab('advanced').click();await measure('#pane-settings','070-advanced');
    await settingsTab('essential').click();assert.equal(await page.locator('.alec070-source').count(),0);
    assert.deepEqual(errors,[],'Consolidated settings errors');
+   await open('tab=settings&alec-folder-test');
+   const pending=page.locator('[data-k="alec-folder-pending"]');
+   await pending.waitFor();assert.ok((await pending.textContent()).includes('C:/Fixture/MULA/EDMILSON WORKS/ACADEMIA DE VINHOS'));
+   await measure('#pane-settings','verified-folder-request');
+   const folderMessages=[];const observeFolder=msg=>{if(msg.text().includes('[preview] would send')&&msg.text().includes('alec_folder_grant_pending'))folderMessages.push(msg.text());};page.on('console',observeFolder);
+   await page.locator('[data-k="alec-folder-pending-approve"]').click();
+   await page.locator('[data-k="alec-dialog-cancel"]').click();await page.locator('#alec-confirm-dialog').waitFor({state:'detached'});assert.equal(folderMessages.length,0);
+   await page.locator('[data-k="alec-folder-pending-approve"]').click();
+   await page.locator('[data-k="alec-dialog-accept"]').click();await page.locator('#alec-confirm-dialog').waitFor({state:'detached'});assert.equal(folderMessages.length,1);
+   assert.ok(folderMessages[0].includes('fixture-access'));page.off('console',observeFolder);
    await open('tab=listening');
    const startLive=page.locator('[data-k="alec-live-actions"]');
    assert.equal(await startLive.count(),1,'Exactly one Live start button');

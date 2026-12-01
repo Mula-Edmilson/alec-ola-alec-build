@@ -34,8 +34,9 @@ function rootOf(value,home,checkRead,checkWrite){
  for(const [v,scope] of [[probe,r],[key(probe),key(r)]])if(checkRead(v,home).level==='block'||checkWrite(v,scope,{exists:false}).level==='block')throw Error('Pasta protegida pela política nativa.');
  return r;
 }
-export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>false,enabled=()=>false}){
- let grants=[],fault=false,lastPanel=null;
+export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>false,enabled=()=>false,onBlocked=()=>{}}){
+ let grants=[],fault=false,lastPanel=null,pending=null;
+ const pendingNow=()=>pending&&pending.expiresAt>Date.now()?pending:null;
  try{
   const st=fs.lstatSync(file);if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||st.size>65536)throw Error('invalid_store');
   const raw=JSON.parse(fs.readFileSync(file,'utf8'));
@@ -59,6 +60,7 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
   }
   if(next.length>32)throw Error('Limite de 32 pastas.');
   if(next.length!==grants.length)persist(next);
+  if(pending&&grants.some(g=>within(pending.path,g)&&!same(pending.path,g)))pending=null;
  }
  function grant(value){if(typeof value==='string'){value=value.trim();if(value.startsWith('"')&&value.endsWith('"'))value=value.slice(1,-1);}grantMany([value]);}
  function revoke(value){if(!local())throw Error('A revogação exige o painel local.');persist(grants.filter(g=>!same(g,value)));}
@@ -87,13 +89,35 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
    return 'Wrote '+content.length+' characters to '+dest+'.';
   }finally{try{fs.unlinkSync(tmp);}catch{}}
  }
+ function inspectUnapproved(dest,write){
+  // Never suggest authorization for a guessed/nonexistent input, invalid output parent, or protected path.
+  const folder=path.dirname(dest);
+  try{
+   rootOf(folder,home,checkRead,checkWrite);
+   const exists=noLinks(dest,write);
+   if(write&&exists)throw Error('Escolhe um novo nome para preservar o original.');
+   if(!write&&(!exists||!fs.statSync(dest).isFile()))throw Error('Documento inexistente.');
+   for(const [v,scope] of [[dest,folder],[key(dest),key(folder)]])if(checkRead(v,home).level==='block'||(write&&checkWrite(v,scope,{exists:false}).level!=='safe'))throw Error('Documento protegido pela política nativa.');
+   return folder;
+  }catch(e){
+   if(e.code==='ENOENT'||e.code==='ENOTDIR')throw Object.assign(Error('document_not_found: O ficheiro ou a pasta de destino não existe no caminho indicado: '+dest+'. Confirma a localização real através da pesquisa local.'),{code:'document_not_found'});
+   throw e;
+  }
+ }
  function documentPath(value,{write=false,signal}={}){
   if(fault)throw Object.assign(Error('folder_store_invalid: Registo de permissões inválido.'),{code:'folder_store_invalid'});
   if(!local()||signal?.aborted)throw Error('permission_revoked');
   if(write&&!enabled())throw Error('native_actions_disabled');
   const dest=checkedPath(value);
   const root=grants.filter(r=>within(dest,r)&&!same(dest,r)).sort((a,b)=>b.length-a.length)[0];
-  if(!root)throw Object.assign(Error('folder_not_authorized: Autoriza a pasta exacta em Definições > Essencial > Pastas autorizadas (não em Remote). Destino: '+dest),{code:'folder_not_authorized'});
+  if(!root){
+   const folder=inspectUnapproved(dest,write);
+   if(!pendingNow()||!same(pending.folder,folder)||!same(pending.path,dest)||pending.write!==write){
+    pending={id:randomUUID(),folder,path:dest,write,expiresAt:Date.now()+600000};
+    try{onBlocked({...pending});}catch{}
+   }
+   throw Object.assign(Error('folder_not_authorized: Caminho verificado. Confirma a pasta exacta no painel local em Definições > Pedido de acesso. Pasta: '+folder),{code:'folder_not_authorized',folder,requestId:pending.id});
+  }
   rootOf(root,home,checkRead,checkWrite);
   const exists=noLinks(dest,write);
   if(write&&exists)throw Error('Escolhe um novo nome para preservar o original.');
@@ -125,6 +149,17 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
     grant(m.folder);receipt={ok:true,action,message:'Pasta autorizada e guardada. Repete o pedido.'};
    }else if(action==='alec_folder_grant_many'){
     grantMany(m.folders);receipt={ok:true,action,message:'Pastas seleccionadas autorizadas e guardadas. Repete o pedido.'};
+   }else if(action==='alec_folder_grant_pending'||action==='alec_folder_dismiss_pending'){
+    const request=pendingNow();
+    if(!request||m.id!==request.id)throw Error('Pedido expirado ou alterado. Volta a verificar o documento.');
+    if(action==='alec_folder_dismiss_pending'){pending=null;receipt={ok:true,action,message:'Pedido de acesso cancelado; nenhuma autorização concedida.'};}
+    else{
+     if(request.write&&!enabled())throw Error('Acções nativas desactivadas.');
+     const folder=inspectUnapproved(request.path,request.write);
+     if(!same(folder,request.folder))throw Error('A pasta do pedido mudou.');
+     grantMany([folder]);pending=null;
+     receipt={ok:true,action,message:'Pasta exacta autorizada e guardada: '+folder+'. Repete o pedido.'};
+    }
    }else if(action==='alec_folder_revoke'){
     if(typeof m.folder!=='string')throw Error('Pasta inválida.');
     revoke(m.folder);receipt={ok:true,action,message:'Autorização adicional revogada.'};
@@ -138,7 +173,7 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
  }
  function diagnose(value,{write=false,signal}={}){
   try{const dest=documentPath(value,{write,signal});return {authorized:true,path:dest,operation:write?'create':'read',note:'Autorização local confirmada; ainda não executou a operação.'};}
-  catch(e){const code=typeof e.code==='string'?e.code:e.message==='native_actions_disabled'?'native_actions_disabled':e.message==='permission_revoked'?'permission_revoked':'path_rejected';return {authorized:false,code,reason:String(e.message).slice(0,400),note:'Nenhum documento foi lido ou criado. Não contornar a política.'};}
+  catch(e){const code=typeof e.code==='string'?e.code:e.message==='native_actions_disabled'?'native_actions_disabled':e.message==='permission_revoked'?'permission_revoked':'path_rejected';return {authorized:false,code,reason:String(e.message).slice(0,400),...(code==='folder_not_authorized'?{folder:e.folder,requestId:e.requestId}:{}),note:'Nenhum documento foi lido ou criado. Não contornar a política.'};}
  }
- return Object.freeze({grant,revoke,write,documentPath,writeDocument,panelRequest,diagnose,snapshot:()=>({roots:[...grants],fault,lastPanel})});
+ return Object.freeze({grant,revoke,write,documentPath,writeDocument,panelRequest,diagnose,snapshot:()=>({roots:[...grants],fault,lastPanel,pending:local()&&!fault&&pendingNow()?{...pending}:null})});
 }
