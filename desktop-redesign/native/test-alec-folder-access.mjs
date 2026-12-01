@@ -18,3 +18,12 @@ test('protected, traversal, binary, symlink and hardlink cases',()=>run(({work,o
 test('native deny wins and corrupt grants fail closed',()=>run(({dir,work,opts,access})=>{
  access.grant(work);const blocked=createFolderAccess({...opts,checkWrite:()=>({level:'block'})});assert.throws(()=>blocked.write(path.join(work,'x.txt'),'x'));fs.writeFileSync(opts.file,'not json');const invalid=createFolderAccess(opts);assert.equal(invalid.snapshot().fault,true);assert.equal(invalid.write(path.join(work,'x.txt'),'x'),null);assert.throws(()=>invalid.grant(work));
 }));
+
+test('actual pinned native safety permits scoped edits and retains its original external-write block',{skip:!fs.existsSync(path.resolve('upstream/showcase/tauri/sidecar/safety.mjs'))},async()=>{
+ const {pathToFileURL}=await import('node:url');
+ const {checkRead,checkWrite}=await import(pathToFileURL(path.resolve('upstream/showcase/tauri/sidecar/safety.mjs')).href);
+ run(({work,other,opts})=>{
+  const f=path.join(work,'note.txt');assert.equal(checkWrite(f,opts.home,{exists:false}).level,'block');
+  const access=createFolderAccess({...opts,checkRead,checkWrite});access.grant(work);assert.match(access.write(f,'Olá'),/Wrote/);assert.match(access.write(f,'Texto revisto'),/Wrote/);assert.equal(fs.readFileSync(f,'utf8'),'Texto revisto');assert.equal(access.write(path.join(other,'x.txt'),'x'),null);assert.throws(()=>access.write(path.join(work,'.ENV'),'x'));access.revoke(work);assert.equal(access.write(f,'x'),null);assert.equal(checkWrite(f,opts.home,{exists:true}).level,'block');
+ });
+});

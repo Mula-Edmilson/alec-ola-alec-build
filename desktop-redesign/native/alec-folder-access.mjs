@@ -31,7 +31,7 @@ function rootOf(value,home,checkRead,checkWrite){
  const r=checkedPath(value);if(same(r,path.parse(r).root)||same(r,path.resolve(home))||within(path.resolve(home),r))throw Error('Selecciona uma pasta de trabalho específica, não uma unidade ou perfil inteiro.');
  noLinks(r);if(!fs.statSync(r).isDirectory())throw Error('A pasta tem de existir.');
  const probe=path.join(r,'alec-scope-probe.txt');
- for(const v of [probe,key(probe)])if(checkRead(v,home).level==='block'||checkWrite(v,key(r),{exists:false}).level==='block')throw Error('Pasta protegida pela política nativa.');
+ for(const [v,scope] of [[probe,r],[key(probe),key(r)]])if(checkRead(v,home).level==='block'||checkWrite(v,scope,{exists:false}).level==='block')throw Error('Pasta protegida pela política nativa.');
  return r;
 }
 export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>false,enabled=()=>false}){
@@ -60,7 +60,7 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
    const dest=checkedPath(value);if(!within(dest,root)||same(dest,root))throw Error('Caminho fora da pasta autorizada.');
    rootOf(root,home,checkRead,checkWrite);const exists=noLinks(dest,true);
    if(exists&&!fs.statSync(dest).isFile())throw Error('O destino não é um ficheiro.');
-   for(const v of [dest,key(dest)])if(checkRead(v,home).level==='block'||checkWrite(v,key(root),{exists,own:key(root)}).level!=='safe')throw Error('Ficheiro protegido pela política nativa.');
+   for(const [v,scope] of [[dest,root],[key(dest),key(root)]])if(checkRead(v,home).level==='block'||checkWrite(v,scope,{exists,own:scope}).level!=='safe')throw Error('Ficheiro protegido pela política nativa.');
    return {dest,exists};
   };
   const {dest,exists}=validate();
