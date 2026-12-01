@@ -40,4 +40,4 @@ test('explicit local panel approval acknowledges persistence and checks path',()
  assert.equal(access.panelRequest({type:'alec_folder_check',folder:other},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,false);
  local(false);assert.equal(access.panelRequest({type:'alec_folder_revoke',folder},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,false);local(true);
  assert.equal(access.panelRequest({type:'alec_folder_revoke',folder},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,true);assert.equal(access.diagnose(f).authorized,false);
-});
+}));
