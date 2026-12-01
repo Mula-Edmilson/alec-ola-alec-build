@@ -8,13 +8,23 @@
         "kind": "improved",
         "title": "Access & Permission Engine",
         "text": "Autorizações locais persistentes e revogáveis para edição de texto em pastas escolhidas pelo utilizador; sem alterações às permissões do sistema."
+      },
+      {
+        "kind": "improved",
+        "title": "Autonomia de edição local",
+        "text": "A ferramenta de escrita permite editar texto nas pastas explicitamente autorizadas sem confirmações repetitivas, mantendo o controlo global de acções."
+      },
+      {
+        "kind": "fixed",
+        "title": "Protecção de caminhos",
+        "text": "Validação de caminhos protegidos, ligações e revogação; as autorizações adicionais não são herdadas pelo Remote."
       }
     ]
   },
   {
     "version": "0.7.0",
     "title": "Simplification & Stability",
-    "date": null,
+    "date": "2026-11-30",
     "items": [
       {
         "kind": "improved",

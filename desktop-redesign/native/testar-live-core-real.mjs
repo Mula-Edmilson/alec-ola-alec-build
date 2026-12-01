@@ -68,3 +68,29 @@ try{
  assert.equal(answer.state,'complete');assert.equal(answer.result.reply,'reviewed');assert.equal(answer.result.tools.length,2);assert.equal(promptCalls,1);assert.equal(context.alecLiveCoreInFlight,0);
  shared.close();console.log('Prepared production goal adapter: one shared prompt invocation, alternative native operation fixture, result and lock release verified.');
 }finally{await fs.rm(dir,{recursive:true,force:true});}
+
+
+// Actual prepared native writer + direct Live transport, with synthetic folder and grant store.
+if(await fs.stat(path.join(root,'alec-folder-access.mjs')).then(()=>true,()=>false)){
+ const {createFolderAccess}=await import(pathToFileURL(path.join(root,'alec-folder-access.mjs')).href);
+ const {checkRead,checkWrite}=await import(pathToFileURL(path.join(root,'safety.mjs')).href);
+ const temp=await fs.mkdtemp(path.join(process.cwd(),'alec-native-grant-'));
+ const work=path.join(temp,'work');await fs.mkdir(work);
+ let local=true,on=true,questions=0;
+ try{
+  const access=createFolderAccess({file:path.join(temp,'grants.json'),home:os.homedir(),checkRead,checkWrite,local:()=>local,enabled:()=>on});
+  const {tools}=createTools({allowActions:()=>on,skipAllow:()=>false,folderWrite:(p,c,ctx)=>access.write(p,c,ctx),workdir:work,userName:'test',ui:()=>{},ask:async()=>{questions++;return 'No';},openUrl:()=>{},onCommitments:()=>{},showList:()=>{},fmtWhen:()=>'',commitmentsText:()=>''});
+  const dest=path.join(work,'test.txt'),writer=tools.find(t=>t.name==='write_file');
+  access.grant(work);
+  await writer.execute({path:dest,content:'normal'},{signal,toolCallId:'scope-normal'});
+  const core=createLiveCore({registry:()=>tools,nativePolicy:true,actionsAllowed:()=>on,schema:()=>({type:'object'})});
+  const live=createDirectLiveActions({core,authorize:()=>true});
+  try{
+   const res=await live.call({id:'scope-live',name:'write_file',args:{path:dest,content:'live'}});
+   assert.equal(res.result?.fileVerified,true);assert.equal(await fs.readFile(dest,'utf8'),'live');assert.equal(questions,0);
+   on=false;const denied=await live.call({id:'scope-off',name:'write_file',args:{path:dest,content:'blocked'}});assert.equal(denied.status,'failed');assert.equal(await fs.readFile(dest,'utf8'),'live');on=true;
+   local=false;assert.equal(access.write(dest,'remote'),null);local=true;access.revoke(work);assert.equal(access.write(dest,'revoked'),null);
+  }finally{live.close();}
+  console.log('Actual scoped writer verified through Chat tool and direct Live without repeated approval.');
+ }finally{await fs.rm(temp,{recursive:true,force:true});}
+}
