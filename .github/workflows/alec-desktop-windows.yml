@@ -85,6 +85,16 @@ jobs:
         working-directory: upstream/showcase/tauri/sidecar
         shell: bash
         run: npm ci
+      - name: Package and test isolated document runtime
+        shell: bash
+        run: |
+          mkdir -p upstream/showcase/tauri/document-runtime/lang
+          cp desktop-redesign/native/document-runtime-package.json upstream/showcase/tauri/document-runtime/package.json
+          cp desktop-redesign/native/alec-document-worker.mjs upstream/showcase/tauri/document-runtime/
+          npm install --prefix upstream/showcase/tauri/document-runtime --omit=dev --ignore-scripts --no-audit --no-fund
+          cp upstream/showcase/tauri/document-runtime/node_modules/@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz upstream/showcase/tauri/document-runtime/lang/
+          cp upstream/showcase/tauri/document-runtime/node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz upstream/showcase/tauri/document-runtime/lang/
+          node desktop-redesign/native/testar-documentos.mjs upstream/showcase/tauri
       - name: Verify actual esbuild bundle before Windows compilation
         working-directory: upstream/showcase/tauri/sidecar
         shell: bash
@@ -255,6 +265,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Bundled sidecar syntax failed' }
           & (Join-Path $dir 'roamies-node.exe') (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/testar-agentes-instalados.mjs') $dir
           if ($LASTEXITCODE) { throw 'Bundled agent runtime or Edge sandbox smoke test failed' }
+          & (Join-Path $dir 'roamies-node.exe') (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/testar-documentos.mjs') $dir
+          if ($LASTEXITCODE) { throw 'Installed document runtime failed' }
           $data = Join-Path $env:RUNNER_TEMP 'alec-smoke'
           $configDir = Join-Path $data 'Roamies/Data'
           New-Item -ItemType Directory -Force $configDir | Out-Null
@@ -358,6 +370,11 @@ jobs:
             mkdir -p "candidate/new-source/$(dirname "$f")"
             cp "upstream/$f" "candidate/new-source/$f"
           done
+          cp upstream/showcase/tauri/sidecar/alec-folder-access.mjs upstream/showcase/tauri/sidecar/alec-document-engine.mjs candidate/new-source/showcase/tauri/sidecar/
+          mkdir -p candidate/new-source/showcase/tauri/document-runtime
+          cp upstream/showcase/tauri/document-runtime/package.json upstream/showcase/tauri/document-runtime/package-lock.json upstream/showcase/tauri/document-runtime/alec-document-worker.mjs candidate/new-source/showcase/tauri/document-runtime/
+          mkdir -p candidate/third-party-licenses/document-runtime
+          (cd upstream/showcase/tauri/document-runtime/node_modules && find . -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) -print0 | tar --null -T - -cf "$GITHUB_WORKSPACE/candidate/third-party-licenses/document-runtime/licenses.tar")
           test -s candidate/new-source/showcase/tauri/sidecar/alec-live-transport.mjs
           test -s candidate/new-source/showcase/roamies/alec-native-live.js
           test -s candidate/new-source/showcase/roamies/alec-live-capture.js

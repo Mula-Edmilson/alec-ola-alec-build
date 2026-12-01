@@ -18,6 +18,11 @@
         "kind": "fixed",
         "title": "Protecção de caminhos",
         "text": "Validação de caminhos protegidos, ligações e revogação; as autorizações adicionais não são herdadas pelo Remote."
+      },
+      {
+        "kind": "new",
+        "title": "Document Intelligence · candidato",
+        "text": "Leitura por página, bloco, folha ou slide; cópias editadas DOCX/XLSX, criação de documentos Office e OCR local em português ou inglês. Conversão textual inicial."
       }
     ]
   },

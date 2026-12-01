@@ -34,6 +34,7 @@ newAllowed.add('showcase/tauri/sidecar/alec-sigma-supervisor.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-update.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-trust.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-folder-access.mjs');
+newAllowed.add('showcase/tauri/sidecar/alec-document-engine.mjs');
 newAllowed.add('showcase/tauri/sidecar/alec-learn.mjs');
 for(const n of ['alec-cloud.mjs','alec-cloud-local.mjs','alec-evolution.mjs'])newAllowed.add('showcase/tauri/sidecar/'+n);
 newAllowed.add('showcase/tauri/sidecar/alec-adaptive-memory.mjs');
@@ -72,6 +73,8 @@ const expectedTools=before(core+'tools.mjs').replace('const drawn = [], shut = [
 assert.equal(tools,expectedTools.replace("saveAvatarPin = () => {} }) {","saveAvatarPin = () => {}, folderWrite = () => null }) {").replace("        const exists = await fs.stat(expand(p)).then(() => true, () => false);\n        const v = checkWrite(p, HOME, { exists, own });","        const scoped = folderWrite(expand(p), content, ctx);\n        if (scoped !== null) return scoped;\n        const exists = await fs.stat(expand(p)).then(() => true, () => false);\n        const v = checkWrite(p, HOME, { exists, own });"),'Only reviewed caption and local folder writer changes are permitted');
 for(const n of ['draw','take_screenshot','read_window','act_in_app','pointer_drag','read_file','list_files','search_files','write_file','run_command','open','use_skill','install_skill','schedule_job','remember_commitment'])assert.ok(tools.includes("name: '"+n+"'"),'Missing native tool: '+n);
 const source=after(core+'sidekick.mjs');
+assert.equal(after(core+'alec-document-engine.mjs'),readFileSync(new URL('./alec-document-engine.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'));
+assert.ok(source.includes('tools.push(...documentTools(z,alecDocuments))'));
 assert.equal(after(core+'alec-folder-access.mjs'),readFileSync(new URL('./alec-folder-access.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'));
 assert.ok(source.includes('folderWrite:(p,content,ctx)=>alecFolderAccess.write')&&source.includes("m.type==='alec_folder_grant'"));
 assert.ok(after('showcase/tauri/src-tauri/src/main.rs').includes('t.starts_with("alec_folder_")'));

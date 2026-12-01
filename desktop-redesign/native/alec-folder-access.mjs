@@ -75,5 +75,31 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
    return 'Wrote '+content.length+' characters to '+dest+'.';
   }finally{try{fs.unlinkSync(tmp);}catch{}}
  }
- return Object.freeze({grant,revoke,write,snapshot:()=>({roots:[...grants],fault})});
+ function documentPath(value,{write=false,signal}={}){
+  if(fault||!local()||signal?.aborted||(write&&!enabled()))throw Error('permission_revoked');
+  const dest=checkedPath(value);
+  const root=grants.filter(r=>within(dest,r)&&!same(dest,r)).sort((a,b)=>b.length-a.length)[0];
+  if(!root)throw Error('Autoriza primeiro a pasta do documento no painel local.');
+  rootOf(root,home,checkRead,checkWrite);
+  const exists=noLinks(dest,write);
+  if(write&&exists)throw Error('Escolhe um novo nome para preservar o original.');
+  if(!write&&(!exists||!fs.statSync(dest).isFile()))throw Error('Documento inexistente.');
+  for(const [v,scope] of [[dest,root],[key(dest),key(root)]])if(checkRead(v,home).level==='block'||(write&&checkWrite(v,scope,{exists:false}).level!=='safe'))throw Error('Documento protegido pela política nativa.');
+  return dest;
+ }
+ function writeDocument(value,bytes,{signal}={}){
+  const dest=documentPath(value,{write:true,signal});
+  if(!/\.(?:docx|xlsx|pptx|txt|csv)$/i.test(dest)||!Buffer.isBuffer(bytes)||bytes.length===0||bytes.length>32*1024*1024)throw Error('Formato ou dimensão do documento de saída inválido.');
+  const tmp=path.join(path.dirname(dest),'.alec-document-'+randomUUID()+'.tmp');
+  try{
+   fs.writeFileSync(tmp,bytes,{flag:'wx',mode:0o600});
+   if(documentPath(value,{write:true,signal})!==dest)throw Error('permission_revoked');
+   // Hard-link publication does not overwrite a newly appearing destination.
+   fs.linkSync(tmp,dest);
+   const verified=fs.readFileSync(dest).equals(bytes);
+   if(!verified)throw Error('Documento gravado, mas verificação falhou; não repetir automaticamente.');
+   return {path:dest,bytes:bytes.length,verified};
+  }finally{try{fs.unlinkSync(tmp);}catch{}}
+ }
+ return Object.freeze({grant,revoke,write,documentPath,writeDocument,snapshot:()=>({roots:[...grants],fault})});
 }
