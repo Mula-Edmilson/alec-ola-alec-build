@@ -12,6 +12,7 @@ const allowed=new Set([
  'showcase/tauri/sidecar/safety.mjs',
  'showcase/tauri/sidecar/test/fish.test.mjs',
  'showcase/tauri/src-tauri/build.rs',
+ 'showcase/tauri/src-tauri/Cargo.toml',
  "showcase/tauri/src-tauri/icons/icon.ico","showcase/tauri/src-tauri/icons/32x32.png","showcase/tauri/src-tauri/icons/128x128.png","showcase/tauri/src-tauri/icons/128x128@2x.png","showcase/tauri/src-tauri/icons/icon.png","showcase/tauri/src-tauri/icons/icon.icns",
  'showcase/tauri/sidecar/sidekick.mjs','showcase/tauri/sidecar/speaker.mjs',
  'showcase/tauri/sidecar/test/prompt.test.mjs',
@@ -54,6 +55,11 @@ newAllowed.add('showcase/tauri/src-tauri/voice-win/src/alec_conversation.rs');
 for(const f of git('ls-files','--others','--exclude-standard').trim().split('\n').filter(Boolean))assert.ok(newAllowed.has(f),'Unexpected added source: '+f);
 const before=f=>git('show','HEAD:'+f).replace(/\r\n/g,'\n');
 const after=f=>readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n');
+// Only the pinned native folder-dialog dependency may change the upstream manifest.
+const manifest='showcase/tauri/src-tauri/Cargo.toml';
+const manifestAnchor='tauri-plugin-updater = "=2.14.1"';
+assert.equal(before(manifest).split(manifestAnchor).length,2,'Expected unique upstream updater dependency');
+assert.equal(after(manifest),before(manifest).replace(manifestAnchor,manifestAnchor+'\ntauri-plugin-dialog = "=2.8.4"'),'Only the pinned folder-dialog dependency is permitted in Cargo.toml');
 const refs=s=>[...s.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(m=>m[1]);
 // Desktop adds exactly one reviewed local script after the original host. Keep the complete
 // original sequence (including order), and reject duplicates, remote scripts or other additions.
@@ -81,6 +87,10 @@ assert.equal(after(core+'alec-folder-access.mjs'),readFileSync(new URL('./alec-f
 assert.ok(source.includes('folderWrite:(p,content,ctx)=>alecFolderAccess.write')&&source.includes("alecFolderAccess.panelRequest(m,{verified:"));
 assert.ok(after('showcase/tauri/src-tauri/src/main.rs').includes('t.starts_with("alec_folder_")'));
 assert.ok(after('showcase/panel/panel.js').includes('alecFolderAccessCard()'));
+const pickerShell=after('showcase/tauri/src-tauri/src/main.rs');
+const pickerPanel=after('showcase/panel/panel.js');
+assert.ok(pickerShell.includes('async fn alec_pick_folders(')&&pickerShell.includes('tauri_plugin_dialog::init()')&&pickerShell.includes('tauri::generate_handler![alec_pick_folders, buddy,')&&pickerShell.includes('window.label() != PANEL_LABEL || !window.is_visible().unwrap_or(false)')&&pickerShell.includes('.blocking_pick_folders()'),'Native local-only folder picker wiring is required');
+assert.ok(pickerPanel.includes("invoke('alec_pick_folders')")&&pickerPanel.includes("()=>send({type:'alec_folder_grant_many',folders})")&&pickerPanel.includes("alecConfirm('Autorizar edição de texto"),'Folder selection must require a separate local confirmation');
 assert.equal(after(core+'alec-conversation.mjs'),readFileSync(new URL('./alec-conversation.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Conversation module integrity mismatch');
 assert.equal(after('showcase/tauri/src-tauri/voice-win/src/alec_conversation.rs'),readFileSync(new URL('./alec-conversation.rs',import.meta.url),'utf8').replace(/\r\n/g,'\n'),'Native endpoint module integrity mismatch');
 assert.ok(source.includes('alecVoiceGate.accept(m.turnId)')&&source.includes('alecVoiceTrace.mark(\'model_dispatch\')'),'Final turn gate and trace must be connected');
