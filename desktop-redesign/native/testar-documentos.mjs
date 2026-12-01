@@ -15,9 +15,12 @@ const at=x=>path.join(work,x);
 function makePdf(pages=2){const objects=['<< /Type /Catalog /Pages 2 0 R >>',''];const kids=[];objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');for(let i=1;i<=pages;i++){const index=objects.length+1;kids.push(index+' 0 R');const stream='BT /F1 24 Tf 50 700 Td (ALEC PAGE '+i+') Tj ET';objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents '+(index+1)+' 0 R >>','<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'\nendstream');}objects[1]='<< /Type /Pages /Count '+pages+' /Kids ['+kids.join(' ')+'] >>';let out='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(Buffer.byteLength(out));out+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});const start=Buffer.byteLength(out);return Buffer.from(out+'xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');}
 try{
  await assert.rejects(run('create',{path:at('denied.docx'),sections:['Test']}));
- const denied=await run('access',{path:at('long.pdf')});assert.equal(denied.code,'folder_not_authorized');
- assert.equal(access.panelRequest({type:'alec_folder_grant',folder:work},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,true);
- await fs.writeFile(at('long.pdf'),makePdf(200));const r=await run('read',{path:at('long.pdf'),unit:200});assert.equal(r.totalUnits,200);assert.match(r.text,/ALEC PAGE 200/);
+ const missing=await run('access',{path:at('long.pdf')});assert.equal(missing.code,'document_not_found');
+ await fs.writeFile(at('long.pdf'),makePdf(200));
+ const denied=await run('access',{path:at('long.pdf')});assert.equal(denied.code,'folder_not_authorized');assert.equal(denied.folder,work);assert.equal(access.snapshot().pending.path,at('long.pdf'));
+ assert.equal(access.panelRequest({type:'alec_folder_grant_pending',id:denied.requestId},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,true);
+ assert.equal((await run('access',{path:at('long.pdf')})).authorized,true);
+ const r=await run('read',{path:at('long.pdf'),unit:200});assert.equal(r.totalUnits,200);assert.match(r.text,/ALEC PAGE 200/);
  const doc=await run('create',{path:at('word.docx'),sections:['Original','Segundo parágrafo']});assert.equal(doc.verified,true);
  const before=await fs.readFile(at('word.docx'));assert.match((await run('read',{path:at('word.docx')})).text,/Segundo parágrafo/);
  await run('edit',{path:at('word.docx'),output:at('edited.docx'),paragraph:1,expected:'Original',replacement:'Revisto'});assert.match((await run('read',{path:at('edited.docx')})).text,/Revisto/);assert.deepEqual(await fs.readFile(at('word.docx')),before);

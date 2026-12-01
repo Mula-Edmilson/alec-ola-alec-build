@@ -118,10 +118,14 @@ export function createFolderAccess({file,home,checkRead,checkWrite,local=()=>fal
    }
    throw Object.assign(Error('folder_not_authorized: Caminho verificado. Confirma a pasta exacta no painel local em Definições > Pedido de acesso. Pasta: '+folder),{code:'folder_not_authorized',folder,requestId:pending.id});
   }
-  rootOf(root,home,checkRead,checkWrite);
-  const exists=noLinks(dest,write);
+  let exists;
+  try{rootOf(root,home,checkRead,checkWrite);exists=noLinks(dest,write);}
+  catch(e){
+   if(e.code==='ENOENT'||e.code==='ENOTDIR')throw Object.assign(Error('document_not_found: O ficheiro ou a pasta de destino não existe no caminho indicado: '+dest+'. Confirma a localização real através da pesquisa local.'),{code:'document_not_found'});
+   throw e;
+  }
   if(write&&exists)throw Error('Escolhe um novo nome para preservar o original.');
-  if(!write&&(!exists||!fs.statSync(dest).isFile()))throw Error('Documento inexistente.');
+  if(!write&&(!exists||!fs.statSync(dest).isFile()))throw Object.assign(Error('document_not_found: O caminho não corresponde a um ficheiro.'),{code:'document_not_found'});
   for(const [v,scope] of [[dest,root],[key(dest),key(root)]])if(checkRead(v,home).level==='block'||(write&&checkWrite(v,scope,{exists:false}).level!=='safe'))throw Error('Documento protegido pela política nativa.');
   return dest;
  }

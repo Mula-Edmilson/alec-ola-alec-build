@@ -82,6 +82,7 @@ test('distinct real directories with identical suffixes: exact contextual grant,
  assert.equal(access.panelRequest(approval,{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,true);
  assert.deepEqual(access.snapshot().roots,[wrong,right]);assert.equal(access.snapshot().pending,null);assert.equal(access.documentPath(pdf),pdf);
  assert.equal(createFolderAccess(opts).documentPath(pdf),pdf);
+ assert.equal(access.diagnose(missing).code,'document_not_found');assert.equal(access.snapshot().pending,null);
  access.revoke(right);assert.equal(access.diagnose(pdf).code,'folder_not_authorized');
  const id=access.snapshot().pending.id;fs.unlinkSync(pdf);
  assert.equal(access.panelRequest({type:'alec_folder_grant_pending',id},{verified:true}),true);assert.equal(access.snapshot().lastPanel.ok,false);assert.deepEqual(access.snapshot().roots,[wrong]);
