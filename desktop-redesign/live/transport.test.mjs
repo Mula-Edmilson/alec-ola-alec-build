@@ -382,3 +382,11 @@ test('native drawing and app walkthroughs are non-blocking declarations and draw
   assert.equal(result.result.status,'drawing_returned');assert.match(result.result.output,/Stopped before beat 2/);assert.match(result.result.note,/do not assume they were spoken/);
  }finally{actions.close();}
 });
+
+test('Live document errors preserve the real permission failure category',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ let code='folder_not_authorized';
+ const core={catalog:name=>name?{name,description:name,schema:{type:'object'}}:{tools:[{name:'alec_document_read'}]},execute:async()=>{throw Object.assign(Error('fixture private text'),{code});}};
+ const a=createDirectLiveActions({core,authorize:()=>true});
+ try{for(const value of ['folder_not_authorized','folder_store_invalid','ENOENT','EACCES','EPERM']){code=value;const r=await a.call({id:value,name:'alec_document_read'});assert.equal(r.status,'failed');assert.equal(r.error,value);assert.doesNotMatch(r.note,/fixture private text/);}}finally{a.close();}
+});

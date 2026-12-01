@@ -23,6 +23,11 @@
         "kind": "new",
         "title": "Document Intelligence · candidato",
         "text": "Leitura por página, bloco, folha ou slide; cópias editadas DOCX/XLSX, criação de documentos Office e OCR local em português ou inglês. Conversão textual inicial."
+      },
+      {
+        "kind": "fixed",
+        "title": "Confirmação de autorização documental",
+        "text": "Pedidos de autorização explícitos no painel local deixam de ser descartados durante tarefas. Diagnóstico distingue pasta não autorizada, caminho inexistente e bloqueio do sistema."
       }
     ]
   },

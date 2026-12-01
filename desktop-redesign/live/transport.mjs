@@ -561,6 +561,10 @@ export function createDirectLiveActions({core,context,authorize,changed=()=>{},s
     const msg=String(err?.message||'');
     const category=/said no|not.approved|denied|blocked for safety|permission|forbidden/i.test(msg)?'not_approved':/no such|not found|ENOENT/i.test(msg)?'target_not_found':transientReadError(err)?'transient_read_failed':null;
     const known=/^(invalid_native_arguments|native_actions_disabled|not_approved|permission_revoked|tool_unavailable|native_tool_failed|image_unavailable|image_not_sent|argument_limit|cancelled)$/;
+    if(c.name.startsWith('alec_document_')&&['folder_not_authorized','folder_store_invalid','ENOENT','EACCES','EPERM'].includes(err?.code)){
+     const code=err.code;
+     return {error:code,status:'failed',note:code==='folder_not_authorized'?'The exact path is not covered by a local grant. Ask the user to authorize its actual folder in Settings > Essencial > Pastas autorizadas, not Remote; verify using alec_document_access. Do not bypass.':code==='folder_store_invalid'?'The local permission store is invalid.':code==='ENOENT'?'The specified file or parent folder does not exist; locate its actual path.':'Windows rejected access; do not bypass. Check OS permissions.'};
+    }
     return {error:known.test(msg)?msg:category||'native_execution_failed',status:'failed',note:category==='not_approved'?'Permission denied or protected operation. Stop; do not bypass.':category==='target_not_found'?'Target not found. If permitted, inspect a different path or tool.': 'The operation did not return a verified result. Do not claim success. For a failed mutation verify existing state before any further attempt.'};
    }
   });
