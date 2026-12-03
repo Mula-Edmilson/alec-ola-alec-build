@@ -56,6 +56,14 @@ jobs:
              and .samePublicKey==true and .tamperRejected==true and .previousSignedRelease=="0.7.0"' candidate/ALEC-signature-validation.json
           jq -e '.from=="0.7.0" and .to=="0.8.5" and .installerExitCode==0 and .preserved==5' candidate/ALEC-upgrade-report.json
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > original-release.json
+          echo "SIGNED_HASH=$hash" >> "$GITHUB_ENV"
+          if jq -e --arg asset "$ASSET" --arg signed "sha256:$hash" --arg old "sha256:$ORIGINAL_HASH" \
+            '.prerelease and (.draft|not) and
+             any(.assets[]; .name==$asset and .digest==$signed) and
+             any(.assets[]; .id==827690529 and .digest==$old and .name=="ALEC-Desktop-0.8.5-Preview-original-x64-setup.exe")' original-release.json >/dev/null; then
+            echo "SIGNED_ALREADY=true" >> "$GITHUB_ENV"
+            exit 0
+          fi
           jq -e --arg tag "$TAG" --arg asset "$ASSET" --arg hash "sha256:$ORIGINAL_HASH" \
             '.tag_name==$tag and .prerelease and (.draft|not) and (.immutable|not) and
              (.assets|length)==2 and any(.assets[]; .name==$asset and .digest==$hash and .id==827690529) and
@@ -64,8 +72,8 @@ jobs:
           (cd previous && tr -d '\r' < SHA256.txt | sha256sum --check -)
           test "$(sha256sum "previous/$ASSET" | cut -d ' ' -f 1)" = "$ORIGINAL_HASH"
           cp original-release.json previous/
-          echo "SIGNED_HASH=$hash" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
+        if: env.SIGNED_ALREADY != 'true'
         with:
           name: ALEC-v0.8.5-original-preview-backup
           path: previous/
@@ -105,18 +113,20 @@ jobs:
             if $installer_archived; then rename_asset 827690529 "$ASSET"; fi
             exit "$rc"
           }
-          trap rollback EXIT
-          gh release upload "$TAG" staged/* --repo "$GITHUB_REPOSITORY"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir roundtrip --pattern "$stage*"
-          for file in "${files[@]}"; do
-            cmp "candidate/$file" "roundtrip/$stage$file"
-            staged_ids["$file"]=$(asset_id "$stage$file")
-          done
-          rename_asset 827690529 "$archived_installer"
-          installer_archived=true
-          rename_asset 827690530 "$archived_checksum"
-          checksum_archived=true
-          for file in "${files[@]}"; do rename_asset "${staged_ids[$file]}" "$file"; done
+          if [[ "${SIGNED_ALREADY:-false}" != true ]]; then
+            trap rollback EXIT
+            gh release upload "$TAG" staged/* --repo "$GITHUB_REPOSITORY"
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir roundtrip --pattern "$stage*"
+            for file in "${files[@]}"; do
+              cmp "candidate/$file" "roundtrip/$stage$file"
+              staged_ids["$file"]=$(asset_id "$stage$file")
+            done
+            rename_asset 827690529 "$archived_installer"
+            installer_archived=true
+            rename_asset 827690530 "$archived_checksum"
+            checksum_archived=true
+            for file in "${files[@]}"; do rename_asset "${staged_ids[$file]}" "$file"; done
+          fi
           public_base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           for file in "${files[@]}"; do
             for attempt in {1..8}; do
