@@ -21,12 +21,12 @@ jobs:
     if: ${{ always() && ((github.ref_name == 'alec-panel-polish' && needs.visual-review.result == 'success') || (github.ref_name != 'alec-panel-polish' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'alec-desktop-redesign' || github.head_ref == 'alec-proactive-v7' || github.head_ref == 'alec-qr-v7.1'))))) }}
     runs-on: windows-latest
     timeout-minutes: 90
-    environment: ${{ github.event_name == 'push' && github.ref_name == 'alec-signed-updater' && 'alec-signing' || 'alec-candidate' }}
+    environment: ${{ ((github.event_name == 'push' && github.ref_name == 'alec-signed-updater') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Mula-Edmilson/alec-ola-alec-build' && github.ref_name == 'alec-085-voice-activation')) && 'alec-signing' || 'alec-candidate' }}
     env:
-      ALEC_UPDATER_PUBLIC_KEY: ${{ github.event_name == 'push' && github.ref_name == 'alec-signed-updater' && vars.ALEC_UPDATER_PUBLIC_KEY || '' }}
+      ALEC_UPDATER_PUBLIC_KEY: ${{ ((github.event_name == 'push' && github.ref_name == 'alec-signed-updater') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Mula-Edmilson/alec-ola-alec-build' && github.ref_name == 'alec-085-voice-activation')) && vars.ALEC_UPDATER_PUBLIC_KEY || '' }}
     steps:
       - name: Require ALEC signing configuration before building
-        if: github.event_name == 'push' && github.ref_name == 'alec-signed-updater'
+        if: ((github.event_name == 'push' && github.ref_name == 'alec-signed-updater') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Mula-Edmilson/alec-ola-alec-build' && github.ref_name == 'alec-085-voice-activation'))
         shell: bash
         env:
           ALEC_HAS_PRIVATE_KEY: ${{ secrets.ALEC_UPDATER_PRIVATE_KEY != '' }}
@@ -51,10 +51,39 @@ jobs:
       - name: Transform native source without personal data
         shell: bash
         run: |
-          node desktop-redesign/native/preparar-fonte.mjs upstream --public
+          if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ]; then
+            ALEC_UPDATER_PUBLIC_KEY= node desktop-redesign/native/preparar-fonte.mjs upstream --public
+          else
+            node desktop-redesign/native/preparar-fonte.mjs upstream --public
+          fi
           node desktop-redesign/native/verificar-paridade.mjs upstream
           if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ]; then
             node desktop-redesign/native/releases/0.8.5/apply-0.8.5.mjs upstream
+            if [ -n "$ALEC_UPDATER_PUBLIC_KEY" ]; then
+              node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const root = 'upstream/showcase/tauri';
+          const configFile = root + '/src-tauri/tauri.conf.json';
+          const config = JSON.parse(readFileSync(configFile, 'utf8'));
+          const key = process.env.ALEC_UPDATER_PUBLIC_KEY.trim();
+          if (config.version !== '0.8.5' || config.bundle.createUpdaterArtifacts !== false ||
+              config.plugins.updater.pubkey !== '' || !/^[A-Za-z0-9+/=]{40,4096}$/.test(key)) {
+            throw Error('Unexpected ALEC 0.8.5 updater baseline or public key format');
+          }
+          config.bundle.createUpdaterArtifacts = true;
+          config.plugins.updater.pubkey = key;
+          writeFileSync(configFile, JSON.stringify(config, null, 2) + '\n');
+          for (const [file, before, after] of [
+            ['src-tauri/src/main.rs', 'const ALEC_SIGNED_UPDATE: bool = false;', 'const ALEC_SIGNED_UPDATE: bool = true;'],
+            ['sidecar/sidekick.mjs', 'const ALEC_SIGNED_UPDATE = false;', 'const ALEC_SIGNED_UPDATE = true;'],
+          ]) {
+            const path = root + '/' + file;
+            const source = readFileSync(path, 'utf8');
+            if (source.split(before).length !== 2) throw Error('Unexpected updater switch in ' + file);
+            writeFileSync(path, source.replace(before, after));
+          }
+          NODE
+            fi
           fi
           node --test desktop-redesign/native/test-alec-orb-evolution.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-universal.mjs desktop-redesign/native/test-alec-agent-plans.mjs desktop-redesign/native/test-alec-developer-adapter.mjs desktop-redesign/native/test-alec-native-agents.mjs
           node --test desktop-redesign/native/test-alec-conversation.mjs desktop-redesign/native/test-alec-native-live.mjs
@@ -162,8 +191,8 @@ jobs:
         shell: bash
         env:
           TAURI_BUNDLES: nsis
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && github.ref_name == 'alec-signed-updater' && secrets.ALEC_UPDATER_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && github.ref_name == 'alec-signed-updater' && secrets.ALEC_UPDATER_PRIVATE_KEY_PASSWORD || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ ((github.event_name == 'push' && github.ref_name == 'alec-signed-updater') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Mula-Edmilson/alec-ola-alec-build' && github.ref_name == 'alec-085-voice-activation')) && secrets.ALEC_UPDATER_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ ((github.event_name == 'push' && github.ref_name == 'alec-signed-updater') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Mula-Edmilson/alec-ola-alec-build' && github.ref_name == 'alec-085-voice-activation')) && secrets.ALEC_UPDATER_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           if [ -n "$ALEC_UPDATER_PUBLIC_KEY" ]; then
             if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then echo 'Protected signing environment not provisioned'; exit 1; fi
@@ -172,17 +201,24 @@ jobs:
           fi
           ./build.sh release --target x86_64-pc-windows-msvc
       - name: Verify in-place upgrade preserves existing local profile
-        if: github.event_name == 'push' && github.ref_name == 'alec-signed-updater'
+        if: env.ALEC_UPDATER_PUBLIC_KEY != ''
         working-directory: upstream/showcase/tauri
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $old = Join-Path $env:RUNNER_TEMP 'ALEC-0.6.0-upgrade-fixture.exe'
-          gh release download v0.6.0 --repo $env:GITHUB_REPOSITORY --pattern 'ALEC-Desktop-0.6.0-Preview-x64-setup.exe' --output $old
+          $from = '0.6.0'
+          $previousHash = '883d7f0fbe550894cc46eb03a8c456861b9a6a588d8259d6a1d3907aa6cae33e'
+          if ($env:GITHUB_REF_NAME -eq 'alec-085-voice-activation') {
+            $from = '0.7.0'
+            $previousHash = '966f28008222b4e67d5ebbd8ddd8d605c470b359af7100bedd4b72ef7524340e'
+          }
+          $to = (Get-Content 'src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
+          $old = Join-Path $env:RUNNER_TEMP "ALEC-$from-upgrade-fixture.exe"
+          gh release download "v$from" --repo $env:GITHUB_REPOSITORY --pattern "ALEC-Desktop-$from-Preview-x64-setup.exe" --output $old
           if ($LASTEXITCODE) { throw 'Could not obtain previous official installer' }
-          if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne '883d7f0fbe550894cc46eb03a8c456861b9a6a588d8259d6a1d3907aa6cae33e') { throw 'Previous installer hash mismatch' }
+          if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne $previousHash) { throw 'Previous installer hash mismatch' }
           $setup = Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'No new installer produced' }
           $p = Start-Process -FilePath $old -ArgumentList '/S' -Wait -PassThru
@@ -215,7 +251,7 @@ jobs:
             }
             $out = Join-Path $env:GITHUB_WORKSPACE 'candidate'
             New-Item -ItemType Directory -Force $out | Out-Null
-            @{ from='0.6.0'; to='0.7.0'; installerExitCode=0; preserved=$hashes.Count; synthetic=$true } | ConvertTo-Json -Compress | Set-Content (Join-Path $out 'ALEC-upgrade-report.json') -Encoding utf8NoBOM
+            @{ from=$from; to=$to; installerExitCode=0; preserved=$hashes.Count; synthetic=$true } | ConvertTo-Json -Compress | Set-Content (Join-Path $out 'ALEC-upgrade-report.json') -Encoding utf8NoBOM
             Write-Host 'In-place upgrade preserved all five synthetic profile files byte-for-byte.'
           } finally {
             foreach ($file in $created) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
@@ -357,14 +393,70 @@ jobs:
             $sig = $setup.FullName + '.sig'
             if (-not (Test-Path $sig)) { throw 'Signed build missing detached signature' }
             Copy-Item $sig ($dest + '.sig')
-            $version = (Get-Content (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/alec-version.json') -Raw | ConvertFrom-Json).version
             $manifest = @{ version=$version; notes='ALEC Preview'; pub_date=(Get-Date).ToUniversalTime().ToString('o'); platforms=@{'windows-x86_64'=@{signature=(Get-Content $sig -Raw).Trim();url=('https://github.com/Mula-Edmilson/alec-ola-alec-build/releases/download/v'+$version+'/'+(Split-Path $dest -Leaf))}} }
             $manifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $out 'latest.json') -Encoding utf8NoBOM
           }
       - name: Validate signed release package before upload
         if: env.ALEC_UPDATER_PUBLIC_KEY != ''
         shell: bash
-        run: node desktop-redesign/native/verify-alec-release.mjs candidate
+        run: |
+          if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ]; then
+            node --input-type=module -e "import {verifyRelease} from './desktop-redesign/native/verify-alec-release.mjs'; console.log(verifyRelease('candidate','0.8.5'))"
+            node --test desktop-redesign/native/test-alec-update.mjs desktop-redesign/native/test-verify-alec-release.mjs
+          else
+            node desktop-redesign/native/verify-alec-release.mjs candidate
+          fi
+      - name: Verify Minisign against both the 0.8.5 and 0.7.0 installers
+        if: github.ref_name == 'alec-085-voice-activation' && env.ALEC_UPDATER_PUBLIC_KEY != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          old="ALEC-Desktop-0.7.0-Preview-x64-setup.exe"
+          new="ALEC-Desktop-0.8.5-Preview-x64-setup.exe"
+          previous="$RUNNER_TEMP/alec-070-updater-fixture"
+          verifier="$RUNNER_TEMP/alec-updater-verifier"
+          mkdir -p "$previous" "$verifier/src"
+          gh release download v0.7.0 --repo "$GITHUB_REPOSITORY" --dir "$previous" --pattern "$old" --pattern "$old.sig" --pattern latest.json --pattern SHA256.txt
+          node --input-type=module -e "import {verifyRelease} from './desktop-redesign/native/verify-alec-release.mjs'; console.log(verifyRelease(process.argv[1],'0.7.0'))" "$previous"
+          cat > "$verifier/Cargo.toml" <<'CARGO'
+          [package]
+          name = "alec-updater-verifier"
+          version = "0.1.0"
+          edition = "2021"
+
+          [dependencies]
+          base64 = "=0.22.1"
+          minisign-verify = "=0.2.4"
+          CARGO
+          cat > "$verifier/src/main.rs" <<'RUST'
+          use base64::{engine::general_purpose::STANDARD, Engine};
+          use minisign_verify::{PublicKey, Signature};
+          use std::{env, fs};
+
+          fn main() {
+              let paths: Vec<_> = env::args().skip(1).collect();
+              let encoded_key = env::var("ALEC_UPDATER_PUBLIC_KEY").expect("Updater public key");
+              let key_data = STANDARD.decode(encoded_key.trim()).expect("Public key base64");
+              let key = PublicKey::decode(std::str::from_utf8(&key_data).expect("Public key UTF-8"))
+                  .expect("Valid Minisign public key");
+              for path in paths {
+                  let encoded_sig = fs::read_to_string(format!("{path}.sig")).expect("Detached signature");
+                  let sig_data = STANDARD.decode(encoded_sig.trim()).expect("Signature base64");
+                  let sig = Signature::decode(std::str::from_utf8(&sig_data).expect("Signature UTF-8"))
+                      .expect("Valid Minisign signature");
+                  let mut bytes = fs::read(&path).expect("Installer bytes");
+                  key.verify(&bytes, &sig, false).expect("Installer signature must verify");
+                  bytes[0] ^= 1;
+                  assert!(key.verify(&bytes, &sig, false).is_err(), "Tampered installer was accepted");
+                  println!("Minisign verified and tampered bytes rejected: {path}");
+              }
+          }
+          RUST
+          cargo run --quiet --manifest-path "$verifier/Cargo.toml" -- "candidate/$new" "$previous/$old"
+          node --input-type=module -e "import fs from 'node:fs'; import {verifyRelease} from './desktop-redesign/native/verify-alec-release.mjs'; const info=verifyRelease('candidate','0.8.5'); fs.writeFileSync('candidate/ALEC-signature-validation.json',JSON.stringify({...info,algorithm:'Minisign Ed25519',previousSignedRelease:'0.7.0',samePublicKey:true,tamperRejected:true,commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID},null,2)+'\n')"
+
       - name: Include corresponding source and license
         shell: bash
         run: |
@@ -402,34 +494,6 @@ jobs:
           path: candidate/
           if-no-files-found: error
           retention-days: 30
-
-  publish-voice-preview:
-    needs: build
-    if: github.event_name == 'push' && github.ref_name == 'alec-085-voice-activation' && needs.build.result == 'success'
-    runs-on: windows-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: ALEC-Desktop-Preview-Windows-x64-candidate
-          path: candidate
-      - name: Verify and publish the 0.8.5 preview
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $asset = 'candidate/ALEC-Desktop-0.8.5-Preview-x64-setup.exe'
-          $expected = (Get-Content 'candidate/SHA256.txt' -Raw) -split '\s+' | Select-Object -First 1
-          $actual = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash
-          if ($actual -ne $expected) { throw 'Preview installer hash does not match the validated asset' }
-          if ((Get-Item -LiteralPath $asset).VersionInfo.ProductVersion -ne '0.8.5') { throw 'Unexpected installer version' }
-          $existing = gh release view v0.8.5 --repo $env:GITHUB_REPOSITORY --json url 2>$null
-          if ($LASTEXITCODE -eq 0) { $existing; exit 0 }
-          gh release create v0.8.5 $asset candidate/SHA256.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ALEC 0.8.5 Preview' --prerelease --latest=false --notes 'Activacao e encerramento do Live por voz com reconhecimento local. Pre-lancamento para ensaios: a validacao acustica e a calibracao vocal continuam pendentes.'
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh release view v0.8.5 --repo $env:GITHUB_REPOSITORY --json url,isPrerelease,assets
 
   visual-review:
     if: github.ref_name == 'alec-panel-polish'
