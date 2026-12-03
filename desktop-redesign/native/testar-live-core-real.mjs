@@ -125,7 +125,9 @@ if(await fs.stat(path.join(root,'alec-folder-access.mjs')).then(()=>true,()=>fal
   await shell.execute({command:'echo NORMAL>normal.cfg'},{signal});
   assert.equal((await fs.readFile(path.join(temp,'normal.cfg'),'utf8')).trim(),'NORMAL');
   const shellResult=await live.call({id:'command-write',name:'run_command',args:{command:'echo LIVE>live.cfg'}});
-  assert.equal(shellResult.status,'native_result');
+  // Shell completion is a receipt. Verify the requested write independently below.
+  assert.equal(shellResult.status,'effect_unknown');
+  assert.equal(shellResult.result.tool,'run_command');
   assert.equal((await fs.readFile(path.join(temp,'live.cfg'),'utf8')).trim(),'LIVE');
   const raw=Buffer.from([0,255,128]);
   const pdf=path.join(temp,'fixture.pdf');
