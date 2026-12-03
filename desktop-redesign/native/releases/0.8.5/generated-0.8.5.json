@@ -78,5 +78,9 @@
   [
     "showcase/tauri/src-tauri/voice-win/src/voice_activation.rs",
     "5b5192f6416f90f0e6170ffec930bd93da6c72b74692007b63f82eb99ce319dd"
+  ],
+  [
+    "showcase/tauri/sidecar/test/winopen.test.mjs",
+    "6cb64ef1d5b1815934b01e7d18dd59a8c419ef441b6648ba96ab354f5430d924"
   ]
 ]

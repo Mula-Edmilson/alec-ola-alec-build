@@ -1,0 +1,24 @@
+--- a/showcase/tauri/sidecar/test/winopen.test.mjs
++++ b/showcase/tauri/sidecar/test/winopen.test.mjs
+@@ -1,12 +1,18 @@
+ // Opening apps on Windows (tools.mjs winOpen): a name that isn't on PATH is looked up in the Start menu (#81), and one
+-// that's nowhere still says "Unable to find application" for the open tool's message. Runs on Windows only (CI).
++// Windows application and local target failures are distinct. Runs on Windows only (CI).
+ import assert from 'node:assert/strict';
+ import { winOpen } from '../tools.mjs';
+ 
+ if (process.platform !== 'win32') {
+   console.log('winopen tests: skipped (Windows only)');
+ } else {
+-  const r = await winOpen('Roamies No Such App 7f3a');
+-  assert.ok(r.err, 'fails'); assert.match(r.stderr, /Unable to find application/);
++  const app = 'Roamies No Such App 7f3a';
++  const appResult = await winOpen(app, '', undefined, 'app');
++  assert.equal(appResult.err?.code, 1, 'a missing application must fail');
++  assert.match(appResult.stderr, /Unable to find application/);
++
++  const targetResult = await winOpen(app);
++  assert.equal(targetResult.err?.code, 1, 'a missing local target must fail');
++  assert.match(targetResult.stderr, /Unable to open target/);
+   console.log('winopen tests: passed');
+ }

@@ -20,7 +20,8 @@ for (const [name] of manifest) {
   const normalized = lf(before);
   if (before !== normalized) writeFileSync(file, normalized);
 }
-const patchContent = lf(readFileSync(patch, 'utf8'));
+const regressionPatch = new URL('./windows-open-contract.patch', import.meta.url);
+const patchContent = lf(readFileSync(patch, 'utf8')) + lf(readFileSync(regressionPatch, 'utf8'));
 const apply = (...flags) => execFileSync('git', ['-C', upstream, '-c', 'core.autocrlf=false', 'apply', ...flags, '-'], { input: patchContent });
 apply('--check');
 apply();
