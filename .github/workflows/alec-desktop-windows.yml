@@ -56,7 +56,11 @@ jobs:
           else
             node desktop-redesign/native/preparar-fonte.mjs upstream --public
           fi
-          node desktop-redesign/native/verificar-paridade.mjs upstream
+          if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ]; then
+            ALEC_UPDATER_PUBLIC_KEY= node desktop-redesign/native/verificar-paridade.mjs upstream
+          else
+            node desktop-redesign/native/verificar-paridade.mjs upstream
+          fi
           if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ]; then
             node desktop-redesign/native/releases/0.8.5/apply-0.8.5.mjs upstream
             if [ -n "$ALEC_UPDATER_PUBLIC_KEY" ]; then
@@ -484,6 +488,16 @@ jobs:
           mkdir -p candidate/third-party-licenses
           cp upstream/showcase/tauri/agent-runtime/node_modules/playwright/LICENSE candidate/third-party-licenses/Playwright-LICENSE
           cp upstream/showcase/tauri/agent-runtime/node_modules/playwright-core/LICENSE candidate/third-party-licenses/Playwright-Core-LICENSE
+          if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ]; then
+            git -C upstream ls-files --others --exclude-standard | while IFS= read -r f; do
+              case "$f" in
+                */alec-voice-activation.mjs|*/alec-voice-activation.test.mjs|*/voice_activation.rs)
+                  mkdir -p "candidate/new-source/$(dirname "$f")"
+                  cp "upstream/$f" "candidate/new-source/$f"
+                  ;;
+              esac
+            done
+          fi
           cp upstream/LICENSE candidate/LICENSE
           cp desktop-redesign/native/BUILD-CANDIDATE.md candidate/
           echo 'Upstream: https://github.com/KenKaiii/Roamies/tree/362645466349f4c520ad453d94a94c2481776c2f' > candidate/SOURCE.txt
