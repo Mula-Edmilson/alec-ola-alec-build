@@ -1,4 +1,4 @@
-name: Publish verified ALEC 0.8.5 preview
+name: Republish verified signed ALEC 0.8.5 Preview
 on:
   push:
     branches: [alec-085-voice-activation]
@@ -6,39 +6,138 @@ on:
 permissions:
   actions: read
   contents: write
+concurrency:
+  group: alec-085-preview-publication
+  cancel-in-progress: false
 jobs:
   publish:
-    runs-on: windows-latest
+    if: github.repository == 'Mula-Edmilson/alec-ola-alec-build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 125
     env:
-      BUILD_RUN: "47127613401"
-      BUILT_COMMIT: "c31f28843510ad656af23ddd9042334899a577dd"
       GH_TOKEN: ${{ github.token }}
+      BUILD_SHA: 9d480007847c6f7ada62f012494c80438b267f11
+      RELEASE_ID: "467913820"
+      TAG: v0.8.5
+      ASSET: ALEC-Desktop-0.8.5-Preview-x64-setup.exe
+      ORIGINAL_HASH: 99245bfdbe54d803b898fb4d855a70e95c9b1755425dea8749199febf169d5e3
     steps:
-      - name: Verify the exact completed Windows build
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $result = gh run view $env:BUILD_RUN --repo $env:GITHUB_REPOSITORY --json conclusion,headSha,workflowName | ConvertFrom-Json
-          if ($LASTEXITCODE -or $result.conclusion -ne 'success' -or $result.headSha -ne $env:BUILT_COMMIT -or $result.workflowName -ne 'ALEC Desktop Windows candidate') { throw 'The specified Windows build is not verified.' }
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
         with:
-          github-token: ${{ github.token }}
-          run-id: "47127613401"
-          name: ALEC-Desktop-Preview-Windows-x64-candidate
-          path: candidate
-      - name: Verify and publish the manual preview
-        shell: pwsh
+          ref: ${{ env.BUILD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Wait for the exact protected signing build
         run: |
-          $ErrorActionPreference = 'Stop'
-          $asset = 'candidate/ALEC-Desktop-0.8.5-Preview-x64-setup.exe'
-          $checksum = 'candidate/SHA256.txt'
-          $expected = (Get-Content $checksum -Raw) -split '\s+' | Select-Object -First 1
-          $actual = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash
-          if ($actual -ne $expected) { throw 'The installer hash differs from the Windows build report.' }
-          if ((Get-Item -LiteralPath $asset).VersionInfo.ProductVersion -ne '0.8.5') { throw 'Unexpected installer version.' }
-          Write-Host "Installer SHA-256 $actual"
-          $existing = gh release view v0.8.5 --repo $env:GITHUB_REPOSITORY --json url 2>$null
-          if ($LASTEXITCODE -eq 0) { $existing; exit 0 }
-          gh release create v0.8.5 $asset $checksum --repo $env:GITHUB_REPOSITORY --target $env:BUILT_COMMIT --title 'ALEC 0.8.5 Preview' --prerelease --latest=false --notes 'Activacao e encerramento do Live com reconhecimento local. Instalacao manual. Validacao acustica e calibracao vocal pendentes.'
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh release view v0.8.5 --repo $env:GITHUB_REPOSITORY --json url,isPrerelease,assets,tagName
+          set -euo pipefail
+          deadline=$((SECONDS+6800))
+          while (( SECONDS < deadline )); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$BUILD_SHA&branch=alec-085-voice-activation&event=push" |
+              jq -c '[.workflow_runs[] | select(.path==".github/workflows/alec-desktop-windows.yml")] | first // {}')
+            if jq -e '.status=="completed"' <<<"$run" >/dev/null; then
+              jq -e '.conclusion=="success"' <<<"$run" >/dev/null
+              jq -r '"BUILD_RUN=\(.id)"' <<<"$run" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 30
+          done
+          exit 1
+      - name: Validate the signed candidate and preserve the previous release files
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name ALEC-Desktop-Preview-Windows-x64-candidate --dir candidate
+          test "$(tail -n 1 candidate/SOURCE.txt | tr -d '\r')" = "$BUILD_SHA"
+          node --input-type=module -e "import {verifyRelease} from './desktop-redesign/native/verify-alec-release.mjs'; console.log(verifyRelease('candidate','0.8.5'))"
+          hash=$(sha256sum "candidate/$ASSET" | cut -d ' ' -f 1)
+          jq -e --arg hash "$hash" --arg sha "$BUILD_SHA" --arg id "$BUILD_RUN" --arg asset "$ASSET" \
+            '.hash==$hash and .commit==$sha and .runId==$id and .version=="0.8.5" and .asset==$asset
+             and .samePublicKey==true and .tamperRejected==true and .previousSignedRelease=="0.7.0"' candidate/ALEC-signature-validation.json
+          jq -e '.from=="0.7.0" and .to=="0.8.5" and .installerExitCode==0 and .preserved==5' candidate/ALEC-upgrade-report.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > original-release.json
+          jq -e --arg tag "$TAG" --arg asset "$ASSET" --arg hash "sha256:$ORIGINAL_HASH" \
+            '.tag_name==$tag and .prerelease and (.draft|not) and (.immutable|not) and
+             (.assets|length)==2 and any(.assets[]; .name==$asset and .digest==$hash and .id==827690529) and
+             any(.assets[]; .name=="SHA256.txt" and .id==827690530)' original-release.json
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir previous --pattern "$ASSET" --pattern SHA256.txt
+          (cd previous && sha256sum --check SHA256.txt)
+          test "$(sha256sum "previous/$ASSET" | cut -d ' ' -f 1)" = "$ORIGINAL_HASH"
+          cp original-release.json previous/
+          echo "SIGNED_HASH=$hash" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ALEC-v0.8.5-original-preview-backup
+          path: previous/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Stage, replace and verify the public assets
+        run: |
+          set -euo pipefail
+          release_api="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          assets_api="repos/$GITHUB_REPOSITORY/releases/assets"
+          files=("$ASSET" "$ASSET.sig" SHA256.txt ALEC-signature-validation.json ALEC-upgrade-report.json latest.json)
+          archived_installer="ALEC-Desktop-0.8.5-Preview-original-x64-setup.exe"
+          archived_checksum="SHA256-original-unsigned.txt"
+          stage="signed-$GITHUB_RUN_ID-"
+          mkdir staged roundtrip published
+          for file in "${files[@]}"; do cp "candidate/$file" "staged/$stage$file"; done
+          declare -A staged_ids
+          installer_archived=false
+          checksum_archived=false
+          asset_id() {
+            gh api "$release_api" | jq -er --arg name "$1" '.assets[] | select(.name==$name and .state=="uploaded") | .id'
+          }
+          rename_asset() {
+            gh api --method PATCH "$assets_api/$1" -f "name=$2" >/dev/null
+          }
+          rollback() {
+            local rc=$? id file
+            trap - EXIT
+            if (( rc == 0 )); then return; fi
+            set +e
+            for file in latest.json "${files[@]}"; do
+              id="${staged_ids[$file]:-}"
+              if [[ -z "$id" ]]; then id=$(asset_id "$stage$file"); fi
+              if [[ -n "$id" ]]; then gh api --method DELETE "$assets_api/$id" >/dev/null; fi
+            done
+            if $checksum_archived; then rename_asset 827690530 SHA256.txt; fi
+            if $installer_archived; then rename_asset 827690529 "$ASSET"; fi
+            exit "$rc"
+          }
+          trap rollback EXIT
+          gh release upload "$TAG" staged/* --repo "$GITHUB_REPOSITORY"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir roundtrip --pattern "$stage*"
+          for file in "${files[@]}"; do
+            cmp "candidate/$file" "roundtrip/$stage$file"
+            staged_ids["$file"]=$(asset_id "$stage$file")
+          done
+          rename_asset 827690529 "$archived_installer"
+          installer_archived=true
+          rename_asset 827690530 "$archived_checksum"
+          checksum_archived=true
+          for file in "${files[@]}"; do rename_asset "${staged_ids[$file]}" "$file"; done
+          public_base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          for file in "${files[@]}"; do
+            for attempt in {1..8}; do
+              if curl --silent --show-error --fail --location --max-time 180 \
+                  "$public_base/$file?verify=$GITHUB_RUN_ID-$attempt" --output "published/$file" &&
+                  cmp -s "candidate/$file" "published/$file"; then break; fi
+              if (( attempt == 8 )); then echo "Published bytes differ for $file"; exit 1; fi
+              sleep 5
+            done
+          done
+          node --input-type=module -e "import {verifyRelease} from './desktop-redesign/native/verify-alec-release.mjs'; console.log(verifyRelease('published','0.8.5'))"
+          gh api "$release_api" | jq -e --arg hash "sha256:$SIGNED_HASH" --arg old "sha256:$ORIGINAL_HASH" --arg setup "$ASSET" --arg backup "$archived_installer" \
+            '.prerelease and (.draft|not) and any(.assets[]; .name==$setup and .digest==$hash) and
+             any(.assets[]; .name==$backup and .digest==$old and .id==827690529)'
+          trap - EXIT
+          cat > notes.md <<'NOTES'
+          Activação e encerramento do Live com reconhecimento local. Validação acústica e calibração vocal pendentes.
+
+          Instalador Windows x64 com assinatura Tauri Updater. O manifesto é destinado às versões anteriores com a chave oficial. Quem já instalou a 0.8.5 manual deve executar este instalador uma vez, porque o Updater só oferece versões superiores.
+
+          A assinatura Tauri verifica o pacote de actualização. A assinatura do instalador ao nível do Windows é independente.
+          NOTES
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --notes-file notes.md
+          printf '%s\n' "SHA-256 $SIGNED_HASH" "Signed build $BUILD_RUN" "Release https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
