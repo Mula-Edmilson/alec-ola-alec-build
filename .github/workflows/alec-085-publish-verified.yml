@@ -1,0 +1,44 @@
+name: Publish verified ALEC 0.8.5 preview
+on:
+  push:
+    branches: [alec-085-voice-activation]
+    paths: [.github/workflows/alec-085-publish-verified.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      BUILD_RUN: "47127613401"
+      BUILT_COMMIT: "c31f28843510ad656af23ddd9042334899a577dd"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the exact completed Windows build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = gh run view $env:BUILD_RUN --repo $env:GITHUB_REPOSITORY --json conclusion,headSha,workflowName | ConvertFrom-Json
+          if ($LASTEXITCODE -or $result.conclusion -ne 'success' -or $result.headSha -ne $env:BUILT_COMMIT -or $result.workflowName -ne 'ALEC Desktop Windows candidate') { throw 'The specified Windows build is not verified.' }
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: "47127613401"
+          name: ALEC-Desktop-Preview-Windows-x64-candidate
+          path: candidate
+      - name: Verify and publish the manual preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'candidate/ALEC-Desktop-0.8.5-Preview-x64-setup.exe'
+          $checksum = 'candidate/SHA256.txt'
+          $expected = (Get-Content $checksum -Raw) -split '\s+' | Select-Object -First 1
+          $actual = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw 'The installer hash differs from the Windows build report.' }
+          if ((Get-Item -LiteralPath $asset).VersionInfo.ProductVersion -ne '0.8.5') { throw 'Unexpected installer version.' }
+          Write-Host "Installer SHA-256 $actual"
+          $existing = gh release view v0.8.5 --repo $env:GITHUB_REPOSITORY --json url 2>$null
+          if ($LASTEXITCODE -eq 0) { $existing; exit 0 }
+          gh release create v0.8.5 $asset $checksum --repo $env:GITHUB_REPOSITORY --target $env:BUILT_COMMIT --title 'ALEC 0.8.5 Preview' --prerelease --latest=false --notes 'Activacao e encerramento do Live com reconhecimento local. Instalacao manual. Validacao acustica e calibracao vocal pendentes.'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release view v0.8.5 --repo $env:GITHUB_REPOSITORY --json url,isPrerelease,assets,tagName
