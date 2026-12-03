@@ -8,6 +8,60 @@ const within=(p,r)=>same(p,r)||key(p).startsWith(key(r)+path.sep);
 const protectedParts=/^(?:windows|program files(?: \(x86\))?|programdata|appdata|roamies|alec-bridge|system volume information|\$recycle\.bin|\.alec-signing|\.git|\.gg|\.tauri|\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.config|\.pki|\.mozilla|\.password-store|startup|credentials|protect|crypto|keychains|cookies|login data|web data|user data|profiles)$/i;
 const secretName=/^(?:\.env(?:\..*)?|\.npmrc|\.netrc|\.pypirc|\.git-credentials|auth\.json|secrets?\.json|credentials?\.json|token(?:s)?\.json|id_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?)$/i;
 const textTypes=/\.(?:txt|md|markdown|csv|tsv|json|jsonl|xml|yaml|yml|toml|ini|cfg|conf|log|html|css|scss|js|mjs|cjs|jsx|ts|tsx|py|rs|go|java|cs|c|cpp|h|hpp|sql|svg|sh|ps1|bat|cmd|gitignore)$/i;
+
+// Local desktop access uses the current Windows account and its filesystem permissions.
+export function createDesktopFileAccess({local}){
+ function available(signal){
+  if(!local()||signal?.aborted)throw Error('permission_revoked');
+ }
+ function destination(value){
+  const file=path.resolve(value);
+  try{return fs.realpathSync.native(file);}
+  catch(error){
+   if(error.code!=='ENOENT'||path.dirname(file)===file)throw error;
+   return path.join(destination(path.dirname(file)),path.basename(file));
+  }
+ }
+ function documentPath(value,{write=false,signal}={}){
+  available(signal);
+  const file=write?destination(value):fs.realpathSync.native(value);
+  if(!write&&!fs.statSync(file).isFile())throw Error('O caminho nao corresponde a um ficheiro.');
+  return file;
+ }
+ async function writeFile(value,bytes,{signal}={}){
+  const file=documentPath(value,{write:true,signal});
+  available(signal);
+  if(destination(value)!==file)throw Error('O destino mudou durante a operaçao.');
+  const parent=path.dirname(file);
+  await fs.promises.mkdir(parent,{recursive:true});
+  const tmp=path.join(parent,'.alec-write-'+randomUUID()+'.tmp');
+  try{
+   await fs.promises.writeFile(tmp,bytes,{flag:'wx',mode:0o600,signal});
+   available(signal);
+   if(destination(value)!==file)throw Error('O destino mudou durante a operaçao.');
+   await fs.promises.rename(tmp,file);
+   return {path:file,bytes:bytes.length,verified:(await fs.promises.readFile(file)).equals(bytes)};
+  }finally{await fs.promises.unlink(tmp).catch(()=>{});}
+ }
+ return Object.freeze({
+  local,documentPath,writeFile,writeDocument:writeFile,
+  async readBytes(value,offset,limit,{signal}={}){
+   const file=documentPath(value,{signal});
+   const handle=await fs.promises.open(file,'r');
+   try{
+    const {size}=await handle.stat();
+    const buffer=Buffer.alloc(limit);
+    const {bytesRead}=await handle.read(buffer,0,limit,offset);
+    available(signal);
+    return {size,offset,nextOffset:offset+bytesRead<size?offset+bytesRead:null,base64:buffer.subarray(0,bytesRead).toString('base64')};
+   }finally{await handle.close();}
+  },
+  diagnose(value,{write=false,signal}={}){
+   try{return {authorized:true,path:documentPath(value,{write,signal}),operation:write?'write':'read'};}
+   catch(error){return {authorized:false,code:error.code||'path_rejected',reason:error.message};}
+  }
+ });
+}
 function checkedPath(value){
  if(typeof value!=='string'||value.length>2048||!value||/[\x00-\x1f]/.test(value)||!path.isAbsolute(value))throw Error('Indica um caminho absoluto local.');
  if(process.platform==='win32'&&(!/^[a-z]:[\\/]/i.test(value)||value.slice(2).includes(':')||value.includes('~')))throw Error('Apenas caminhos locais sem aliases ou fluxos alternativos.');

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 const root=process.argv[2];
 if(!root)throw Error('Pass prepared upstream directory');
 const read=f=>fs.readFileSync(path.join(root,f),'utf8');
@@ -27,14 +28,22 @@ assert.match(side,/alecLiveCameraPending/);
 assert.match(side,/createLiveTranscript\(\{commit:alecLiveRecord\}\)/);
 console.log('ALEC Live native wiring and hotkey routing structural assertions passed');
 
-assert.match(side,/async function alecStartLive\(withActions\)\{\s*if\(withActions!==true\)/);
+assert.match(side,/async function alecStartLive\(withActions,wakeText=''\)\{\s*if\(withActions!==true\)/);
 assert.doesNotMatch(side,/alecStartLive\(\s*\)/);
 assert.match(side,/createResilientLiveSession\(\{[^\n]+requireActions:true,actions:alecLiveActions/);
 assert.match(side,/if\(m\.alecLocalPanel===true&&!alecContext\.getStore\(\)\)void alecStartLive\(true\)/);
-assert.match(panel,/btn\('Activar Live',\(\)=>alecConfirm\([^\n]+send\(\{type:'alec_live_actions_start'\}\)/);
+assert.match(panel,/btn\('Activar Live',alecToggleLive/);
+assert.match(side,/config\.alecLiveConsent=true;saveConfig\(\)/);
+assert.match(panel,/focus\(\{preventScroll:true\}\)/);
+assert.match(panel,/id:'alec-home-live'[^\n]+click:alecToggleLive/);
+assert.match(panel,/ask,mic,live,state\.busy/);
+assert.match(shell,/fn sidecar_send[\s\S]+?Some\("voice_wake_live"\)\s*\{ return; \}/);
+assert.match(shell,/Some\("alec_live_wake_preference"\)\s*\{\s*if window\.label\(\) != PANEL_LABEL/);
+assert.match(read('showcase/tauri/src-tauri/src/voice.rs'),/Some\("wake_live"\)[\s\S]+?"type": "voice_wake_live"/);
+assert.match(side,/if\(config\.alecWakeLive===true&&config\.voice&&config\.wakeWord&&WAKE_OK&&voiceReady\(\)&&!alecContext\.getStore\(\)\)/);
 assert.doesNotMatch(panel,/btn\('Live \+ tarefas'/);
 assert.doesNotMatch(panel,/\?\s*'alec_live_stop'\s*:\s*'alec_live_start'/);
-console.log('Desktop Live has exactly one authorised activation path; no conversation-only desktop fallback');
+console.log('Local panel and opt-in native wake route to the same authorised Live session.');
 
 assert.match(side,/tools: textChat \? \[\] : alecSharedTools\(\)/);
 
@@ -53,3 +62,31 @@ assert.match(side,/alecLiveTurnEnded=true/);
 assert.match(side,/alecLiveState!=='ready'\?'think':alecLivePlayback/);
 assert.match(read('showcase/tauri/sidecar/tools.mjs'),/const spoken = voicedCaptions.filter\(Boolean\)/);
 console.log('Live Experience: real renderer state and native voiced-caption wiring present.');
+
+const start=panel.indexOf('  let alecPanelStateKey=');
+const end=panel.indexOf("  send({ type: 'alec_ui_diag',stage:'panel-script-ready' });",start);
+assert.ok(start>=0&&end>start,'Panel state receiver found');
+const events=new Map(),frames=[],renders=[];
+const context=vm.createContext({
+ window:{addEventListener:(name,fn)=>events.set(name,fn)},
+ document:{addEventListener:(name,fn)=>events.set(name,fn)},
+ state:null,tab:'home',
+ requestAnimationFrame:fn=>frames.push(fn),
+ render:()=>renders.push('render'),show:target=>renders.push(target)
+});
+vm.runInContext(panel.slice(start,end),context);
+const sendState=(counter,tab)=>context.window.__panel({kind:'state',state:{counter,tab}});
+sendState(1);
+sendState(1);
+assert.deepEqual(renders,['render']);
+assert.equal(frames.length,0);
+events.get('pointerdown')({pointerId:1,target:{closest:()=>true}});
+sendState(2);
+sendState(3,'settings');
+assert.equal(frames.length,0);
+events.get('pointerup')({pointerId:1});
+assert.equal(frames.length,1);
+frames.shift()();
+assert.deepEqual(renders,['render','settings']);
+assert.equal(context.state.counter,3);
+console.log('Panel coalesces state updates and preserves active pointer gestures.');

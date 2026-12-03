@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.8.3",
+    "title": "Autonomia local de ficheiros e comandos",
+    "date": null,
+    "items": [
+      {"kind":"changed","title":"Escrita e execução no Windows","text":"Normal e Live executam comandos e gravam ficheiros sem pedir confirmação em cada operação local."}
+    ]
+  },
+  {
+    "version": "0.8.2",
+    "title": "Acesso local a ficheiros e aplicações",
+    "date": null,
+    "items": [
+      {"kind":"changed","title":"Leitura local em Normal e Live","text":"Ficheiros e pastas disponíveis para a conta Windows sem configuração de pastas no ALEC."},
+      {"kind":"changed","title":"Confirmação de escrita","text":"Os formatos de documentos comuns podem ser gravados directamente. Os restantes formatos exigem confirmação no destino."}
+    ]
+  },
+  {
+    "version": "0.8.1",
+    "title": "Live e estabilidade do painel",
+    "date": null,
+    "items": [
+      {"kind":"new","title":"Live na página inicial","text":"O botão Live aparece ao lado de Ask e Escutar. A autorização inicial é guardada nas definições locais."},
+      {"kind":"fixed","title":"Scroll e ligações","text":"O painel preserva a posição de leitura durante actualizações. As opções Gmail e Google Calendar ficam alinhadas com as respectivas caixas."}
+    ]
+  },
+  {
     "version": "0.8.0",
     "title": "Universal Intelligence & Autonomy — candidato",
     "date": null,

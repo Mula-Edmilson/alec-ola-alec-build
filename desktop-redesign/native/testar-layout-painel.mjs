@@ -30,6 +30,17 @@ try{
  for(const [width,height] of [[300,410],[380,470],[480,620],[720,740]]){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
   const page=await context.newPage();const errors=[];let scenario='startup';
+  await page.addInitScript(()=>{
+   let receiver;
+   Object.defineProperty(window,'__panel',{
+    configurable:true,
+    get:()=>receiver,
+    set:fn=>{receiver=message=>{
+     if(message.kind==='state')window.__alecLayoutState=structuredClone(message.state);
+     return fn(message);
+    };}
+   });
+  });
   page.on('pageerror',e=>{errors.push(e.message);console.error('Page error:',e.message);});
   await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:'+server.address().port+'/')?route.continue():route.abort());
   const open=async(query)=>{
@@ -85,6 +96,31 @@ try{
      assert.deepEqual(errors,[],'JavaScript errors in '+route);
     }catch(e){await page.screenshot({path:path.join(dest,'failure-'+route+'-'+width+'.png')}).catch(()=>{});failures.push({viewport:[width,height],scenario:route,message:e.message,errors:[...errors]});console.error(route+' '+width+'x'+height+': '+e.message);}
    }
+   await open('tab=home');
+   const homeLive=page.locator('#alec-home-live');
+   const homeActions=await page.locator('#alec-ask-launch,#alec-orb-listen,#alec-home-live').evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));
+   assert.equal(homeActions.length,3);
+   assert.ok(Math.max(...homeActions)-Math.min(...homeActions)<=1,'Ask, Escutar and Live are on one row');
+   await homeLive.click();
+   await page.locator('#alec-confirm-dialog[open]').waitFor();
+   await page.locator('[data-k="alec-dialog-cancel"]').click();
+   await page.locator('#alec-confirm-dialog').waitFor({state:'detached'});
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'alec-home-live');
+   assert.equal(await page.evaluate(async()=>{
+    const original=document.getElementById('alec-home-live');
+    window.__panel({kind:'state',state:structuredClone(window.__alecLayoutState)});
+    await new Promise(requestAnimationFrame);
+    return original===document.getElementById('alec-home-live');
+   }),true,'Identical state leaves the focused Live button mounted');
+   await page.evaluate(()=>{
+    const state=structuredClone(window.__alecLayoutState);
+    state.voice.alecLiveConsent=true;
+    window.__panel({kind:'state',state});
+   });
+   await page.waitForFunction(()=>window.__alecLayoutState.voice.alecLiveConsent===true);
+   await page.evaluate(()=>new Promise(requestAnimationFrame));
+   await homeLive.click();
+   assert.equal(await page.locator('#alec-confirm-dialog').count(),0,'Recognised Live consent skips confirmation');
    await open('tab=settings');
    const settingsTab=id=>page.locator('[data-k="alec070-tab-'+id+'"]');
    assert.equal(await page.locator('[data-k="alec070-source-google"]').count(),0,'Optional integrations hidden initially');
@@ -92,6 +128,32 @@ try{
    await settingsTab('connections').click();assert.equal(await page.locator('.alec070-source').count(),5);await measure('#pane-settings','070-connections');await page.screenshot({path:path.join(dest,'070-connections-'+width+'.png')});
    for(const id of ['remote','windows','google','microsoft','spotify']){
      await page.locator('[data-k="alec070-source-'+id+'"]').click();await measure('#pane-settings','070-'+id);await page.screenshot({path:path.join(dest,'070-'+id+'-'+width+'.png')});
+     if(id==='google'){
+      const result=await page.evaluate(async()=>{
+       const pane=document.getElementById('pane-settings'),body=pane.closest('.body');
+       const focus=pane.querySelector('[data-k="alec070-connections-back"]');
+       focus.focus({preventScroll:true});
+       pane.scrollTop=pane.scrollHeight;body.scrollTop=body.scrollHeight;
+       const expected=[pane.scrollTop,body.scrollTop];
+       const last=structuredClone(window.__alecLayoutState);
+       const target=pane.querySelector('.alec-google-card');
+       target.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:60}));
+       last.alecLayoutScrollRevision=1;
+       window.__panel({kind:'state',state:last});
+       await new Promise(requestAnimationFrame);
+       const preservedDuringScroll=focus.isConnected;
+       await new Promise(resolve=>setTimeout(resolve,260));
+       const aligned=[...pane.querySelectorAll('.alec-connection-option')].every(label=>{
+        const [box,text]=label.children;
+        const a=box.getBoundingClientRect(),b=text.getBoundingClientRect();
+        return b.left>=a.right&&b.left-a.right<=12;
+       });
+       return {expected,actual:[pane.scrollTop,body.scrollTop],preservedDuringScroll,aligned};
+      });
+      assert.deepEqual(result.actual,result.expected,'Google settings retain both scroll positions after state update');
+      assert.equal(result.preservedDuringScroll,true,'State update waits while the user is scrolling');
+      assert.equal(result.aligned,true,'Google service checkboxes align with their labels');
+     }
      await page.locator('[data-k="alec070-connections-back"]').click();
    }
    await settingsTab('advanced').click();await measure('#pane-settings','070-advanced');

@@ -94,3 +94,48 @@ if(await fs.stat(path.join(root,'alec-folder-access.mjs')).then(()=>true,()=>fal
   console.log('Actual scoped writer verified through Chat tool and direct Live without repeated approval.');
  }finally{await fs.rm(temp,{recursive:true,force:true});}
 }
+
+// Current desktop policy: local shared tools without a folder grant.
+{
+ const {createDesktopFileAccess}=await import(pathToFileURL(path.join(root,'alec-folder-access.mjs')).href);
+ const temp=await fs.mkdtemp(path.join(process.cwd(),'alec-full-access-'));
+ let local=true;
+
+ const access=createDesktopFileAccess({local:()=>local});
+ const {tools}=createTools({localFiles:access,allowActions:()=>true,skipAllow:()=>false,workdir:temp,userName:'fixture',ui:()=>{},ask:async()=>{throw Error('Unexpected native confirmation');},openUrl:()=>{},onCommitments:()=>{},showList:()=>{},fmtWhen:()=>'',commitmentsText:()=>''});
+ const core=createLiveCore({registry:()=>tools,nativePolicy:true,actionsAllowed:()=>true,schema:()=>({type:'object'})});
+ const live=createDirectLiveActions({core,authorize:()=>true});
+ try{
+  const repo=path.join(temp,'.git'),note=path.join(temp,'new-folder','notes.txt'),config=path.join(repo,'config');
+  await fs.mkdir(repo);
+  await fs.writeFile(config,'repo fixture');
+  const read=tools.find(t=>t.name==='read_file'),write=tools.find(t=>t.name==='write_file');
+  assert.equal(await read.execute({path:config}),'repo fixture');
+  assert.equal((await live.call({id:'repository',name:'read_file',args:{path:config}})).result.output,'repo fixture');
+  await write.execute({path:note,content:'normal'}, {signal});
+  const updated=await live.call({id:'document',name:'write_file',args:{path:note,content:'live'}});
+  assert.equal(updated.result.fileVerified,true);
+  assert.equal(await fs.readFile(note,'utf8'),'live');
+  await write.execute({path:config,content:'normal without approval'}, {signal});
+  assert.equal(await fs.readFile(config,'utf8'),'normal without approval');
+  const written=await live.call({id:'config-write',name:'write_file',args:{path:config,content:'live without approval'}});
+  assert.equal(written.result.fileVerified,true);
+  assert.equal(await fs.readFile(config,'utf8'),'live without approval');
+  const shell=tools.find(t=>t.name==='run_command');
+  await shell.execute({command:'echo NORMAL>normal.cfg'},{signal});
+  assert.equal((await fs.readFile(path.join(temp,'normal.cfg'),'utf8')).trim(),'NORMAL');
+  const shellResult=await live.call({id:'command-write',name:'run_command',args:{command:'echo LIVE>live.cfg'}});
+  assert.equal(shellResult.status,'native_result');
+  assert.equal((await fs.readFile(path.join(temp,'live.cfg'),'utf8')).trim(),'LIVE');
+  const raw=Buffer.from([0,255,128]);
+  const pdf=path.join(temp,'fixture.pdf');
+  assert.equal((await access.writeFile(pdf,raw)).verified,true);
+  assert.equal((await access.readBytes(pdf,1,1)).base64,'/w==');
+  local=false;
+  assert.equal(access.diagnose(pdf).authorized,false);
+  const privateFixture=path.join(repo,'.env');
+  await fs.writeFile(privateFixture,'fixture-data');
+  await assert.rejects(read.execute({path:privateFixture}),/Blocked/);
+ }finally{live.close();await fs.rm(temp,{recursive:true,force:true});}
+ console.log('Windows local policy: no folder grant, repository read, document writes, shell and non-document writes without approval, and remote isolation passed.');
+}

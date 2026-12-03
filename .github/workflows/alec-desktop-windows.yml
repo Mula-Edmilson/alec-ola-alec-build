@@ -5,7 +5,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened]
   push:
-    branches: [alec-desktop-redesign, alec-proactive-v7, alec-qr-v7.1, alec-qr-v7.2, alec-vision-v8, alec-signed-updater, alec-browser-developer, alec-panel-polish, alec-conversation-engine, alec-live-engine, alec-native-live, alec-live-intelligence, alec-autonomous-042, alec-050-native-gemini-live, alec-060-connections, alec-061-spotify, alec-062-universal-inbox, alec-063-google, alec-064-microsoft, alec-065-windows, alec-070-simplification, alec-080-universal-autonomy]
+    branches: [alec-desktop-redesign, alec-proactive-v7, alec-qr-v7.1, alec-qr-v7.2, alec-vision-v8, alec-signed-updater, alec-browser-developer, alec-panel-polish, alec-conversation-engine, alec-live-engine, alec-native-live, alec-live-intelligence, alec-autonomous-042, alec-050-native-gemini-live, alec-060-connections, alec-061-spotify, alec-062-universal-inbox, alec-063-google, alec-064-microsoft, alec-065-windows, alec-070-simplification, alec-080-universal-autonomy, alec-085-voice-activation]
     paths:
       - '.github/workflows/alec-desktop-windows.yml'
       - 'desktop-redesign/native/**'
@@ -53,6 +53,9 @@ jobs:
         run: |
           node desktop-redesign/native/preparar-fonte.mjs upstream --public
           node desktop-redesign/native/verificar-paridade.mjs upstream
+          if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ]; then
+            node desktop-redesign/native/releases/0.8.5/apply-0.8.5.mjs upstream
+          fi
           node --test desktop-redesign/native/test-alec-orb-evolution.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-universal.mjs desktop-redesign/native/test-alec-agent-plans.mjs desktop-redesign/native/test-alec-developer-adapter.mjs desktop-redesign/native/test-alec-native-agents.mjs
           node --test desktop-redesign/native/test-alec-conversation.mjs desktop-redesign/native/test-alec-native-live.mjs
           node --test desktop-redesign/live/transport.test.mjs desktop-redesign/native/test-alec-folder-access.mjs
@@ -104,7 +107,7 @@ jobs:
           node -e "const r=require('./conversation-bundle-test.json');if(r.engine!=='ALEC_CONVERSATION_V036'||r.ok!==true)process.exit(1)"
           rm conversation-bundle-test.json
       - name: Exercise real native tools through Live with common permission settings
-        if: github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-061-spotify' || github.ref_name == 'alec-062-universal-inbox' || github.ref_name == 'alec-063-google' || github.ref_name == 'alec-064-microsoft' || github.ref_name == 'alec-065-windows' || github.ref_name == 'alec-070-simplification' || github.ref_name == 'alec-080-universal-autonomy' || github.ref_name == 'alec-signed-updater'
+        if: github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-061-spotify' || github.ref_name == 'alec-062-universal-inbox' || github.ref_name == 'alec-063-google' || github.ref_name == 'alec-064-microsoft' || github.ref_name == 'alec-065-windows' || github.ref_name == 'alec-070-simplification' || github.ref_name == 'alec-085-voice-activation' || github.ref_name == 'alec-080-universal-autonomy' || github.ref_name == 'alec-signed-updater'
         shell: bash
         run: node desktop-redesign/native/testar-live-core-real.mjs upstream
       - name: Run every sidecar regression test and report all failures
@@ -139,7 +142,7 @@ jobs:
             upstream/showcase/tauri/src-tauri/hands-win -> target
           key: alec-windows-v7-icon
       - name: Native Windows voice session regression tests
-        if: github.ref_name == 'alec-conversation-engine' || github.ref_name == 'alec-live-engine' || github.ref_name == 'alec-native-live' || github.ref_name == 'alec-live-intelligence' || github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-061-spotify' || github.ref_name == 'alec-062-universal-inbox' || github.ref_name == 'alec-063-google' || github.ref_name == 'alec-064-microsoft' || github.ref_name == 'alec-065-windows' || github.ref_name == 'alec-070-simplification' || github.ref_name == 'alec-080-universal-autonomy' || github.ref_name == 'alec-signed-updater'
+        if: github.ref_name == 'alec-conversation-engine' || github.ref_name == 'alec-live-engine' || github.ref_name == 'alec-native-live' || github.ref_name == 'alec-live-intelligence' || github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-061-spotify' || github.ref_name == 'alec-062-universal-inbox' || github.ref_name == 'alec-063-google' || github.ref_name == 'alec-064-microsoft' || github.ref_name == 'alec-065-windows' || github.ref_name == 'alec-070-simplification' || github.ref_name == 'alec-085-voice-activation' || github.ref_name == 'alec-080-universal-autonomy' || github.ref_name == 'alec-signed-updater'
         shell: bash
         run: cargo test --locked --manifest-path upstream/showcase/tauri/src-tauri/voice-win/Cargo.toml --bin roamies-voice
       - name: Install Tauri CLI
@@ -343,7 +346,8 @@ jobs:
           }
           $out = Join-Path $env:GITHUB_WORKSPACE 'candidate'
           New-Item -ItemType Directory -Force $out | Out-Null
-          $version = (Get-Content (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/alec-version.json') -Raw | ConvertFrom-Json).version
+          $versionPath = if ($env:GITHUB_REF_NAME -eq 'alec-085-voice-activation') { 'upstream/showcase/tauri/src-tauri/tauri.conf.json' } else { 'desktop-redesign/native/alec-version.json' }
+          $version = (Get-Content (Join-Path $env:GITHUB_WORKSPACE $versionPath) -Raw | ConvertFrom-Json).version
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid ALEC version' }
           $dest = Join-Path $out "ALEC-Desktop-$version-Preview-x64-setup.exe"
           Copy-Item $setup.FullName $dest
@@ -398,6 +402,34 @@ jobs:
           path: candidate/
           if-no-files-found: error
           retention-days: 30
+
+  publish-voice-preview:
+    needs: build
+    if: github.event_name == 'push' && github.ref_name == 'alec-085-voice-activation' && needs.build.result == 'success'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ALEC-Desktop-Preview-Windows-x64-candidate
+          path: candidate
+      - name: Verify and publish the 0.8.5 preview
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'candidate/ALEC-Desktop-0.8.5-Preview-x64-setup.exe'
+          $expected = (Get-Content 'candidate/SHA256.txt' -Raw) -split '\s+' | Select-Object -First 1
+          $actual = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw 'Preview installer hash does not match the validated asset' }
+          if ((Get-Item -LiteralPath $asset).VersionInfo.ProductVersion -ne '0.8.5') { throw 'Unexpected installer version' }
+          $existing = gh release view v0.8.5 --repo $env:GITHUB_REPOSITORY --json url 2>$null
+          if ($LASTEXITCODE -eq 0) { $existing; exit 0 }
+          gh release create v0.8.5 $asset candidate/SHA256.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'ALEC 0.8.5 Preview' --prerelease --latest=false --notes 'Activacao e encerramento do Live por voz com reconhecimento local. Pre-lancamento para ensaios: a validacao acustica e a calibracao vocal continuam pendentes.'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release view v0.8.5 --repo $env:GITHUB_REPOSITORY --json url,isPrerelease,assets
 
   visual-review:
     if: github.ref_name == 'alec-panel-polish'

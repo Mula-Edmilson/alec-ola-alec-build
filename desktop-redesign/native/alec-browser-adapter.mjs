@@ -6,30 +6,35 @@ export async function createBrowserAdapter({browser,scope}){
  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:'block',permissions:[],javaScriptEnabled:false});
  let page,active=false,mutations=false,closed=false,handles=new Map();
  const allowed=value=>{try{const u=new URL(value);return u.origin===canonical&&!u.username&&!u.password;}catch{return false;}};
- await context.route('**/*',async route=>{
-  const r=route.request();
-  if(!active||!allowed(r.url())||(!mutations&&!['GET','HEAD'].includes(r.method())))return route.abort();
-  // route.continue may follow redirects without another route callback.
-  // Fetch exactly one response and reject all redirects, including same-origin.
-  let response;
-  try{
-   response=await route.fetch({maxRedirects:0,timeout:12000});
-   if(response.status()>=300&&response.status()<400)return await route.abort();
-   if(!allowed(response.url()))return await route.abort();
-   const headers={...response.headers()};
-   // Prevent nested active documents, speculative requests and meta redirects.
-   headers['content-security-policy']="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-src 'none'; object-src 'none'";
-   delete headers.refresh;delete headers.link;
-   await route.fulfill({response,headers});
-  }catch{await route.abort().catch(()=>{});}
-  finally{await response?.dispose().catch(()=>{});}
- });
- if(typeof context.routeWebSocket!=='function'){await context.close();throw Error('Playwright with WebSocket routing required');}
- await context.routeWebSocket('**/*',ws=>ws.close());
- page=await context.newPage();
- page.setDefaultTimeout(10000);
- page.on('popup',p=>void p.close().catch(()=>{}));
- page.on('download',d=>void d.cancel().catch(()=>{}));
+ try{
+  await context.route('**/*',async route=>{
+   const r=route.request();
+   if(!active||!allowed(r.url())||(!mutations&&!['GET','HEAD'].includes(r.method())))return route.abort();
+   // route.continue may follow redirects without another route callback.
+   // Fetch exactly one response and reject all redirects, including same-origin.
+   let response;
+   try{
+    response=await route.fetch({maxRedirects:0,timeout:12000});
+    if(response.status()>=300&&response.status()<400)return await route.abort();
+    if(!allowed(response.url()))return await route.abort();
+    const headers={...response.headers()};
+    // Prevent nested active documents, speculative requests and meta redirects.
+    headers['content-security-policy']="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-src 'none'; object-src 'none'";
+    delete headers.refresh;delete headers.link;
+    await route.fulfill({response,headers});
+   }catch{await route.abort().catch(()=>{});}
+   finally{await response?.dispose().catch(()=>{});}
+  });
+  if(typeof context.routeWebSocket!=='function')throw Error('Playwright with WebSocket routing required');
+  await context.routeWebSocket('**/*',ws=>ws.close());
+  page=await context.newPage();
+  page.setDefaultTimeout(10000);
+  page.on('popup',p=>void p.close().catch(()=>{}));
+  page.on('download',d=>void d.cancel().catch(()=>{}));
+ }catch(error){
+  await context.close().catch(()=>{});
+  throw error;
+ }
  const verify=()=>{if(closed||!allowed(page.url()))throw Error('Browser left approved origin');};
  async function snapshot(){
   verify();for(const h of handles.values())await h.dispose().catch(()=>{});handles.clear();
@@ -52,10 +57,11 @@ export async function createBrowserAdapter({browser,scope}){
   active=true;
   const abort=()=>{closed=true;void context.close().catch(()=>{});};
   signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+  // Keep admission and cancellation active until the asynchronous snapshot settles.
   try{
-   if(action==='navigate'){for(const h of handles.values())await h.dispose().catch(()=>{});handles.clear();await page.goto(target,{waitUntil:'domcontentloaded',timeout:15000});return snapshot();}
+   if(action==='navigate'){for(const h of handles.values())await h.dispose().catch(()=>{});handles.clear();await page.goto(target,{waitUntil:'domcontentloaded',timeout:15000});return await snapshot();}
    verify();
-   if(action==='read')return snapshot();
+   if(action==='read')return await snapshot();
    const h=handles.get(target);
    if(!h||!await h.evaluate(e=>e.isConnected))throw Error('Stale element ID; read the page again');
    const info=await h.evaluate(e=>({tag:e.tagName,type:(e.getAttribute('type')||'').toLowerCase(),href:e.tagName==='A'?e.href:null,form:e.form?.action||null}));
@@ -68,7 +74,7 @@ export async function createBrowserAdapter({browser,scope}){
     if(action==='submit'&&!submit||action==='click'&&submit)throw Error('Submission requires its own reviewed step');
     mutations=action==='submit';await h.click({timeout:10000});
    }else throw Error('Unsupported browser operation');
-   return snapshot();
+   return await snapshot();
   }finally{mutations=false;active=false;signal?.removeEventListener('abort',abort);}
  }
  return Object.freeze({execute,close:async()=>{closed=true;await context.close();}});

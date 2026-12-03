@@ -8,6 +8,8 @@ const root=path.resolve(process.argv[2]||'upstream');
 const git=(...a)=>execFileSync('git',['-C',root,...a],{encoding:'utf8',maxBuffer:16*1024*1024});
 assert.equal(git('rev-parse','HEAD').trim(),'362645466349f4c520ad453d94a94c2481776c2f');
 const allowed=new Set([
+ "showcase/tauri/src-tauri/hands-win/src/win.rs",
+ "showcase/tauri/src-tauri/hands-win/src/main.rs",
  'showcase/tauri/sidecar/tools.mjs',
  'showcase/tauri/sidecar/safety.mjs',
  'showcase/tauri/sidecar/test/fish.test.mjs',
@@ -25,6 +27,8 @@ const allowed=new Set([
  'showcase/tauri/src-tauri/src/voice.rs',
  'showcase/tauri/src-tauri/voice-win/src/main.rs','showcase/tauri/src-tauri/voice-win/src/wake.rs'
 ]);
+const drawReceiptFixtures=['cardsize','deep','hands','listcard'].map(name=>'showcase/tauri/sidecar/test/'+name+'.test.mjs');
+for(const filename of drawReceiptFixtures)allowed.add(filename);
 for(const line of git('diff','--name-status','HEAD').trim().split('\n').filter(Boolean)){
  const [status,file]=line.trimEnd().split('\t');
  assert.equal(status,'M','No native source deletion, rename or replacement allowed: '+line);
@@ -76,8 +80,209 @@ const core='showcase/tauri/sidecar/';
 const protectedPaths=git('ls-files','showcase/roamies',core,'showcase/tauri/src-tauri/hands-win','showcase/tauri/src-tauri/voice-win').trim().split('\n').filter(f=>!allowed.has(f));
 assert.ok(protectedPaths.length>30,'Native module inventory incomplete');
 const tools=after(core+'tools.mjs');
-const expectedTools=before(core+'tools.mjs').replace('const drawn = [], shut = [];','const drawn = [], shut = [], voicedCaptions = [];').replace('said.push(...out.map((b) => b.caption));','said.push(...out.map((b) => b.caption));voicedCaptions.push(...out.filter(b=>b.voiced).map(b=>b.caption));').replace('const spoken = said.filter(Boolean);','const spoken = voicedCaptions.filter(Boolean);');
-assert.equal(tools,expectedTools.replace("saveAvatarPin = () => {} }) {","saveAvatarPin = () => {}, folderWrite = () => null }) {").replace("        const exists = await fs.stat(expand(p)).then(() => true, () => false);\n        const v = checkWrite(p, HOME, { exists, own });","        const scoped = folderWrite(expand(p), content, ctx);\n        if (scoped !== null) return scoped;\n        const exists = await fs.stat(expand(p)).then(() => true, () => false);\n        const v = checkWrite(p, HOME, { exists, own });"),'Only reviewed caption and local folder writer changes are permitted');
+const expectedTools=before(core+'tools.mjs')
+  .replace("  async function hands(...args) {","  function hands(...args) { return handsWithSignal(undefined, ...args); }\n  async function handsWithSignal(signal, ...args) {\n    if (signal?.aborted) throw new Error('cancelled');")
+  .replace("    try { r = await runHands(args, { timeout: 120_000, onLine }); } finally { if (acting) ui({ kind: 'hands', on: false }); }","    try { r = await runHands(args, { timeout: 120_000, onLine, signal }); } finally { if (acting) ui({ kind: 'hands', on: false }); }\n    if (signal?.aborted) throw new Error('cancelled');\n    if (signal && r.err && !r.stdout.trim()) throw new Error('hands_helper_failed');")
+  .replace("          const act = () => hands('act', JSON.stringify(plan));","          const scopedHands = (...args) => handsWithSignal(ctx?.signal, ...args);\n          const act = () => scopedHands('act', JSON.stringify(plan));")
+  .replace("              if (plan.app && /No matching window/.test(String(err?.message ?? err)) && await launchApp(plan.app, hands)) { res = await act(); return finish(res); }\n              // The window read earlier closed (a date picker or popup): use the app's front window instead.\n              if (!plan.window || !/No matching window/.test(String(err?.message ?? err))) throw err;\n              delete plan.window;\n              if (asked !== 'front' && lastRead?.app) plan.app = lastRead.app;\n              res = await act();","              if (!ctx?.signal?.aborted && plan.app && /No matching window/.test(String(err?.message ?? err)) && await launchApp(plan.app, scopedHands)) { res = await act(); return finish(res); }\n              // The original window can disappear. Never redirect its controls or coordinates.\n              throw err;")
+  .replace("          function finish(res) {\n            // A helper without accessibility reports no controls: still say what happened, and never assume a window.","          function finish(res) {\n            if (res.cancelled || ctx?.signal?.aborted) throw new Error('cancelled');\n            if (!res.window?.id && !res.done?.length) throw new Error('effect_unverified');\n            // A helper without accessibility reports no controls: still say what happened, and never assume a window.")
+  .replace('const drawn = [], shut = [];','const drawn = [], shut = [], voicedCaptions = [];').replace('said.push(...out.map((b) => b.caption));','said.push(...out.map((b) => b.caption));voicedCaptions.push(...out.filter(b=>b.voiced).map(b=>b.caption));').replace('const spoken = said.filter(Boolean);','const spoken = voicedCaptions.filter(Boolean);');
+const expectedDesktopTools=expectedTools.replace("saveAvatarPin = () => {} }) {","saveAvatarPin = () => {}, folderWrite = () => null }) {").replace("        const exists = await fs.stat(expand(p)).then(() => true, () => false);\n        const v = checkWrite(p, HOME, { exists, own });","        const scoped = folderWrite(expand(p), content, ctx);\n        if (scoped !== null) return scoped;\n        const exists = await fs.stat(expand(p)).then(() => true, () => false);\n        const v = checkWrite(p, HOME, { exists, own });")
+ .replace("folderWrite = () => null }) {","folderWrite = () => null, localFiles = null }) {")
+ .replace("  const where = workdir === HOME","  const readPath=(value,options)=>localFiles?.local()?expand(at(value)):allowed(checkRead(at(value),HOME,options));\n  const where = workdir === HOME")
+ .replace("allowed(checkRead(at(p), HOME))","readPath(p)")
+ .replace("allowed(checkRead(at(dir), HOME))","readPath(dir)")
+ .replace("allowed(checkRead(at(dir), HOME, { recursive: true }))","readPath(dir,{recursive:true})")
+ .replaceAll("allowed(checkOpen(t, HOME, { executable: isFile }));","if(!localFiles?.local())allowed(checkOpen(t, HOME, { executable: isFile }));")
+ .replace("      execute: async ({ path: p, content }, ctx) => {","      execute: async ({ path: p, content }, ctx) => {\n        if(localFiles?.local())return localFiles.writeFile(expand(at(p)),Buffer.from(content),ctx);")
+ .replace("const v = classifyCommand(command, HOME, { exists: existsSync, cwd: workdir, own });","const v = localFiles?.local() ? null : classifyCommand(command, HOME, { exists: existsSync, cwd: workdir, own });")
+ .replace("if (v.level === BLOCK) throw new Error(\`Blocked for safety: \${v.reason} Don't try","if (v?.level === BLOCK) throw new Error(\`Blocked for safety: \${v.reason} Don't try")
+ .replace("if (v.level === ASK && !(await confirm(\`Run ","if (v?.level === ASK && !(await confirm(\`Run ")
+ .replace("        const r = await run(sh, shArgs, { ...shOpts, cwd: workdir, env: { ...process.env, ...GIT_SAFE } });",`        const signal = ctx?.signal;
+        signal?.throwIfAborted();
+        const r = await run(sh, shArgs, {
+          ...shOpts, cwd: workdir, env: { ...process.env, ...GIT_SAFE }, cancelSignal: signal
+        });
+        signal?.throwIfAborted();`)
+ .replace("export const run = (cmd, args, { onLine, ...opts } = {}) => new Promise((res) => {","export const run = (cmd, args, { onLine, cancelSignal, ...opts } = {}) => new Promise((res) => {")
+ .replace("  const child = execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 60_000, windowsHide: true, ...opts, shell: false }, (err, stdout, stderr) => res({ err, stdout: String(stdout), stderr: String(stderr) }));",`  let termination;
+  const child = execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 60_000, windowsHide: true, ...opts, shell: false }, (err, stdout, stderr) => {
+    cancelSignal?.removeEventListener('abort', abort);
+    Promise.resolve(termination).then(() => res({ err, stdout: String(stdout), stderr: String(stderr) }));
+  });
+  function abort() {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    if (process.platform !== 'win32') {
+      child.kill();
+      return;
+    }
+    termination = new Promise(resolve => {
+      execFile(path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'taskkill.exe'),
+        ['/PID', String(child.pid), '/T', '/F'], { timeout: 5000, windowsHide: true }, error => {
+          if (error && child.exitCode === null && child.signalCode === null) child.kill();
+          resolve();
+        });
+    });
+  }
+  cancelSignal?.addEventListener('abort', abort, { once: true });
+  if (cancelSignal?.aborted) abort();`)
+ .replace("        drawn.push(...ids.map((p) => [p, parts.get(p)]));","")
+ .replace("        ui({ kind: 'agent', e: { type: 'draw', id, seg: k, beats: out,",`        const receipt = inkWait(\`\${id}:render:\${k}\`, 30_000, ctx?.signal);
+        ui({ kind: 'agent', e: { type: 'draw', id, seg: k, beats: out,`)
+ .replace(`        // The first beat must show; later ones queue behind it on the overlay without holding this up.
+        if (!k) {
+          const started = await inkWait(\`\${id}:start:0\`, 15_000, ctx?.signal);
+          if (started === 'stopped') return stopped();
+          if (started === 'timeout') throw new Error("The drawing didn't show (the overlay isn't responding).");
+        }`,`        const result = await receipt;
+        if (result === 'stopped') return stopped();
+        if (result !== 'rendered') {
+          for (const part of ids) inkEvents.closed(part);
+          const message = result === 'timeout'
+            ? 'Overlay did not confirm rendering.'
+            : 'Overlay reported a render failure. Some marks may have appeared.';
+          if (!drawn.length) throw new Error(message);
+          notes.push(\`Stopped at beat \${sg.from + 1}: \${message}\`);
+          break;
+        }
+        drawn.push(...ids.map((p) => [p, parts.get(p)]));`)
+ .replace("    waitDone: (id, beat, result)","    rendered: (id, seg, ok) => ink.waits.get(\`\${id}:render:\${seg}\`)?.(ok ? 'rendered' : 'render_failed'),\n    waitDone: (id, beat, result)")
+ .replace("export const winOpen = (target, app = '') => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], { env:", "export const winOpen = (target, app = '', signal) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], { timeout: 8000, cancelSignal: signal, env:")
+ .replace("  // The helper's screenshot: one window or app (even behind others), or the screen; shrunk by the helper itself.",`  // Track exact paths only when their opening yielded an identifiable window.
+  const openedWindows = new Map();
+  const windowsName = value => path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();
+  async function openingHelper(signal, ...args) {
+    if (!CAN_RUN || signal?.aborted) return null;
+    const result = await runHands(args, { timeout: 1200, signal });
+    if (result.err) return null;
+    try { return JSON.parse(result.stdout); } catch { return null; }
+  }
+  async function openWindows(target, isUrl, isPath, app, signal) {
+    const eligible = !isUrl && !/\\.(?:lnk|url)$/i.test(target);
+    const localDocument = isPath && !/\\.exe$/i.test(target);
+    const name = windowsName(target);
+    const requestedApp = windowsName(app);
+    const sameApp = w => [w.exe, w.app].some(s => windowsName(s) === name);
+    const sameDocumentApp = w => !requestedApp || [w.exe,w.app].some(s=>windowsName(s)===requestedApp);
+    const file = localDocument ? path.win32.basename(target).toLowerCase() : '';
+    const fileStem = localDocument ? path.win32.parse(file).name : '';
+    const titleMatches = w => {
+      const title = String(w.title || '').trim().toLowerCase().replace(/^\\*/, '');
+      return [file, fileStem].some(part => part && (title === part || [' - ', ' – ', ' — ', ' | '].some(separator => title.startsWith(part + separator))));
+    };
+    const key = target.toLowerCase();
+    const previous = openedWindows.get(key);
+    const before = eligible ? (await openingHelper(signal,'windows'))?.windows : null;
+    signal?.throwIfAborted();
+    const found = before?.find(w => localDocument
+      ? sameDocumentApp(w) && (String(w.title||'').toLowerCase().includes(key) ||
+        (previous?.id === w.id && previous.pid === w.pid && titleMatches(w)))
+      : sameApp(w));
+    if (found) {
+      const focused = await openingHelper(signal,'focus-window','window:'+found.id);
+      signal?.throwIfAborted();
+      if (focused?.ok) return 'Reused verified window for ' + target + '.';
+      throw new Error('The window is already open, but Windows did not bring it forward.');
+    }
+    const result = await winOpen(target, app, signal);
+    signal?.throwIfAborted();
+    if (result.err) throw new Error(result.stderr.trim() || 'Windows did not confirm the launch request.');
+    // One bounded verification pass. Never launch again when the observation is inconclusive.
+    const after = eligible ? (await openingHelper(signal,'windows'))?.windows : null;
+    signal?.throwIfAborted();
+    const verified = localDocument
+      ? after?.filter(w => before && sameDocumentApp(w) && titleMatches(w) &&
+          !before.some(old=>old.id===w.id&&old.pid===w.pid&&old.title===w.title))
+      : after?.filter(sameApp);
+    if (verified?.length === 1) {
+      if (localDocument) {
+        openedWindows.set(key,{id:verified[0].id,pid:verified[0].pid});
+        if (openedWindows.size > 64) openedWindows.delete(openedWindows.keys().next().value);
+      }
+      return 'Opened and verified window for ' + target + '.';
+    }
+    return 'Windows accepted the launch request for ' + target + '. Window not verified yet.';
+  }
+  // The helper's screenshot: one window or app (even behind others), or the screen; shrunk by the helper itself.`)
+ .replace('      execute: async ({ target, app }) => {','      execute: async ({ target, app }, ctx) => {')
+ .replace('        let t = String(target).trim();',`        let t = String(target).trim();
+        if (process.platform === 'win32') {
+          // Correct the common mistaken URL only for an executable-shaped host with no path.
+          const malformed = /^https?:\\/\\/([a-z0-9_-]+\\.exe)\\/?$/i.exec(t);
+          if (malformed) t=malformed[1];
+          if (!/^[a-z][a-z0-9+.-]*:\\/\\//i.test(t) && !/^mailto:/i.test(t)) {
+            const local = expand(at(t));
+            if (!/^[a-z]:[\\\\/]/i.test(t) && !/^[~/.\\\\]/.test(t) &&
+                (/[/\\\\]/.test(t) || /\\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|mp[34]|mkv|zip|lnk)$/i.test(t) ||
+                 (/\\./.test(t) && await fs.stat(local).then(()=>true,()=>false)))) t=local;
+          }
+        }`)
+ .replace('&& !/\\.app$/i.test(t)) t =','&& !/\\.app$/i.test(t) && !(process.platform === "win32" && /\\.exe$/i.test(t))) t =')
+ .replace('\n        const isFile = /^[~/.]/.test(t) && await fs.stat(expand(t)).then((s)', '\n        const isFile = (/^[~/.]/.test(t) || /^[a-z]:[\\/\\\\]/i.test(t) || /^\\\\\\\\/.test(t)) && await fs.stat(expand(t)).then((s)')
+ .replace('isPath = /^[~/.]/.test(t) || /^[a-z]:[\\\\/]/i.test(t);','isPath = /^[~/.]/.test(t) || /^[a-z]:[\\\\/]/i.test(t) || /^\\\\\\\\/.test(t);')
+ .replace("        else if (process.platform === 'win32') r = await winOpen(isPath ? expand(t) : t, app && (isUrl || isPath) ? String(app) : '');",`        else if (process.platform === 'win32') {
+          const result = await openWindows(isPath ? expand(t) : t, isUrl, isPath, app && (isUrl || isPath) ? String(app) : '', ctx?.signal);
+          if (lastShot) lastShot.used = true;
+          return result;
+        }`)
+ .replace("Open things with open, and make or edit files with write_file","Use open directly for applications, folders and documents. Do not launch them via start or Start-Process. Make or edit files with write_file")
+ .replace("bounds, win: res.window?.id ?? null, turn }","bounds, win: res.window?.id ?? null, spec, turn }")
+ .replace("  function lookups(spec, retry) {",`  function lookups(spec, retry) {
+    // Keep UIA, OCR and snapping on the window that supplied the screenshot.
+    const drawSpec = lastShot?.turn === turn && lastShot.win != null &&
+      (spec === 'front' || lastShot.spec === spec) ? 'window:' + lastShot.win : spec;`)
+ .replace("const where = lastShot?.turn === turn && lastShot.win != null ? \`window:\${lastShot.win}\` : spec;","const where = drawSpec;")
+ .replace("hands('find-text', spec, find, 'scroll')","hands('find-text', drawSpec, find, 'scroll')")
+ .replace("hands('ui', spec, 'controls').then((r) => (r.controls ?? []).filter","hands('ui', drawSpec, 'controls').then((r) => (r.controls ?? []).filter")
+ .replace("        const [sh, shArgs, shOpts] = shellFor(command);",`        if (process.platform === 'win32') {
+          const start = /^start\\s+""\\s+"([^"\\r\\n]+)"\\s*$/i.exec(command)
+            ?? /^start\\s+([^\\s"/&|<>%!^]+)\\s*$/i.exec(command);
+          if (start && !/[&|<>%!^]/.test(start[1])) {
+            return tools.find(tool=>tool.name==='open').execute({target:start[1]},ctx);
+          }
+        }
+        const [sh, shArgs, shOpts] = shellFor(command);`)
+ .replace("$n = $env:ROAMIES_OPEN; $a = $null;",() => "$n = $env:ROAMIES_OPEN -replace '[.]exe$', ''; $a = $null;")
+ .replace("  const windowsName = value => path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();",`  const windowsName = value => {
+    const name = path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();
+    return name === 'vlc media player' || name === 'videolan vlc' ? 'vlc' : name;
+  };`)
+ .replace("    const result = await runHands(args, { timeout: 1200, signal });","    const result = await runHands(args, { timeout: 2500, signal });")
+ .replace("    const before = eligible ? (await openingHelper(signal,'windows'))?.windows : null;\n    signal?.throwIfAborted();",`    const before = eligible ? (await openingHelper(signal,'opening-windows'))?.windows : null;
+    signal?.throwIfAborted();
+    if (eligible && !localDocument && CAN_RUN && !Array.isArray(before)) {
+      throw new Error('Could not verify existing Windows app windows. Do not launch a duplicate; report the failed window check.');
+    }`)
+ .replace("    const after = eligible ? (await openingHelper(signal,'windows'))?.windows : null;","    const after = eligible ? (await openingHelper(signal,'opening-windows'))?.windows : null;")
+ .replace("          if (malformed) t=malformed[1];",`          if (malformed) t=malformed[1];
+          const fileSuffix = /\\.(?:mkv|mp[34]|m4[av]|webm|wav|flac|avi|mov|wmv|mpe?g|srt|ass|pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|zip|7z|rar|lnk)$/i;
+          const urlHost = /^https?:\\/\\/([^/?#:]+)(?:[/?#]|$)/i.exec(t)?.[1];
+          if (urlHost && fileSuffix.test(urlHost)) {
+            throw new Error('This is a filename presented as a website. Do not open it in a browser. Use its exact local path only if the user asked to open the file.');
+          }`)
+ .replace("/\\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|mp[34]|mkv|zip|lnk)$/i.test(t)","fileSuffix.test(t)")
+ .replace("Open a website, a file or folder, or an app by name","Open only the requested target. For an app request, pass the app name (e.g. VLC); never use the title or media filename of an existing window as the target. For a local file use its exact path. Open a website, a file or folder, or an app by name")
+ .replace("const WIN_OPEN = \"try { if ($env:ROAMIES_OPEN_APP)",() => "const WIN_OPEN = \"if ($env:ROAMIES_REUSE_VLC -eq '1' -and (Get-Process -Name vlc -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine('VLC is already running. Could not confirm an existing window; no new instance was started.'); exit 3 }; try { if ($env:ROAMIES_OPEN_APP)")
+ .replace("ROAMIES_OPEN: target, ROAMIES_OPEN_APP: app } });",() => "ROAMIES_OPEN: target, ROAMIES_OPEN_APP: app, ROAMIES_REUSE_VLC: !app && /^(?:vlc(?: media player)?|videolan vlc)(?:\\.exe)?$/i.test(path.win32.basename(target)) ? '1' : '0' } });")
+ .replace("// Windows \"open\": Start-Process",() => "export async function searchText(pattern, dir, runner = run) {\n  // -e and -- keep a pattern like \"--pre=cmd\" from being read as an option (rg --pre runs programs).\n  let r = await runner('rg', ['-n', '--max-count', '5', '--max-columns', '200', '-e', pattern, '--', dir]);\n  // A string code is a spawn failure (ENOENT, EACCES); a number is the exit status.\n  if (typeof r.err?.code === 'string' && r.err.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') r = await runner('grep', ['-rnI', '-m', '5', '-E', '-e', pattern, '--', dir]);\n  if (r.stdout) return r.stdout;\n  if (!r.err || r.err.code === 1) return 'No matches.';\n  if (r.err.code === 'ENOENT') throw new Error('Search failed: neither rg nor grep is installed here. Use run_command instead.');\n  throw new Error(`Search failed: ${(r.stderr || r.err.message || String(r.err)).trim().slice(0, 2000)}`);\n}\n// Windows \"open\": Start-Process")
+ .replace("        // -e and -- keep a pattern like \"--pre=cmd\" from being read as an option (rg --pre runs programs).\n        let r = await run('rg', ['-n', '--max-count', '5', '--max-columns', '200', '-e', pattern, '--', d]);\n        if (r.err?.code === 'ENOENT') r = await run('grep', ['-rnI', '-m', '5', '-E', '-e', pattern, '--', d]);\n        return clip(r.stdout || 'No matches.', 12_000);",() => "        return clip(await searchText(pattern, d), 12_000);")
+ .replace("  const openedWindows = new Map();",() => "  const openedWindows = new Map();\n  const openingTargets = new Set();")
+ .replace("          const urlHost = /^https?:\\/\\/([^/?#:]+)(?:[/?#]|$)/i.exec(t)?.[1];\n          if (urlHost && fileSuffix.test(urlHost)) {",() => "          const urlHost = /^https?:\\/\\//i.test(t) ? new URL(t).hostname.replace(/\\.$/, '') : '';\n          if (urlHost && fileSuffix.test(urlHost)) {")
+ .replace("            const local = expand(at(t));\n            if (!/^[a-z]:[\\\\/]/i.test(t) && !/^[~/.\\\\]/.test(t) &&\n                (/[/\\\\]/.test(t) || fileSuffix.test(t) ||\n                 (/\\./.test(t) && await fs.stat(local).then(()=>true,()=>false)))) t=local;",() => "            const local = expand(at(t));\n            const host = t.split(/[/?#]/, 1)[0];\n            const bareWeb = /^(?:[a-z0-9-]+\\.)+[a-z]{2,}(?::\\d+)?$/i.test(host) &&\n              !fileSuffix.test(host) && !/\\.(?:app|exe)$/i.test(host) && !t.includes('\\\\');\n            if (!/^[a-z]:[\\\\/]/i.test(t) && !/^[~/.\\\\]/.test(t)) {\n              const exists = /[./\\\\]/.test(t) && await fs.stat(local).then(()=>true,()=>false);\n              if (exists || (!bareWeb && (/[/\\\\]/.test(t) || fileSuffix.test(t)))) t=local;\n            }")
+ .replace("          const result = await openWindows(isPath ? expand(t) : t, isUrl, isPath, app && (isUrl || isPath) ? String(app) : '', ctx?.signal);\n          if (lastShot) lastShot.used = true;\n          return result;",() => "          const target = isPath ? expand(t) : t;\n          const application = app && (isUrl || isPath) ? String(app) : '';\n          const key = isUrl ? target : isPath && !/\\.exe$/i.test(target)\n            ? target.toLowerCase() : windowsName(target);\n          if (openingTargets.has(key)) throw new Error('Opening is already in progress for this target.');\n          openingTargets.add(key);\n          try {\n            const result = await openWindows(target, isUrl, isPath, application, ctx?.signal);\n            if (lastShot) lastShot.used = true;\n            return result;\n          } finally {\n            openingTargets.delete(key);\n          }")
+ .replace("    if (result.err) throw new Error(result.stderr.trim() || 'Windows did not confirm the launch request.');",() => "    if (result.err && /Unable to find application/i.test(result.stderr) && (app || (eligible && !localDocument))) {\n      throw new Error('There\\'s no app called \"' + (app || target) + '\" on this computer. Check its installed name.');\n    }\n    if (result.err) throw new Error(result.stderr.trim() || 'Windows did not confirm the launch request.');")
+ .replace("const WIN_OPEN = \"if ($env:ROAMIES_REUSE_VLC -eq '1' -and (Get-Process -Name vlc -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine('VLC is already running. Could not confirm an existing window; no new instance was started.'); exit 3 }; try { if ($env:ROAMIES_OPEN_APP) { Start-Process -FilePath $env:ROAMIES_OPEN_APP -ArgumentList ('\\\"' + $env:ROAMIES_OPEN + '\\\"') -ErrorAction Stop } else { Start-Process -FilePath $env:ROAMIES_OPEN -ErrorAction Stop } } catch { $e = $_; $n = $env:ROAMIES_OPEN -replace '[.]exe$', ''; $a = $null; if (-not $env:ROAMIES_OPEN_APP -and $n -notmatch '[\\\\\\\\/:]') { $w = [WildcardPattern]::Escape($n); $all = @(Get-StartApps -ErrorAction SilentlyContinue); $a = $all | Where-Object { $_.Name -eq $n } | Select-Object -First 1; if (-not $a) { $a = $all | Where-Object { $_.Name -like ($w + '*') } | Select-Object -First 1 }; if (-not $a) { $a = $all | Where-Object { $_.Name -like ('*' + $w + '*') } | Select-Object -First 1 } }; if ($a) { Start-Process -FilePath ('shell:AppsFolder\\\\' + $a.AppID) } else { [Console]::Error.WriteLine('Unable to find application: ' + $e.Exception.Message); exit 1 } }\";",() => "const WIN_OPEN = \"if ($env:ROAMIES_OPEN_KIND -eq 'app') {\\n  $requested = $env:ROAMIES_OPEN\\n  $explicit = [IO.Path]::IsPathRooted($requested)\\n  $processName = [IO.Path]::GetFileNameWithoutExtension($requested)\\n  $running = if ($explicit) {\\n    Get-Process -Name $processName -ErrorAction SilentlyContinue |\\n      Where-Object { $_.Path -eq $requested }\\n  } else {\\n    $resolved = Get-Command -Name $requested -CommandType Application -ErrorAction SilentlyContinue\\n    if ($resolved) {\\n      $resolved = $resolved | Select-Object -First 1\\n      Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($resolved.Source)) -ErrorAction SilentlyContinue |\\n        Where-Object { !$_.Path -or $_.Path -eq $resolved.Source }\\n    } else {\\n      Get-Process | Where-Object {\\n        $_.ProcessName -eq $processName -or $_.Description -eq $requested\\n      }\\n    }\\n  }\\n  if ($running) {\\n    [Console]::Error.WriteLine('The application is already running, but its window was not confirmed. No new instance was started.')\\n    exit 3\\n  }\\n}\\ntry {\\n  if ($env:ROAMIES_OPEN_APP) {\\n    Start-Process -FilePath $env:ROAMIES_OPEN_APP -ArgumentList ('\\\"' + $env:ROAMIES_OPEN + '\\\"') -ErrorAction Stop\\n  } else {\\n    Start-Process -FilePath $env:ROAMIES_OPEN -ErrorAction Stop\\n  }\\n} catch {\\n  $originalError = $_\\n  if ($env:ROAMIES_OPEN_KIND -eq 'app' -and $requested -notmatch '[\\\\\\\\/:]') {\\n    $matches = @(Get-StartApps -ErrorAction SilentlyContinue | Where-Object {\\n      $_.Name -eq $requested -or $_.AppID -eq $requested\\n    })\\n    if ($matches.Count -gt 1) {\\n      [Console]::Error.WriteLine('Several installed applications match this name. Specify the executable or the exact application ID.')\\n      exit 4\\n    }\\n    if ($matches.Count -eq 1) {\\n      try {\\n        Start-Process -FilePath ('shell:AppsFolder\\\\' + $matches[0].AppID) -ErrorAction Stop\\n        exit 0\\n      } catch {\\n        [Console]::Error.WriteLine('Windows could not start the selected application: ' + $_.Exception.Message)\\n        exit 1\\n      }\\n    }\\n  }\\n  $message = if ($env:ROAMIES_OPEN_KIND -eq 'app' -or $env:ROAMIES_OPEN_APP) { 'Unable to find application: ' } else { 'Unable to open target: ' }\\n  [Console]::Error.WriteLine($message + $originalError.Exception.Message)\\n  exit 1\\n}\";")
+ .replace("export const winOpen = (target, app = '', signal) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], { timeout: 8000, cancelSignal: signal, env: { ...process.env, ROAMIES_OPEN: target, ROAMIES_OPEN_APP: app, ROAMIES_REUSE_VLC: !app && /^(?:vlc(?: media player)?|videolan vlc)(?:\\.exe)?$/i.test(path.win32.basename(target)) ? '1' : '0' } });",() => "let windowsLaunchTail = Promise.resolve();\nexport function winOpen(target, app = '', signal, kind = 'target') {\n  const start = () => {\n    signal?.throwIfAborted();\n    return run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], {\n      timeout: 8000, cancelSignal: signal,\n      env: { ...process.env, ROAMIES_OPEN: target, ROAMIES_OPEN_APP: app, ROAMIES_OPEN_KIND: kind },\n    });\n  };\n  if (kind !== 'app') return start();\n  // Check again when this application launch reaches the front of the queue.\n  const pending = windowsLaunchTail.then(start);\n  windowsLaunchTail = pending.catch(() => {});\n  return pending;\n}")
+ .replace("await winOpen(n) :",() => "await winOpen(n, '', undefined, 'app') :")
+ .replace("await winOpen(target, app, signal);",() => "await winOpen(target, app, signal, eligible && !localDocument ? 'app' : 'target');")
+ .replace("  const windowsName = value => {\n    const name = path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();\n    return name === 'vlc media player' || name === 'videolan vlc' ? 'vlc' : name;\n  };\n",() => "  const windowsName = value => path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();\n")
+ .replace("    const sameApp = w => [w.exe, w.app].some(s => windowsName(s) === name);",() => "    const sameApp = w => isPath && !localDocument\n      ? typeof w.exePath === 'string' && path.win32.normalize(w.exePath).toLowerCase() === path.win32.normalize(target).toLowerCase()\n      : [w.exe, w.app].some(s => windowsName(s) === name);")
+ .replace("    const found = before?.find(w => localDocument",() => "    const appMatches = !localDocument && before ? before.filter(sameApp) : [];\n    const appIdentities = new Set(appMatches.map(w => String(w.exePath || w.exe || w.app).toLowerCase()));\n    if (appIdentities.size > 1) throw new Error('Several running applications have this name. Specify the executable path.');\n    const found = localDocument ? before?.find(w => localDocument")
+ .replace("      : sameApp(w));\n    if (found) {",() => "      : sameApp(w)) : appMatches[0];\n    if (found) {");
+for(const filename of drawReceiptFixtures){
+ assert.equal(after(filename),before(filename).replaceAll('made.ink.started(m.e.id, m.e.seg)','made.ink.rendered(m.e.id, m.e.seg, true)').replace("if (a[0] === 'find-text') o =",() => filename.endsWith("/hands.test.mjs") ? "if (a[0] === 'opening-windows') o = { ok: true, windows: [win] };\nif (a[0] === 'find-text') o =" : "if (a[0] === 'find-text') o ="));
+}
+assert.equal(tools,expectedDesktopTools,'Only reviewed desktop filesystem and native executor changes are permitted');
 for(const n of ['draw','take_screenshot','read_window','act_in_app','pointer_drag','read_file','list_files','search_files','write_file','run_command','open','use_skill','install_skill','schedule_job','remember_commitment'])assert.ok(tools.includes("name: '"+n+"'"),'Missing native tool: '+n);
 assert.equal(after(core+'safety.mjs'),before(core+'safety.mjs').replace("  if (name === 'write_file') return { path: args.path, content: len(args.content) };","  if (name === 'write_file') return { path: args.path, content: len(args.content) };\n  if (name.startsWith('alec_document_')) return {path:args.path,output:args.output,unit:args.unit,offset:args.offset,paragraph:args.paragraph,cell:args.cell,content:len(JSON.stringify(args.sections??args.rows??args.replacement??''))};"),'Only document argument redaction is permitted in native safety');
 const source=after(core+'sidekick.mjs');
@@ -119,11 +324,11 @@ assert.ok(catalogueStart>=0&&catalogueEnd>catalogueStart,'Shared catalogue missi
 const names=['read_file','write_file','sigma_search','alec_agent_open','alec_agent_stage','alec_webcam_capture'];
 const reliabilityEnabled=source.includes('let alecReliableRegistry=null;');
 const reliability=reliabilityEnabled?await import('../live/transport.mjs'):null;
-const fixture=vm.createContext({alecReliableRegistry:null,createReliableRegistry:reliability?.createReliableRegistry,logLine:()=>{},tools:names.map(name=>({name,execute:async()=>name})),config:{lite:false},LITE_TOOLS:new Set(['read_file']),SIGMA_TOOL_NAMES:new Set(['sigma_search']),alecSigma:{available:()=>fixture.sigma},alecContext:{getStore:()=>fixture.remote},alecLiveLocked:false,sigma:false,remote:null});
+const fixture=vm.createContext({alecReliableRegistry:null,createReliableRegistry:reliability?.createReliableRegistry,logLine:()=>{},tools:names.map(name=>({name,execute:async()=>name})),config:{lite:false},LITE_TOOLS:new Set(['read_file']),SIGMA_TOOL_NAMES:new Set(['sigma_search']),alecSigma:{available:()=>fixture.sigma},alecContext:{getStore:()=>fixture.remote},alecLocalFiles:{local:()=>!fixture.remote},alecLiveLocked:false,sigma:false,remote:null});
 vm.runInContext(source.slice(catalogueStart,catalogueEnd),fixture);
 for(const lite of [false,true])for(const sigma of [false,true])for(const remote of [null,'fixture-device'])for(const live of [false,true]){
  fixture.config.lite=lite;fixture.sigma=sigma;fixture.remote=remote;fixture.alecLiveLocked=live;
- const expected=names.filter(n=>(!lite||n==='read_file')&&(n!=='sigma_search'||sigma)&&(!n.startsWith('alec_agent_')||!remote)&&(n!=='alec_webcam_capture'||(live&&!remote)));
+ const expected=names.filter(n=>(!lite||n==='read_file'||(!remote&&n==='write_file'))&&(n!=='sigma_search'||sigma)&&(!n.startsWith('alec_agent_')||!remote)&&(n!=='alec_webcam_capture'||(live&&!remote)));
  assert.deepEqual(Array.from(fixture.alecSharedTools(),t=>t.name),expected,'Native catalogue gate regression');
 }
 assert.ok(source.includes("if(alecContext.getStore()||!config.allowActions)throw Error('native_actions_disabled')")&&source.includes("alecExtensionPermission('Captar uma fotografia da webcam'"),'Extension action permission gates required');

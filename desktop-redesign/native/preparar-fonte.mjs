@@ -14,6 +14,12 @@ function prepareSources(files, profile) {
     if(typeof s!=="string" || s.split(from).length!==2) throw new Error(`Missing or ambiguous anchor: ${file}: ${from.slice(0,120)}`);
     out[file]=s.replace(from,()=>to); changes.push(file);
   };
+  const nativeTools="showcase/tauri/sidecar/tools.mjs";
+  rep(nativeTools,"  async function hands(...args) {","  function hands(...args) { return handsWithSignal(undefined, ...args); }\n  async function handsWithSignal(signal, ...args) {\n    if (signal?.aborted) throw new Error('cancelled');");
+  rep(nativeTools,"    try { r = await runHands(args, { timeout: 120_000, onLine }); } finally { if (acting) ui({ kind: 'hands', on: false }); }","    try { r = await runHands(args, { timeout: 120_000, onLine, signal }); } finally { if (acting) ui({ kind: 'hands', on: false }); }\n    if (signal?.aborted) throw new Error('cancelled');\n    if (signal && r.err && !r.stdout.trim()) throw new Error('hands_helper_failed');");
+  rep(nativeTools,"          const act = () => hands('act', JSON.stringify(plan));","          const scopedHands = (...args) => handsWithSignal(ctx?.signal, ...args);\n          const act = () => scopedHands('act', JSON.stringify(plan));");
+  rep(nativeTools,"              if (plan.app && /No matching window/.test(String(err?.message ?? err)) && await launchApp(plan.app, hands)) { res = await act(); return finish(res); }\n              // The window read earlier closed (a date picker or popup): use the app's front window instead.\n              if (!plan.window || !/No matching window/.test(String(err?.message ?? err))) throw err;\n              delete plan.window;\n              if (asked !== 'front' && lastRead?.app) plan.app = lastRead.app;\n              res = await act();","              if (!ctx?.signal?.aborted && plan.app && /No matching window/.test(String(err?.message ?? err)) && await launchApp(plan.app, scopedHands)) { res = await act(); return finish(res); }\n              // The original window can disappear. Never redirect its controls or coordinates.\n              throw err;");
+  rep(nativeTools,"          function finish(res) {\n            // A helper without accessibility reports no controls: still say what happened, and never assume a window.","          function finish(res) {\n            if (res.cancelled || ctx?.signal?.aborted) throw new Error('cancelled');\n            if (!res.window?.id && !res.done?.length) throw new Error('effect_unverified');\n            // A helper without accessibility reports no controls: still say what happened, and never assume a window.");
   const sc="showcase/tauri/sidecar/sidekick.mjs",sp="showcase/tauri/sidecar/speaker.mjs",fi="showcase/tauri/sidecar/fish.mjs",lo="showcase/tauri/sidecar/local.mjs",pa="showcase/panel/index.html",pj="showcase/panel/panel.js",pc="showcase/panel/panel.css",dj="showcase/roamies/12-sidekick.js",ja="showcase/roamies/jarvis.js",de="showcase/desktop.html",tc="showcase/tauri/src-tauri/tauri.conf.json",rs="showcase/tauri/src-tauri/src/main.rs";
   if(!/^[0-9a-f]{32}$/i.test(profile.voice) || !profile.name || profile.name.length>70 || !profile.bridge.startsWith("// ALEC_REMOTE_V11_HOOK")) throw new Error("Unsupported personalization");
   // Keep the V11 mailbox, PCM ownership/lease, and heartbeat implementation verbatim. It stays in this module so its enqueue reference is lexical.
@@ -1029,9 +1035,495 @@ function panel() {`);
   rep(pj,'  function alecFolderAccessCard(){',"  function alecPendingFolderCard(){\n    const request=state.alecFolderAccess?.pending;\n    if(!request||state.alecFolderAccess?.fault)return null;\n    const id=request.id;\n    const approve=()=>alecConfirm('Autorizar edição de texto e processamento documental nesta pasta e subpastas? '+request.folder,()=>send({type:'alec_folder_grant_pending',id}));\n    return el('div',{className:'group','data-k':'alec-folder-pending'},el('h2',{textContent:'Pedido de acesso'}),el('p',{textContent:'O ALEC verificou o caminho. A operação está bloqueada até confirmares a pasta exacta.'}),el('p',{textContent:request.folder,style:'overflow-wrap:anywhere'}),el('p',{textContent:request.path,style:'overflow-wrap:anywhere'}),btn('Autorizar pasta necessária',approve,{kind:'primary',k:'alec-folder-pending-approve'}),btn('Recusar pedido',()=>send({type:'alec_folder_dismiss_pending',id}),{k:'alec-folder-pending-dismiss'}));\n  }\n  function alecFolderAccessCard(){");
   rep(pj,"tabbar,...content.filter(Boolean)];","tabbar,...[alecPendingFolderCard(),...content].filter(Boolean)];");
   rep(pj,"if(q.has('alec-layout-test')){s.alecInbox=", "if(q.has('alec-layout-test')){if(q.has('alec-folder-test'))s.alecFolderAccess={roots:['C:/Fixture/EDMILSON WORKS'],pending:{id:'fixture-access',folder:'C:/Fixture/MULA/EDMILSON WORKS/ACADEMIA DE VINHOS',path:'C:/Fixture/MULA/EDMILSON WORKS/ACADEMIA DE VINHOS/Relatorio.pdf',write:false}};s.alecInbox=");
+  // Keep all three Live activation UX paths on the same local, authorised start route.
+  rep(pj, "    const dashboard=el('div',{className:'alec-dashboard'},", `    const liveActive=!!state.voice?.alecLiveState&&state.voice.alecLiveState!=='idle';
+    const live=el('button',{type:'button',id:'alec-home-live',className:'alec-action-btn','aria-pressed':String(liveActive),disabled:!liveActive&&!state.voice?.alecWakeSupported,on:{click:alecToggleLive}},alecIcon('mic'),el('span',{textContent:liveActive?'Terminar Live':'Live'}));
+    const dashboard=el('div',{className:'alec-dashboard'},`);
+  rep(pj, "},ask,mic,state.busy?", "},ask,mic,live,state.busy?");
+  rep(pj, "    if(wasClosed && state) show(tab,true);", "    if(wasClosed && state) render();");
+  rep(pj, "  window.__panel = (m) => {", `  let alecPanelStateKey='',alecPanelFrame=0,alecPanelTarget=null;
+  const alecPanelPointers=new Set();
+  function alecApplyPanelState(){
+    if(alecPanelFrame||alecPanelPointers.size)return;
+    alecPanelFrame=requestAnimationFrame(()=>{
+      alecPanelFrame=0;
+      if(alecPanelPointers.size)return;
+      const target=alecPanelTarget;alecPanelTarget=null;
+      if(target&&target!==tab)show(target,true);
+      else render();
+    });
+  }
+  document.addEventListener('pointerdown',e=>{
+    if(e.target.closest?.('.pane, .side, .head'))alecPanelPointers.add(e.pointerId);
+  },true);
+  function alecReleasePanelPointer(e){
+    if(alecPanelPointers.delete(e.pointerId)&&deferredPanelState)alecApplyPanelState();
+  }
+  document.addEventListener('pointerup',alecReleasePanelPointer,true);
+  document.addEventListener('pointercancel',alecReleasePanelPointer,true);
+  window.addEventListener('blur',()=>{alecPanelPointers.clear();if(deferredPanelState)alecApplyPanelState();});
+  let deferredPanelState=false;
+  window.__panel = (m) => {`);
+  rep(pj, "      const first = !state; state = m.state;\n      if (ui.arm && !document.querySelector(`[data-k=\"\${CSS.escape(ui.arm)}\"]`)) ui.arm = null;\n      render(null, first);\n      if (m.state.tab) show(m.state.tab, true); // explicit request, including Model setup\n      else if(first) show('home',true);", `      const first=!state;
+      const {tab:target,...snapshot}=m.state;
+      const key=JSON.stringify(snapshot);
+      if(!first&&key===alecPanelStateKey&&(!target||target===tab))return;
+      alecPanelStateKey=key;state=m.state;
+      if(target)alecPanelTarget=target;
+      if(first){alecPanelTarget=null;if(target&&target!==tab)show(target,true);else render();}
+      else{deferredPanelState=true;alecApplyPanelState();}`);
+  rep(pj, "      const target=alecPanelTarget;alecPanelTarget=null;", "      const target=alecPanelTarget;alecPanelTarget=null;deferredPanelState=false;");
+  out[pc]+=`
+/* Home controls keep their labels and focus targets at compact widths. */
+#pane-home .alec-main-actions{flex-wrap:wrap;justify-content:center;max-width:100%;gap:6px}
+#pane-home .alec-action-btn{min-width:0;max-width:100%;white-space:normal}
+#pane-home #alec-home-live[aria-pressed="true"]{border-color:#a6baff;background:#263c62;color:#fff}
+#pane-home .alec-action-btn:focus-visible{outline:2px solid #aec9ff;outline-offset:2px}
+`;
+  rep(pj, "  function alecDashboard(){\n", `  function alecToggleLive(){
+    const voice=state?.voice;
+    if(voice?.alecLiveState&&voice.alecLiveState!=='idle'){act('alec_live_stop');return;}
+    const start=()=>send({type:'alec_live_actions_start'});
+    if(voice?.alecWakeLive)start();
+    else alecConfirm('Iniciar Live? O Gemini recebe o áudio e os resultados autorizados. O histórico recente só é partilhado quando a memória cloud está activa. Aplicam-se as permissões actuais do ALEC.',start);
+  }
+  function alecDashboard(){
+`);
+  rep(pj, "        v.alecWakeSupported ? el('div',{className:'group'},el('h2',{textContent:'Ritmo da conversa'})", `        v.alecWakeSupported ? toggle('Abrir Live pela frase de activação','Com a escuta por voz activa, a frase inicia o Gemini Live com as permissões actuais.',v.alecWakeLive,()=>send({type:'alec_live_wake_preference',enabled:!v.alecWakeLive}),'alec-wake-live') : null,
+        v.alecWakeSupported ? el('div',{className:'group'},el('h2',{textContent:'Ritmo da conversa'})`);
+  rep(rs, '    if msg.get("type").and_then(Value::as_str) == Some("alec_live_actions_start") {', `    if msg.get("type").and_then(Value::as_str) == Some("voice_wake_live") { return; }
+    if msg.get("type").and_then(Value::as_str) == Some("alec_live_wake_preference") {
+        if window.label() != PANEL_LABEL { return; }
+        if let Some(enabled) = msg.get("enabled").and_then(Value::as_bool) {
+            to_sidecar(&app, &json!({"type":"alec_live_wake_preference","enabled":enabled,"alecLocalPanel":true}));
+        }
+        return;
+    }
+    if msg.get("type").and_then(Value::as_str) == Some("alec_live_actions_start") {`);
+  rep(sc, "  if(m.type==='alec_live_actions_start'){", `  if(m.type==='alec_live_wake_preference'){
+    if(process.platform==='win32'&&m.alecLocalPanel===true&&!alecContext.getStore()&&typeof m.enabled==='boolean'){
+      config.alecWakeLive=m.enabled;
+      if(m.enabled){
+        config.wakeWord=true;
+        if(!alecWakePhrase())config.alecWakePhrase='Olá Alec';
+      }
+      saveConfig();voiceConfig();panel();
+    }
+    return;
+  }
+  if(m.type==='alec_live_actions_start'){`);
+  rep(sc, "alecLiveState: alecLiveState, alecLiveActions:", "alecLiveState: alecLiveState, alecWakeLive:config.alecWakeLive===true, alecLiveActions:");
+  rep(sc, "alecWakePhrase: alecWakePhrase(), alecEndpoint:", "alecWakePhrase: alecWakePhrase(), alecWakeLive:config.alecWakeLive===true, alecEndpoint:");
+  rep(sc, "async function alecStartLive(withActions){", "async function alecStartLive(withActions,wakeText=''){");
+  rep(sc, "  alecLiveKey=key;alecLiveId=", "  if(wakeText)alecLivePendingText.push(wakeText);\n  alecLiveKey=key;alecLiveId=");
+  rep(sc, "function onVoice(m) {\n  alecMic(m);", `function onVoice(m) {
+  if(m.type==='voice_wake_live'){
+    if(config.alecWakeLive===true&&config.voice&&config.wakeWord&&WAKE_OK&&voiceReady()&&!alecContext.getStore())
+      void alecStartLive(true,typeof m.text==='string'?m.text.trim().slice(0,8000):'');
+    return;
+  }
+  alecMic(m);`);
+  rep(rs, '                to_voice(app, &json!({ "cmd": "wake", "on": wake }));', `                #[cfg(windows)]
+                to_voice(app, &json!({ "cmd": "wake_live", "on": msg.get("alecWakeLive").and_then(Value::as_bool).unwrap_or(false) }));
+                to_voice(app, &json!({ "cmd": "wake", "on": wake }));`);
+  rep(vr, '        Some("partial") => to_overlays(app, &ui),', `        Some("wake_live") => {
+            to_sidecar(app, &json!({ "type": "voice_wake_live", "text": msg.get("text") }));
+        }
+        Some("partial") => to_overlays(app, &ui),`);
+  rep(wv,"    wake_on: bool,","    wake_on: bool,\n    wake_live: bool,");
+  rep(wv,"            wake_on: false,","            wake_on: false,\n            wake_live: false,");
+  rep(wv,'        log(&format!("wake: heard the phrase (distance {})", scan.distance.unwrap_or(0)));', `        log(&format!("wake: heard the phrase (distance {})", scan.distance.unwrap_or(0)));
+        if self.wake_live {
+            self.stop_wake();
+            self.wake_cooldown_until = self.now() + WAKE_COOLDOWN;
+            emit(json!({ "type": "wake_live", "text": rest }));
+            return;
+        }`);
+  rep(wv,'                Some("wake_phrase") => {', `                Some("wake_live") => self.wake_live = msg.get("on").and_then(Value::as_bool) == Some(true),
+                Some("wake_phrase") => {`);
+  rep(wr, "        if words.len() >= n && words.iter().take(n).zip(&self.phrase).all(|(heard, want)| &heard.word == want)", `        // Recogniser alternatives for ALEC's two-word greeting, never a bare name or greeting.
+        let alec_greeting = n == 2
+            && matches!(self.phrase[0].as_str(), "olá" | "ola" | "hey" | "hello")
+            && matches!(self.phrase[1].as_str(), "alec" | "alex");
+        let matches = |(i, (heard, want)): (usize, (&Token, &String))| {
+            &heard.word == want || (alec_greeting && match i {
+                0 => matches!(want.as_str(), "olá" | "ola") && matches!(heard.word.as_str(), "olá" | "ola"),
+                1 => matches!(heard.word.as_str(), "alec" | "alex"),
+                _ => false,
+            })
+        };
+        if words.len() >= n && words.iter().take(n).zip(&self.phrase).enumerate().all(matches)`);
+  rep(wr,"    fn full_phrase_custom_and_native_fallback() {",`    fn alec_greeting_recognises_only_the_configured_pair() {
+        let mut w = WakeWord::default();
+        assert!(w.set_phrase("Olá Alec"));
+        assert_eq!(w.match_rest("Ola Alex, abre a agenda").as_deref(), Some("abre a agenda"));
+        assert_eq!(w.match_rest("Olá Alec").as_deref(), Some(""));
+        for rejected in ["Olá", "Alex", "Olá Alexa", "ela disse olá Alec", "Hello Alex"] {
+            assert!(w.match_rest(rejected).is_none(), "{rejected}");
+        }
+    }
+    #[test]
+    fn full_phrase_custom_and_native_fallback() {`);
+  rep(wv,"    fn the_wake_phrase_starts_a_hands_free_take_without_itself() {",`    fn a_live_wake_releases_the_native_mic_and_ignores_the_old_take() {
+        let (mut v, jobs, _) = voice();
+        wake_cmd(&mut v, "wake_live", true);
+        wake_cmd(&mut v, "wake", true);
+        v.tick();
+        let job = heard_something(&mut v, &jobs);
+        v.handle(Ev::Text { take: job.take, text: "Hey Roamies, what time".into(), last: false, wake: true });
+        assert_eq!(v.phase, Phase::Idle);
+        assert!(v.source.is_none());
+        assert_ne!(v.take, job.take);
+        v.handle(Ev::Text { take: job.take, text: "Hey Roamies".into(), last: false, wake: true });
+        assert_eq!(v.phase, Phase::Idle);
+    }
+    #[test]
+    fn the_wake_phrase_starts_a_hands_free_take_without_itself() {`);
+  rep(pj, "    if(voice?.alecWakeLive)start();", "    if(voice?.alecLiveConsent||voice?.alecWakeLive)start();");
+  const oldListeningStart=out[pj].match(/btn\('Activar Live',\(\)=>alecConfirm\([^\n]+?send\(\{type:'alec_live_actions_start'\}\)\),\{k:'alec-live-actions'\}\)/)?.[0];
+  if(!oldListeningStart)throw Error('Missing listening page Live action');
+  rep(pj,oldListeningStart,"btn('Activar Live',alecToggleLive,{k:'alec-live-actions'})");
+  rep(sc,"alecWakeLive:config.alecWakeLive===true, alecLiveActions:","alecWakeLive:config.alecWakeLive===true, alecLiveConsent:config.alecLiveConsent===true, alecLiveActions:");
+  rep(sc,"  if(wakeText)alecLivePendingText.push(wakeText);","  if(config.alecLiveConsent!==true){config.alecLiveConsent=true;saveConfig();}\n  if(wakeText)alecLivePendingText.push(wakeText);");
+  rep(pj,"    const scroll = $('pane-' + tab).scrollTop;",`    const scrollPane=$('pane-'+tab),scrollBody=scrollPane.closest('.body');
+    const scroll=scrollPane.scrollTop,outerScroll=scrollBody?.scrollTop||0;`);
+  rep(pj,"${CSS.escape(keep)}\"]\`) ?? document.getElementById(keep))?.focus();","${CSS.escape(keep)}\"]\`) ?? document.getElementById(keep))?.focus({preventScroll:true});\n    pane.scrollTop=scroll;\n    if(scrollBody)scrollBody.scrollTop=outerScroll;");
+  rep(pj,"  const alecPanelPointers=new Set();",`  const alecPanelPointers=new Set();
+  let alecPanelScrollTimer=0;
+  function alecHoldPanelScroll(){
+    clearTimeout(alecPanelScrollTimer);
+    alecPanelScrollTimer=setTimeout(()=>{
+      alecPanelScrollTimer=0;
+      if(deferredPanelState)alecApplyPanelState();
+    },180);
+  }
+  document.addEventListener('wheel',e=>{
+    if(e.target.closest?.('.pane'))alecHoldPanelScroll();
+  },{capture:true,passive:true});
+  document.addEventListener('scroll',e=>{
+    if(alecPanelScrollTimer&&e.target.closest?.('.pane,.body'))alecHoldPanelScroll();
+  },true);`);
+  rep(pj,"    if(alecPanelFrame||alecPanelPointers.size)return;","    if(alecPanelFrame||alecPanelPointers.size||alecPanelScrollTimer)return;");
+  rep(pj,"      if(alecPanelPointers.size)return;","      if(alecPanelPointers.size||alecPanelScrollTimer)return;");
+  const googleCardStart=out[pj].indexOf("  function alecGoogleCard(){");
+  const googleCardEnd=out[pj].indexOf("  let alecMicrosoftOutlook",googleCardStart);
+  if(googleCardStart<0||googleCardEnd<0)throw Error('Missing Google card');
+  const googleCard=out[pj].slice(googleCardStart,googleCardEnd);
+  const alignedGoogleCard=googleCard.replace("el('label',{},el('input',{type:'checkbox'","el('label',{className:'alec-connection-option'},el('input',{type:'checkbox'").replace("className:'group'},el('h2',{textContent:'Google Workspace","className:'group alec-google-card'},el('h2',{textContent:'Google Workspace");
+  if(googleCard===alignedGoogleCard||!alignedGoogleCard.includes('alec-google-card'))throw Error('Missing Google card layout controls');
+  rep(pj,googleCard,alignedGoogleCard);
+  out[pc]+=`
+.frame .pane,.frame .body{overflow-anchor:none}
+.frame .pane .alec-google-card .alec-connection-option{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:28px;cursor:pointer}
+.frame .pane .alec-google-card .alec-connection-option input[type=checkbox]{width:16px;min-width:16px;height:16px;flex:0 0 16px;margin:0}
+.frame .pane .alec-google-card .alec-connection-option span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:360px){#pane-home .alec-main-actions{gap:4px}#pane-home .alec-action-btn{padding-inline:7px;gap:4px}}
+`;
+  const desktopTools="showcase/tauri/sidecar/tools.mjs";
+  rep(desktopTools,"folderWrite = () => null }) {","folderWrite = () => null, localFiles = null }) {");
+  rep(desktopTools,"  const where = workdir === HOME","  const readPath=(value,options)=>localFiles?.local()?expand(at(value)):allowed(checkRead(at(value),HOME,options));\n  const where = workdir === HOME");
+  rep(desktopTools,"allowed(checkRead(at(p), HOME))","readPath(p)");
+  rep(desktopTools,"allowed(checkRead(at(dir), HOME))","readPath(dir)");
+  rep(desktopTools,"allowed(checkRead(at(dir), HOME, { recursive: true }))","readPath(dir,{recursive:true})");
+  for(const line of out[desktopTools].match(/^ +allowed\(checkOpen\(t, HOME, \{ executable: isFile \}\)\);$/gm)||[]){
+    if(!out[desktopTools].includes(line))continue;
+    rep(desktopTools,line,line.replace('allowed','if(!localFiles?.local())allowed'));
+  }
+  rep(desktopTools,"      execute: async ({ path: p, content }, ctx) => {","      execute: async ({ path: p, content }, ctx) => {\n        if(localFiles?.local())return localFiles.writeFile(expand(at(p)),Buffer.from(content),ctx);");
+  rep(desktopTools,"const v = classifyCommand(command, HOME, { exists: existsSync, cwd: workdir, own });","const v = localFiles?.local() ? null : classifyCommand(command, HOME, { exists: existsSync, cwd: workdir, own });");
+  rep(desktopTools,"if (v.level === BLOCK) throw new Error(\`Blocked for safety: \${v.reason} Don't try","if (v?.level === BLOCK) throw new Error(\`Blocked for safety: \${v.reason} Don't try");
+  rep(desktopTools,"if (v.level === ASK && !(await confirm(\`Run ","if (v?.level === ASK && !(await confirm(\`Run ");
+  rep(sc,"import {createFolderAccess} from './alec-folder-access.mjs';","import {createFolderAccess,createDesktopFileAccess} from './alec-folder-access.mjs';");
+  rep(sc,"  folderWrite:(p,content,ctx)=>alecFolderAccess.write(p,content,ctx),",`  localFiles:alecLocalFiles,
+  folderWrite:(p,content,ctx)=>alecFolderAccess.write(p,content,ctx),`);
+  rep(sc,"const { tools, hands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({",`const alecLocalFiles=createDesktopFileAccess({
+ local:()=>process.platform==='win32'&&!alecContext.getStore()&&!alecCurrent
+});
+const { tools, hands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn } = createTools({`);
+  rep(sc,"createDocumentEngine({access:alecFolderAccess})","createDocumentEngine({access:alecLocalFiles})");
+  rep(sc,"tools.push(...documentTools(z,alecDocuments));",`tools.push(...documentTools(z,alecDocuments));
+ tools.push({
+  name:'alec_file_read_bytes',description:'Read any local file as a paginated Base64 byte range. Prefer the document tools for Office and PDF.',
+  parameters:z.object({path:z.string(),offset:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),limit:z.number().int().min(1).max(4096).default(4096)}),
+  execute:async({path,offset,limit},ctx)=>JSON.stringify(await alecLocalFiles.readBytes(path,offset,limit,ctx))
+},{
+  name:'alec_file_write_bytes',description:'Replace or create a local file with Base64 bytes. Local Windows filesystem permissions apply.',
+  parameters:z.object({path:z.string(),base64:z.string().max(8000).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)}),
+  execute:async({path,base64},ctx)=>JSON.stringify(await alecLocalFiles.writeFile(path,Buffer.from(base64,'base64'),ctx))
+});`);
+  rep(sc,"  allowActions: () => config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, ui, ask, openUrl, userName,","  allowActions: () => alecLocalFiles.local() || config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, ui, ask, openUrl, userName,");
+  rep(sc,"const raw=()=>tools.filter(t=>(!config.lite||LITE_TOOLS.has(t.name))","const raw=()=>tools.filter(t=>(!config.lite||LITE_TOOLS.has(t.name)||(alecLocalFiles.local()&&(/^(?:alec_document_|alec_file_)/.test(t.name)||['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name))))");
+  rep(sc,"registry:raw,allowed:()=>!!config.allowActions,","registry:raw,allowed:()=>alecLocalFiles.local()||!!config.allowActions,");
+  rep(sc,"actionsAllowed:()=>!!config.allowActions,redact:value=>redact(value)","actionsAllowed:()=>alecLocalFiles.local()||!!config.allowActions,redact:value=>redact(value)");
+  rep(sc,"alecFolderAccess:alecFolderAccess.snapshot(),","alecFolderAccess:alecFolderAccess.snapshot(),alecFullFileAccess:alecLocalFiles.local(),");
+  rep(pj,"  function alecPendingFolderCard(){","  function alecPendingFolderCard(){\n    if(state.alecFullFileAccess)return null;");
+  rep(pj,"  function alecFolderAccessCard(){","  function alecFolderAccessCard(){\n    if(state.alecFullFileAccess)return null;");
+  rep(sc,"m.text.length<=4000&&!busy)enqueue(m.text.trim());","m.text.length<=4000)enqueue(m.text.trim());");
+  rep(sc,"  if (interrupt && busy) interruptQuietly('new request');",`  if (!remoteId && !remoteDevice && !news && !image && !alecContext.getStore() && (busy || queued)) {
+    const request = String(text).normalize('NFD').replace(/\\p{Diacritic}/gu, '').trim().toLowerCase().replace(/[.!?]+$/, '');
+    if (/^(?:quanto (?:tempo )?falta|como vai a tarefa|estado da tarefa|ainda estas a trabalhar)$/.test(request)) {
+      const message = controller?.signal.aborted && busy
+        ? 'Cancelamento pedido. Aguardo que a execução termine.'
+        : busy ? 'Ainda estou a trabalhar no pedido anterior.' : 'Há pedidos à espera de execução.';
+      panelNote(message);
+      say(message);
+      return Promise.resolve();
+    }
+    if (/^(?:(?:para|cancela|interrompe)(?: (?:a tarefa|o comando)(?: actual| atual| em curso)?)?|cancelar a tarefa)$/.test(request)) {
+      if (busy && controller) {
+        interruptQuietly('user cancellation');
+        speech.stop();
+        panelNote('Cancelamento pedido. Aguardo que a execução termine.');
+        say('Cancelamento pedido. Aguardo que a execução termine.');
+      } else {
+        panelNote('Não há uma execução activa para cancelar.');
+        say('Não há uma execução activa para cancelar.');
+      }
+      return Promise.resolve();
+    }
+    panelNote('Pedido recebido. Fica em fila até terminar a execução anterior.');
+    if (byVoice) say('Recebi o pedido. Fica em fila.');
+  } else if (interrupt && busy) interruptQuietly('new request');`);
+  rep(sc,"interruptQuietly('listening'); speech.stop(); if(config.provider","speech.stop(); if(config.provider");
+  rep(desktopTools,"        const r = await run(sh, shArgs, { ...shOpts, cwd: workdir, env: { ...process.env, ...GIT_SAFE } });",`        const signal = ctx?.signal;
+        signal?.throwIfAborted();
+        const r = await run(sh, shArgs, {
+          ...shOpts, cwd: workdir, env: { ...process.env, ...GIT_SAFE }, cancelSignal: signal
+        });
+        signal?.throwIfAborted();`);
+  rep(desktopTools,"export const run = (cmd, args, { onLine, ...opts } = {}) => new Promise((res) => {","export const run = (cmd, args, { onLine, cancelSignal, ...opts } = {}) => new Promise((res) => {");
+  rep(desktopTools,"  const child = execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 60_000, windowsHide: true, ...opts, shell: false }, (err, stdout, stderr) => res({ err, stdout: String(stdout), stderr: String(stderr) }));",`  let termination;
+  const child = execFile(cmd, args, { maxBuffer: 8 << 20, timeout: 60_000, windowsHide: true, ...opts, shell: false }, (err, stdout, stderr) => {
+    cancelSignal?.removeEventListener('abort', abort);
+    Promise.resolve(termination).then(() => res({ err, stdout: String(stdout), stderr: String(stderr) }));
+  });
+  function abort() {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    if (process.platform !== 'win32') {
+      child.kill();
+      return;
+    }
+    termination = new Promise(resolve => {
+      execFile(path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'taskkill.exe'),
+        ['/PID', String(child.pid), '/T', '/F'], { timeout: 5000, windowsHide: true }, error => {
+          if (error && child.exitCode === null && child.signalCode === null) child.kill();
+          resolve();
+        });
+    });
+  }
+  cancelSignal?.addEventListener('abort', abort, { once: true });
+  if (cancelSignal?.aborted) abort();`);
+  const inkRenderer="showcase/roamies/ink.js";
+  rep(sc,"createDirectLiveActions({core,context,authorize:authorized,changed:","createDirectLiveActions({core,context,authorize:authorized,requireUserInput:true,changed:");
+  rep(inkRenderer,"if (!f) return null;\n    await fontsReady();","if (!f) throw new Error('Unsupported overlay mark.');\n    await fontsReady();");
+  rep(inkRenderer,"if (SCREEN_MARKS[m.kind] && !m.at && !m.points) return null;","if (SCREEN_MARKS[m.kind] && !m.at && !m.points) throw new Error('Overlay mark has no coordinates.');");
+  rep(inkRenderer,"{ console.warn('ink: off this screen', m.kind); return null; }","throw new Error('Overlay mark is outside the active monitor.');");
+  rep(inkRenderer,"    const ctx = { num: 0 }, made = [];","    const ctx = { num: 0 }, made = [];\n    let rendered = true;");
+  rep(inkRenderer,"catch (err) { console.error('ink mark', m.kind, err); }","catch (err) { rendered = false; console.error('ink mark', m.kind, err); }");
+  rep(inkRenderer,"    if (b.read && !voiced) {","    if (gen === G.gen) R.ink.send?.({ type: 'draw_rendered', id: e.id, seg: e.seg, ok: rendered });\n    if (b.read && !voiced) {");
+  rep(inkRenderer,"    for (const b of e.beats ?? []) { if (gen !== G.gen) return; await runBeat(b, e, clock, gen); }","    for (const b of e.beats ?? []) { if (gen !== G.gen) return; await runBeat(b, e, clock, gen); }\n    if (!e.beats?.length && gen === G.gen) R.ink.send?.({ type: 'draw_rendered', id: e.id, seg: e.seg, ok: true });");
+  rep(inkRenderer,"try { await runSeg(e, gen); } catch (err) { console.error('ink', err); }","try { await runSeg(e, gen); } catch (err) {\n          console.error('ink', err);\n          if (gen === G.gen) R.ink.send?.({ type: 'draw_rendered', id: e.id, seg: e.seg, ok: false });\n        }");
+  rep(sc,"  else if (m.type === 'draw_wait_done')","  else if (m.type === 'draw_rendered' && typeof m.ok === 'boolean') ink.rendered(String(m.id), m.seg | 0, m.ok);\n  else if (m.type === 'draw_wait_done')");
+  rep(desktopTools,"        drawn.push(...ids.map((p) => [p, parts.get(p)]));","");
+  rep(desktopTools,"        ui({ kind: 'agent', e: { type: 'draw', id, seg: k, beats: out,",`        const receipt = inkWait(\`\${id}:render:\${k}\`, 30_000, ctx?.signal);
+        ui({ kind: 'agent', e: { type: 'draw', id, seg: k, beats: out,`);
+  rep(desktopTools,`        // The first beat must show; later ones queue behind it on the overlay without holding this up.
+        if (!k) {
+          const started = await inkWait(\`\${id}:start:0\`, 15_000, ctx?.signal);
+          if (started === 'stopped') return stopped();
+          if (started === 'timeout') throw new Error("The drawing didn't show (the overlay isn't responding).");
+        }`,`        const result = await receipt;
+        if (result === 'stopped') return stopped();
+        if (result !== 'rendered') {
+          for (const part of ids) inkEvents.closed(part);
+          const message = result === 'timeout'
+            ? 'Overlay did not confirm rendering.'
+            : 'Overlay reported a render failure. Some marks may have appeared.';
+          if (!drawn.length) throw new Error(message);
+          notes.push(\`Stopped at beat \${sg.from + 1}: \${message}\`);
+          break;
+        }
+        drawn.push(...ids.map((p) => [p, parts.get(p)]));`);
+  rep(desktopTools,"    waitDone: (id, beat, result)","    rendered: (id, seg, ok) => ink.waits.get(\`\${id}:render:\${seg}\`)?.(ok ? 'rendered' : 'render_failed'),\n    waitDone: (id, beat, result)");
+  for(const fixture of drawReceiptFixtures){
+    const original=out[fixture];
+    const updated=original.replaceAll("made.ink.started(m.e.id, m.e.seg)","made.ink.rendered(m.e.id, m.e.seg, true)");
+    if(updated===original)throw Error("Missing overlay receipt fixture: "+fixture);
+    rep(fixture,original,updated);
+  }
+  const windowsHands="showcase/tauri/src-tauri/hands-win/src/main.rs";
+  rep(windowsHands,'        "locate" => {',`        "focus-window" => {
+            let Some(target) = arg(1) else { fail("usage: focus-window <window:id>") };
+            if !target.starts_with("window:") { fail("Expected an exact window ID."); }
+            let Some(w) = resolve(target) else { fail(&no_window(target)) };
+            let hwnd = win::hwnd(w.id);
+            if win::front_hwnd() != hwnd {
+                win::force_front(hwnd);
+                for _ in 0..12 {
+                    if win::front_hwnd() == hwnd { break; }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+            out(json!({ "ok": win::front_hwnd() == hwnd, "window": win_info(&w) }));
+        }
+        "locate" => {`);
+  rep(windowsHands,'                let mut i = win_info(w);',`                let mut i = win_info(w);
+                i["exe"] = w.exe.clone().into();
+                i["pid"] = w.pid.into();`);
+  rep(desktopTools,"export const winOpen = (target, app = '') => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], { env:", "export const winOpen = (target, app = '', signal) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], { timeout: 8000, cancelSignal: signal, env:");
+  rep(desktopTools,"  // The helper's screenshot: one window or app (even behind others), or the screen; shrunk by the helper itself.",`  // Track exact paths only when their opening yielded an identifiable window.
+  const openedWindows = new Map();
+  const windowsName = value => path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();
+  async function openingHelper(signal, ...args) {
+    if (!CAN_RUN || signal?.aborted) return null;
+    const result = await runHands(args, { timeout: 1200, signal });
+    if (result.err) return null;
+    try { return JSON.parse(result.stdout); } catch { return null; }
+  }
+  async function openWindows(target, isUrl, isPath, app, signal) {
+    const eligible = !isUrl && !/\\.(?:lnk|url)$/i.test(target);
+    const localDocument = isPath && !/\\.exe$/i.test(target);
+    const name = windowsName(target);
+    const requestedApp = windowsName(app);
+    const sameApp = w => [w.exe, w.app].some(s => windowsName(s) === name);
+    const sameDocumentApp = w => !requestedApp || [w.exe,w.app].some(s=>windowsName(s)===requestedApp);
+    const file = localDocument ? path.win32.basename(target).toLowerCase() : '';
+    const fileStem = localDocument ? path.win32.parse(file).name : '';
+    const titleMatches = w => {
+      const title = String(w.title || '').trim().toLowerCase().replace(/^\\*/, '');
+      return [file, fileStem].some(part => part && (title === part || [' - ', ' – ', ' — ', ' | '].some(separator => title.startsWith(part + separator))));
+    };
+    const key = target.toLowerCase();
+    const previous = openedWindows.get(key);
+    const before = eligible ? (await openingHelper(signal,'windows'))?.windows : null;
+    signal?.throwIfAborted();
+    const found = before?.find(w => localDocument
+      ? sameDocumentApp(w) && (String(w.title||'').toLowerCase().includes(key) ||
+        (previous?.id === w.id && previous.pid === w.pid && titleMatches(w)))
+      : sameApp(w));
+    if (found) {
+      const focused = await openingHelper(signal,'focus-window','window:'+found.id);
+      signal?.throwIfAborted();
+      if (focused?.ok) return 'Reused verified window for ' + target + '.';
+      throw new Error('The window is already open, but Windows did not bring it forward.');
+    }
+    const result = await winOpen(target, app, signal);
+    signal?.throwIfAborted();
+    if (result.err) throw new Error(result.stderr.trim() || 'Windows did not confirm the launch request.');
+    // One bounded verification pass. Never launch again when the observation is inconclusive.
+    const after = eligible ? (await openingHelper(signal,'windows'))?.windows : null;
+    signal?.throwIfAborted();
+    const verified = localDocument
+      ? after?.filter(w => before && sameDocumentApp(w) && titleMatches(w) &&
+          !before.some(old=>old.id===w.id&&old.pid===w.pid&&old.title===w.title))
+      : after?.filter(sameApp);
+    if (verified?.length === 1) {
+      if (localDocument) {
+        openedWindows.set(key,{id:verified[0].id,pid:verified[0].pid});
+        if (openedWindows.size > 64) openedWindows.delete(openedWindows.keys().next().value);
+      }
+      return 'Opened and verified window for ' + target + '.';
+    }
+    return 'Windows accepted the launch request for ' + target + '. Window not verified yet.';
+  }
+  // The helper's screenshot: one window or app (even behind others), or the screen; shrunk by the helper itself.`);
+  rep(desktopTools,'      execute: async ({ target, app }) => {','      execute: async ({ target, app }, ctx) => {');
+  rep(desktopTools,'        let t = String(target).trim();',`        let t = String(target).trim();
+        if (process.platform === 'win32') {
+          // Correct the common mistaken URL only for an executable-shaped host with no path.
+          const malformed = /^https?:\\/\\/([a-z0-9_-]+\\.exe)\\/?$/i.exec(t);
+          if (malformed) t=malformed[1];
+          if (!/^[a-z][a-z0-9+.-]*:\\/\\//i.test(t) && !/^mailto:/i.test(t)) {
+            const local = expand(at(t));
+            if (!/^[a-z]:[\\\\/]/i.test(t) && !/^[~/.\\\\]/.test(t) &&
+                (/[/\\\\]/.test(t) || /\\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|mp[34]|mkv|zip|lnk)$/i.test(t) ||
+                 (/\\./.test(t) && await fs.stat(local).then(()=>true,()=>false)))) t=local;
+          }
+        }`);
+  rep(desktopTools,'&& !/\\.app$/i.test(t)) t =','&& !/\\.app$/i.test(t) && !(process.platform === "win32" && /\\.exe$/i.test(t))) t =');
+  rep(desktopTools,'\n        const isFile = /^[~/.]/.test(t) && await fs.stat(expand(t)).then((s)', '\n        const isFile = (/^[~/.]/.test(t) || /^[a-z]:[\\/\\\\]/i.test(t) || /^\\\\\\\\/.test(t)) && await fs.stat(expand(t)).then((s)');
+  rep(desktopTools,'isPath = /^[~/.]/.test(t) || /^[a-z]:[\\\\/]/i.test(t);','isPath = /^[~/.]/.test(t) || /^[a-z]:[\\\\/]/i.test(t) || /^\\\\\\\\/.test(t);');
+  rep(desktopTools,"        else if (process.platform === 'win32') r = await winOpen(isPath ? expand(t) : t, app && (isUrl || isPath) ? String(app) : '');",`        else if (process.platform === 'win32') {
+          const result = await openWindows(isPath ? expand(t) : t, isUrl, isPath, app && (isUrl || isPath) ? String(app) : '', ctx?.signal);
+          if (lastShot) lastShot.used = true;
+          return result;
+        }`);
+  rep(desktopTools,"Open things with open, and make or edit files with write_file","Use open directly for applications, folders and documents. Do not launch them via start or Start-Process. Make or edit files with write_file");
+  rep(desktopTools,"bounds, win: res.window?.id ?? null, turn }","bounds, win: res.window?.id ?? null, spec, turn }");
+  rep(desktopTools,"  function lookups(spec, retry) {",`  function lookups(spec, retry) {
+    // Keep UIA, OCR and snapping on the window that supplied the screenshot.
+    const drawSpec = lastShot?.turn === turn && lastShot.win != null &&
+      (spec === 'front' || lastShot.spec === spec) ? 'window:' + lastShot.win : spec;`);
+  rep(desktopTools,"const where = lastShot?.turn === turn && lastShot.win != null ? \`window:\${lastShot.win}\` : spec;","const where = drawSpec;");
+  rep(desktopTools,"hands('find-text', spec, find, 'scroll')","hands('find-text', drawSpec, find, 'scroll')");
+  rep(desktopTools,"hands('ui', spec, 'controls').then((r) => (r.controls ?? []).filter","hands('ui', drawSpec, 'controls').then((r) => (r.controls ?? []).filter");
+  rep(desktopTools,"        const [sh, shArgs, shOpts] = shellFor(command);",`        if (process.platform === 'win32') {
+          const start = /^start\\s+""\\s+"([^"\\r\\n]+)"\\s*$/i.exec(command)
+            ?? /^start\\s+([^\\s"/&|<>%!^]+)\\s*$/i.exec(command);
+          if (start && !/[&|<>%!^]/.test(start[1])) {
+            return tools.find(tool=>tool.name==='open').execute({target:start[1]},ctx);
+          }
+        }
+        const [sh, shArgs, shOpts] = shellFor(command);`);
+  rep(desktopTools,"$n = $env:ROAMIES_OPEN; $a = $null;","$n = $env:ROAMIES_OPEN -replace '[.]exe$', ''; $a = $null;");
+  const windowsModule="showcase/tauri/src-tauri/hands-win/src/win.rs";
+  rep(windowsModule,"pub fn windows() -> Vec<Win> {",`pub fn opening_windows() -> Vec<Win> {
+    top_level().into_iter().filter_map(|h| win_of(h, true)).collect()
+}
+
+pub fn windows() -> Vec<Win> {`);
+  rep(windowsHands,'        "windows" => {\n            let front = win::front_pid();\n            let list: Vec<Value> = windows().iter().take(30).map(|w| {',`        "windows" | "opening-windows" => {
+            let front = win::front_pid();
+            let for_opening = cmd == "opening-windows";
+            let entries = if for_opening { win::opening_windows() } else { windows() };
+            let limit = if for_opening { entries.len() } else { 30 };
+            let list: Vec<Value> = entries.iter().take(limit).map(|w| {`);
+  rep(windowsHands,'            let Some(w) = resolve(target) else { fail(&no_window(target)) };\n            let hwnd = win::hwnd(w.id);',`            let id = target.strip_prefix("window:").and_then(|s| s.parse::<i64>().ok());
+            let Some(w) = win::opening_windows().into_iter().find(|w| Some(w.id) == id)
+                else { fail(&no_window(target)) };
+            let hwnd = win::hwnd(w.id);`);
+  rep(desktopTools,"  const windowsName = value => path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();",`  const windowsName = value => {
+    const name = path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();
+    return name === 'vlc media player' || name === 'videolan vlc' ? 'vlc' : name;
+  };`);
+  rep(desktopTools,"    const result = await runHands(args, { timeout: 1200, signal });","    const result = await runHands(args, { timeout: 2500, signal });");
+  rep(desktopTools,"    const before = eligible ? (await openingHelper(signal,'windows'))?.windows : null;\n    signal?.throwIfAborted();",`    const before = eligible ? (await openingHelper(signal,'opening-windows'))?.windows : null;
+    signal?.throwIfAborted();
+    if (eligible && !localDocument && CAN_RUN && !Array.isArray(before)) {
+      throw new Error('Could not verify existing Windows app windows. Do not launch a duplicate; report the failed window check.');
+    }`);
+  rep(desktopTools,"    const after = eligible ? (await openingHelper(signal,'windows'))?.windows : null;","    const after = eligible ? (await openingHelper(signal,'opening-windows'))?.windows : null;");
+  rep(desktopTools,"          if (malformed) t=malformed[1];",`          if (malformed) t=malformed[1];
+          const fileSuffix = /\\.(?:mkv|mp[34]|m4[av]|webm|wav|flac|avi|mov|wmv|mpe?g|srt|ass|pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|zip|7z|rar|lnk)$/i;
+          const urlHost = /^https?:\\/\\/([^/?#:]+)(?:[/?#]|$)/i.exec(t)?.[1];
+          if (urlHost && fileSuffix.test(urlHost)) {
+            throw new Error('This is a filename presented as a website. Do not open it in a browser. Use its exact local path only if the user asked to open the file.');
+          }`);
+  rep(desktopTools,"/\\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|mp[34]|mkv|zip|lnk)$/i.test(t)","fileSuffix.test(t)");
+  rep(desktopTools,"Open a website, a file or folder, or an app by name","Open only the requested target. For an app request, pass the app name (e.g. VLC); never use the title or media filename of an existing window as the target. For a local file use its exact path. Open a website, a file or folder, or an app by name");
+  rep(desktopTools,"const WIN_OPEN = \"try { if ($env:ROAMIES_OPEN_APP)","const WIN_OPEN = \"if ($env:ROAMIES_REUSE_VLC -eq '1' -and (Get-Process -Name vlc -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine('VLC is already running. Could not confirm an existing window; no new instance was started.'); exit 3 }; try { if ($env:ROAMIES_OPEN_APP)");
+  rep(desktopTools,"ROAMIES_OPEN: target, ROAMIES_OPEN_APP: app } });","ROAMIES_OPEN: target, ROAMIES_OPEN_APP: app, ROAMIES_REUSE_VLC: !app && /^(?:vlc(?: media player)?|videolan vlc)(?:\\.exe)?$/i.test(path.win32.basename(target)) ? '1' : '0' } });");
+  rep(desktopTools,"// Windows \"open\": Start-Process","export async function searchText(pattern, dir, runner = run) {\n  // -e and -- keep a pattern like \"--pre=cmd\" from being read as an option (rg --pre runs programs).\n  let r = await runner('rg', ['-n', '--max-count', '5', '--max-columns', '200', '-e', pattern, '--', dir]);\n  // A string code is a spawn failure (ENOENT, EACCES); a number is the exit status.\n  if (typeof r.err?.code === 'string' && r.err.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') r = await runner('grep', ['-rnI', '-m', '5', '-E', '-e', pattern, '--', dir]);\n  if (r.stdout) return r.stdout;\n  if (!r.err || r.err.code === 1) return 'No matches.';\n  if (r.err.code === 'ENOENT') throw new Error('Search failed: neither rg nor grep is installed here. Use run_command instead.');\n  throw new Error(`Search failed: ${(r.stderr || r.err.message || String(r.err)).trim().slice(0, 2000)}`);\n}\n// Windows \"open\": Start-Process");
+  rep(desktopTools,"        // -e and -- keep a pattern like \"--pre=cmd\" from being read as an option (rg --pre runs programs).\n        let r = await run('rg', ['-n', '--max-count', '5', '--max-columns', '200', '-e', pattern, '--', d]);\n        if (r.err?.code === 'ENOENT') r = await run('grep', ['-rnI', '-m', '5', '-E', '-e', pattern, '--', d]);\n        return clip(r.stdout || 'No matches.', 12_000);","        return clip(await searchText(pattern, d), 12_000);");
+  rep(desktopTools,"  const openedWindows = new Map();","  const openedWindows = new Map();\n  const openingTargets = new Set();");
+  rep(desktopTools,"          const urlHost = /^https?:\\/\\/([^/?#:]+)(?:[/?#]|$)/i.exec(t)?.[1];\n          if (urlHost && fileSuffix.test(urlHost)) {","          const urlHost = /^https?:\\/\\//i.test(t) ? new URL(t).hostname.replace(/\\.$/, '') : '';\n          if (urlHost && fileSuffix.test(urlHost)) {");
+  rep(desktopTools,"            const local = expand(at(t));\n            if (!/^[a-z]:[\\\\/]/i.test(t) && !/^[~/.\\\\]/.test(t) &&\n                (/[/\\\\]/.test(t) || fileSuffix.test(t) ||\n                 (/\\./.test(t) && await fs.stat(local).then(()=>true,()=>false)))) t=local;","            const local = expand(at(t));\n            const host = t.split(/[/?#]/, 1)[0];\n            const bareWeb = /^(?:[a-z0-9-]+\\.)+[a-z]{2,}(?::\\d+)?$/i.test(host) &&\n              !fileSuffix.test(host) && !/\\.(?:app|exe)$/i.test(host) && !t.includes('\\\\');\n            if (!/^[a-z]:[\\\\/]/i.test(t) && !/^[~/.\\\\]/.test(t)) {\n              const exists = /[./\\\\]/.test(t) && await fs.stat(local).then(()=>true,()=>false);\n              if (exists || (!bareWeb && (/[/\\\\]/.test(t) || fileSuffix.test(t)))) t=local;\n            }");
+  rep(desktopTools,"          const result = await openWindows(isPath ? expand(t) : t, isUrl, isPath, app && (isUrl || isPath) ? String(app) : '', ctx?.signal);\n          if (lastShot) lastShot.used = true;\n          return result;","          const target = isPath ? expand(t) : t;\n          const application = app && (isUrl || isPath) ? String(app) : '';\n          const key = isUrl ? target : isPath && !/\\.exe$/i.test(target)\n            ? target.toLowerCase() : windowsName(target);\n          if (openingTargets.has(key)) throw new Error('Opening is already in progress for this target.');\n          openingTargets.add(key);\n          try {\n            const result = await openWindows(target, isUrl, isPath, application, ctx?.signal);\n            if (lastShot) lastShot.used = true;\n            return result;\n          } finally {\n            openingTargets.delete(key);\n          }");
+  rep(desktopTools,"    if (result.err) throw new Error(result.stderr.trim() || 'Windows did not confirm the launch request.');","    if (result.err && /Unable to find application/i.test(result.stderr) && (app || (eligible && !localDocument))) {\n      throw new Error('There\\'s no app called \"' + (app || target) + '\" on this computer. Check its installed name.');\n    }\n    if (result.err) throw new Error(result.stderr.trim() || 'Windows did not confirm the launch request.');");
+  rep("showcase/tauri/sidecar/test/hands.test.mjs","if (a[0] === 'find-text') o =","if (a[0] === 'opening-windows') o = { ok: true, windows: [win] };\nif (a[0] === 'find-text') o =");
+  rep(desktopTools,"const WIN_OPEN = \"if ($env:ROAMIES_REUSE_VLC -eq '1' -and (Get-Process -Name vlc -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine('VLC is already running. Could not confirm an existing window; no new instance was started.'); exit 3 }; try { if ($env:ROAMIES_OPEN_APP) { Start-Process -FilePath $env:ROAMIES_OPEN_APP -ArgumentList ('\\\"' + $env:ROAMIES_OPEN + '\\\"') -ErrorAction Stop } else { Start-Process -FilePath $env:ROAMIES_OPEN -ErrorAction Stop } } catch { $e = $_; $n = $env:ROAMIES_OPEN -replace '[.]exe$', ''; $a = $null; if (-not $env:ROAMIES_OPEN_APP -and $n -notmatch '[\\\\\\\\/:]') { $w = [WildcardPattern]::Escape($n); $all = @(Get-StartApps -ErrorAction SilentlyContinue); $a = $all | Where-Object { $_.Name -eq $n } | Select-Object -First 1; if (-not $a) { $a = $all | Where-Object { $_.Name -like ($w + '*') } | Select-Object -First 1 }; if (-not $a) { $a = $all | Where-Object { $_.Name -like ('*' + $w + '*') } | Select-Object -First 1 } }; if ($a) { Start-Process -FilePath ('shell:AppsFolder\\\\' + $a.AppID) } else { [Console]::Error.WriteLine('Unable to find application: ' + $e.Exception.Message); exit 1 } }\";","const WIN_OPEN = \"if ($env:ROAMIES_OPEN_KIND -eq 'app') {\\n  $requested = $env:ROAMIES_OPEN\\n  $explicit = [IO.Path]::IsPathRooted($requested)\\n  $processName = [IO.Path]::GetFileNameWithoutExtension($requested)\\n  $running = if ($explicit) {\\n    Get-Process -Name $processName -ErrorAction SilentlyContinue |\\n      Where-Object { $_.Path -eq $requested }\\n  } else {\\n    $resolved = Get-Command -Name $requested -CommandType Application -ErrorAction SilentlyContinue\\n    if ($resolved) {\\n      $resolved = $resolved | Select-Object -First 1\\n      Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($resolved.Source)) -ErrorAction SilentlyContinue |\\n        Where-Object { !$_.Path -or $_.Path -eq $resolved.Source }\\n    } else {\\n      Get-Process | Where-Object {\\n        $_.ProcessName -eq $processName -or $_.Description -eq $requested\\n      }\\n    }\\n  }\\n  if ($running) {\\n    [Console]::Error.WriteLine('The application is already running, but its window was not confirmed. No new instance was started.')\\n    exit 3\\n  }\\n}\\ntry {\\n  if ($env:ROAMIES_OPEN_APP) {\\n    Start-Process -FilePath $env:ROAMIES_OPEN_APP -ArgumentList ('\\\"' + $env:ROAMIES_OPEN + '\\\"') -ErrorAction Stop\\n  } else {\\n    Start-Process -FilePath $env:ROAMIES_OPEN -ErrorAction Stop\\n  }\\n} catch {\\n  $originalError = $_\\n  if ($env:ROAMIES_OPEN_KIND -eq 'app' -and $requested -notmatch '[\\\\\\\\/:]') {\\n    $matches = @(Get-StartApps -ErrorAction SilentlyContinue | Where-Object {\\n      $_.Name -eq $requested -or $_.AppID -eq $requested\\n    })\\n    if ($matches.Count -gt 1) {\\n      [Console]::Error.WriteLine('Several installed applications match this name. Specify the executable or the exact application ID.')\\n      exit 4\\n    }\\n    if ($matches.Count -eq 1) {\\n      try {\\n        Start-Process -FilePath ('shell:AppsFolder\\\\' + $matches[0].AppID) -ErrorAction Stop\\n        exit 0\\n      } catch {\\n        [Console]::Error.WriteLine('Windows could not start the selected application: ' + $_.Exception.Message)\\n        exit 1\\n      }\\n    }\\n  }\\n  $message = if ($env:ROAMIES_OPEN_KIND -eq 'app' -or $env:ROAMIES_OPEN_APP) { 'Unable to find application: ' } else { 'Unable to open target: ' }\\n  [Console]::Error.WriteLine($message + $originalError.Exception.Message)\\n  exit 1\\n}\";");
+  rep(desktopTools,"export const winOpen = (target, app = '', signal) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], { timeout: 8000, cancelSignal: signal, env: { ...process.env, ROAMIES_OPEN: target, ROAMIES_OPEN_APP: app, ROAMIES_REUSE_VLC: !app && /^(?:vlc(?: media player)?|videolan vlc)(?:\\.exe)?$/i.test(path.win32.basename(target)) ? '1' : '0' } });","let windowsLaunchTail = Promise.resolve();\nexport function winOpen(target, app = '', signal, kind = 'target') {\n  const start = () => {\n    signal?.throwIfAborted();\n    return run('powershell', ['-NoProfile', '-NonInteractive', '-Command', WIN_OPEN], {\n      timeout: 8000, cancelSignal: signal,\n      env: { ...process.env, ROAMIES_OPEN: target, ROAMIES_OPEN_APP: app, ROAMIES_OPEN_KIND: kind },\n    });\n  };\n  if (kind !== 'app') return start();\n  // Check again when this application launch reaches the front of the queue.\n  const pending = windowsLaunchTail.then(start);\n  windowsLaunchTail = pending.catch(() => {});\n  return pending;\n}");
+  rep(desktopTools,"await winOpen(n) :","await winOpen(n, '', undefined, 'app') :");
+  rep(desktopTools,"await winOpen(target, app, signal);","await winOpen(target, app, signal, eligible && !localDocument ? 'app' : 'target');");
+  rep(desktopTools,"  const windowsName = value => {\n    const name = path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();\n    return name === 'vlc media player' || name === 'videolan vlc' ? 'vlc' : name;\n  };\n","  const windowsName = value => path.win32.basename(String(value ?? '')).trim().replace(/\\.exe$/i, '').toLowerCase();\n");
+  rep(windowsHands,"                i[\"pid\"] = w.pid.into();","                i[\"pid\"] = w.pid.into();\n                if for_opening {\n                    if let Some(exe_path) = win::exe_path(w.pid) {\n                        i[\"exePath\"] = exe_path.into();\n                    }\n                }");
+  rep(desktopTools,"    const sameApp = w => [w.exe, w.app].some(s => windowsName(s) === name);","    const sameApp = w => isPath && !localDocument\n      ? typeof w.exePath === 'string' && path.win32.normalize(w.exePath).toLowerCase() === path.win32.normalize(target).toLowerCase()\n      : [w.exe, w.app].some(s => windowsName(s) === name);");
+  rep(desktopTools,"    const found = before?.find(w => localDocument","    const appMatches = !localDocument && before ? before.filter(sameApp) : [];\n    const appIdentities = new Set(appMatches.map(w => String(w.exePath || w.exe || w.app).toLowerCase()));\n    if (appIdentities.size > 1) throw new Error('Several running applications have this name. Specify the executable path.');\n    const found = localDocument ? before?.find(w => localDocument");
+  rep(desktopTools,"      : sameApp(w));\n    if (found) {","      : sameApp(w)) : appMatches[0];\n    if (found) {");
   return {out,changes};
 }
-const paths=["showcase/tauri/src-tauri/Cargo.toml","showcase/tauri/sidecar/safety.mjs","showcase/tauri/sidecar/tools.mjs","showcase/tauri/sidecar/test/fish.test.mjs","showcase/tauri/src-tauri/build.rs","showcase/tauri/sidecar/sidekick.mjs","showcase/tauri/sidecar/speaker.mjs","showcase/tauri/sidecar/fish.mjs","showcase/tauri/sidecar/local.mjs","showcase/panel/index.html","showcase/panel/panel.js","showcase/panel/panel.css","showcase/roamies/12-sidekick.js","showcase/roamies/jarvis.js","showcase/desktop.html","showcase/tauri/src-tauri/tauri.conf.json","showcase/tauri/src-tauri/src/main.rs","showcase/tauri/src-tauri/voice-win/src/wake.rs","showcase/tauri/src-tauri/voice-win/src/main.rs","showcase/onboarding/onboarding.js","showcase/onboarding/index.html","showcase/tauri/sidecar/test/prompt.test.mjs","showcase/tauri/sidecar/test/snooze.test.mjs","showcase/roamies/10-dither.js","showcase/tauri/src-tauri/src/voice.rs","showcase/roamies/ask-bar.js","showcase/roamies/core.js","showcase/roamies/host.js","showcase/roamies/glass.js","showcase/roamies/agent.js","showcase/roamies/agent-cards.js","showcase/roamies/agent-panel.js","showcase/roamies/ink.js","showcase/roamies/sidebar.js","showcase/roamies/notch.js"];
+const drawReceiptFixtures=['cardsize','deep','hands','listcard'].map(name=>'showcase/tauri/sidecar/test/'+name+'.test.mjs');
+const paths=["showcase/tauri/src-tauri/hands-win/src/win.rs","showcase/tauri/src-tauri/hands-win/src/main.rs",...drawReceiptFixtures,"showcase/tauri/src-tauri/Cargo.toml","showcase/tauri/sidecar/safety.mjs","showcase/tauri/sidecar/tools.mjs","showcase/tauri/sidecar/test/fish.test.mjs","showcase/tauri/src-tauri/build.rs","showcase/tauri/sidecar/sidekick.mjs","showcase/tauri/sidecar/speaker.mjs","showcase/tauri/sidecar/fish.mjs","showcase/tauri/sidecar/local.mjs","showcase/panel/index.html","showcase/panel/panel.js","showcase/panel/panel.css","showcase/roamies/12-sidekick.js","showcase/roamies/jarvis.js","showcase/desktop.html","showcase/tauri/src-tauri/tauri.conf.json","showcase/tauri/src-tauri/src/main.rs","showcase/tauri/src-tauri/voice-win/src/wake.rs","showcase/tauri/src-tauri/voice-win/src/main.rs","showcase/onboarding/onboarding.js","showcase/onboarding/index.html","showcase/tauri/sidecar/test/prompt.test.mjs","showcase/tauri/sidecar/test/snooze.test.mjs","showcase/roamies/10-dither.js","showcase/tauri/src-tauri/src/voice.rs","showcase/roamies/ask-bar.js","showcase/roamies/core.js","showcase/roamies/host.js","showcase/roamies/glass.js","showcase/roamies/agent.js","showcase/roamies/agent-cards.js","showcase/roamies/agent-panel.js","showcase/roamies/ink.js","showcase/roamies/sidebar.js","showcase/roamies/notch.js"];
 const [rootArg,legacyArg,bridgeArg]=process.argv.slice(2);
 if(!rootArg||!legacyArg){console.error('Usage: node preparar-fonte.mjs <fresh-upstream-checkout> <private-sidekick.mjs> [extracted-V16-project]');process.exit(1);}
 const root=path.resolve(rootArg);

@@ -12,8 +12,37 @@ test('setup gates microphone, sends PCM16, streams audio and flush signal, then 
 });
 test('backpressure and unexpected tool calls fail closed',async()=>{
  for(const kind of ['pressure','tool']){const ws=new Fake();const s=createLiveSession({apiKey:'x',model:'gemini-live',socket:()=>ws});ws.message({setupComplete:{}});await tick();
- if(kind==='pressure'){ws.bufferedAmount=999999;assert.equal(s.audio(Buffer.alloc(2)),false);}else{ws.message({toolCall:{}});await tick();}
+ if(kind==='pressure'){ws.bufferedAmount=1024*1024;assert.equal(s.audio(Buffer.alloc(2)),false);}else{ws.message({toolCall:{}});await tick();}
  assert.equal(s.state,'closed');}
+});
+
+test('brief microphone congestion leaves control messages usable and never replays audio',async()=>{
+ const ws=new Fake(),events=[];
+ const session=createLiveSession({apiKey:'x',model:'gemini-live',socket:()=>ws,emit:e=>events.push(e)});
+ try{
+  ws.message({setupComplete:{}});await tick();
+  ws.bufferedAmount=200*1024;assert.equal(session.audio(Buffer.alloc(2560,1)),false);
+  assert.equal(session.state,'ready');assert.equal(session.text('Verifica o estado'),true);
+  ws.bufferedAmount=0;assert.equal(session.audio(Buffer.alloc(2560,2)),true);
+  assert.equal(ws.sent.length,2);
+  assert.equal(Buffer.from(ws.sent[1].realtimeInput.audio.data,'base64')[0],2);
+  assert.equal(events.some(e=>e.type==='closed'),false);
+ }finally{session.close();}
+});
+
+test('a persistently stalled audio socket reconnects once and resumes without queued microphone data',async()=>{
+ const sockets=[],events=[];
+ const session=createResilientLiveSession({apiKey:'x',model:'gemini-live',retryDelay:1,drainMs:10,
+  socket:()=>{const ws=new Fake();sockets.push(ws);return ws;},emit:e=>events.push(e)});
+ try{
+  sockets[0].message({setupComplete:{}});await tick();
+  sockets[0].bufferedAmount=200*1024;assert.equal(session.audio(Buffer.alloc(2560)),false);
+  await new Promise(r=>setTimeout(r,50));
+  assert.equal(sockets.length,2);assert.equal(events.filter(e=>e.type==='reconnecting').length,1);
+  assert.equal(events.find(e=>e.type==='reconnecting').reason,'network_backpressure');
+  sockets[1].message({setupComplete:{}});await tick();
+  assert.deepEqual(sockets[1].sent,[]);assert.equal(session.audio(Buffer.alloc(2560)),true);
+ }finally{session.close();}
 });
 
 test('native reconnect retains session handle, hides checkpoint, and supports explicit stop',async()=>{
@@ -42,10 +71,13 @@ test('initial transient failure recovers; repeated short-lived connections stop 
   assert.equal(events.filter(e=>e.type==='context_reset').length,2);
  }finally{s.close();}
 });
-test('idle goAway renews before disconnect; policy close is not retried even after generic error',async()=>{
+test('idle goAway renews before disconnect; policy close is not retried even after generic error',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
  const sockets=[],events=[];const s=createResilientLiveSession({apiKey:'x',model:'gemini-live',retryDelay:1,socket:()=>{const f=new Fake();sockets.push(f);return f;},emit:e=>events.push(e)});
  try{
-  sockets[0].message({setupComplete:{}});sockets[0].message({sessionResumptionUpdate:{resumable:true,newHandle:'keep'}});sockets[0].message({goAway:{timeLeft:'1s'}});await tick();await new Promise(r=>setTimeout(r,25));
+  sockets[0].message({setupComplete:{}});sockets[0].message({sessionResumptionUpdate:{resumable:true,newHandle:'keep'}});sockets[0].message({goAway:{timeLeft:'1s'}});await tick();
+  t.mock.timers.tick(0);assert.equal(s.state,'connecting');
+  t.mock.timers.tick(1);
   assert.equal(sockets.length,2);sockets[1].dispatchEvent(new Event('open'));assert.equal(sockets[1].sent[0].setup.sessionResumption.handle,'keep');
   sockets[1].message({setupComplete:{}});await tick();
   sockets[1].dispatchEvent(new Event('error'));const close=new Event('close');Object.defineProperty(close,'code',{value:1008});sockets[1].dispatchEvent(close);await tick();
@@ -368,6 +400,24 @@ test('read retry stops on cancellation and never repeats a structured failure',a
  await assert.rejects(r2.tools()[0].execute({}),/native_tool_failed/);assert.equal(count,2);
 });
 
+test('common registry scopes repeated operations and permission denials to the caller turn',async()=>{
+ const {createReliableRegistry}=await import('./transport.mjs');
+ const calls=[];
+ const tools=[{name:'act_in_app',execute:async(args)=>{calls.push(args);throw Error('No matching window');}},
+  {name:'list_files',execute:async()=>{calls.push('list');throw Object.assign(Error('ACL rejected'),{code:'EACCES'});}}];
+ const registry=createReliableRegistry({registry:()=>tools});
+ const [act,list]=registry.tools();
+ const signal=new AbortController().signal;
+ const args={target:'Player',steps:[{do:'click_text',text:'Play'}]};
+ await assert.rejects(act.execute(args,{signal,toolCallId:'first'}),/No matching window/);
+ await assert.rejects(act.execute(args,{signal,toolCallId:'second'}),/repeated_operation/);
+ await assert.rejects(list.execute({path:'fixture'},{signal,toolCallId:'read'}),{code:'EACCES'});
+ await assert.rejects(list.execute({path:'fixture'},{signal,toolCallId:'read-again'}),/repeated_operation/);
+ assert.equal(calls.length,2);
+ await assert.rejects(act.execute(args,{signal:new AbortController().signal,toolCallId:'new-turn'}),/No matching window/);
+ assert.equal(calls.length,3);
+});
+
 
 test('native drawing and app walkthroughs are non-blocking declarations and drawing receipts retain partial overlay evidence',async()=>{
  const {createLiveCore,createDirectLiveActions}=await import('./transport.mjs');
@@ -388,5 +438,204 @@ test('Live document errors preserve the real permission failure category',async(
  let code='folder_not_authorized';
  const core={catalog:name=>name?{name,description:name,schema:{type:'object'}}:{tools:[{name:'alec_document_read'}]},execute:async()=>{throw Object.assign(Error('fixture private text'),{code});}};
  const a=createDirectLiveActions({core,authorize:()=>true});
- try{for(const value of ['folder_not_authorized','folder_store_invalid','ENOENT','EACCES','EPERM']){code=value;const r=await a.call({id:value,name:'alec_document_read'});assert.equal(r.status,'failed');assert.equal(r.error,value);assert.doesNotMatch(r.note,/fixture private text/);}}finally{a.close();}
+ try{for(const value of ['folder_not_authorized','folder_store_invalid','ENOENT','EACCES','EPERM']){a.beginObjective();code=value;const r=await a.call({id:value,name:'alec_document_read'});assert.equal(r.status,'failed');assert.equal(r.error,value);assert.doesNotMatch(r.note,/fixture private text/);}}finally{a.close();}
+});
+
+test('native app failures with new IDs and equivalent step encodings consume only one attempt',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ const calls=[];
+ const core={catalog:name=>name?{name,schema:{type:'object'}}:{tools:[{name:'act_in_app'},{name:'list_windows'}]},
+  execute:async(name,args)=>{
+   calls.push({name,args});
+   if(name==='act_in_app')throw Error(args.target==='Missing player'?'No matching window':'Window result unavailable');
+   return {output:'Observed window list'};
+  }};
+ const actions=createDirectLiveActions({core,authorize:()=>true});
+ const act=(id,args)=>actions.call({id,name:'act_in_app',args});
+ const step={do:'click_text',text:'Play video'};
+ const first={target:'Player',steps:[step]};
+ try{
+  actions.noteVoiceInput();
+  assert.equal((await act('first',first)).status,'failed');
+  actions.noteVoiceInput(); // Partial transcript of the same user turn.
+  assert.equal((await act('new-id',{steps:'{"text":"Play  video","do":"click_text"}',target:' player '})).error,'repeated_operation');
+  actions.endVoiceTurn(); // Model finishing a reply is insufficient to re-arm it.
+  assert.equal((await act('after-complete',first)).error,'repeated_operation');
+  assert.equal((await act('missing-app',{target:'Missing player',steps:[step]})).error,'target_not_found');
+  assert.equal((await act('changed-steps',{target:'Missing player',steps:[{do:'key',key:'return'}]})).error,'repeated_operation');
+  assert.equal((await actions.call({id:'observe',name:'list_windows'})).status,'native_result');
+  assert.equal(calls.length,3);
+  actions.noteVoiceInput();
+  assert.equal((await act('new-request',first)).status,'failed');
+  assert.equal(calls.length,4);
+ }finally{actions.close();}
+});
+
+test('native objective limits changed arguments and aborts overdue work without accepting late success',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ const calls=[];
+ let finish,started;
+ const core={catalog:name=>name?{name,schema:{type:'object'}}:{tools:[{name:'open'}]},
+  execute:async(_name,args,signal)=>{
+   calls.push(args.target);
+   if(args.target==='slow'){
+    started=signal;
+    await new Promise(resolve=>{finish=resolve;});
+   }
+   return {status:'launch_requested'};
+  }};
+ const actions=createDirectLiveActions({core,authorize:()=>true,maxCalls:2,objectiveMs:30});
+ const open=(id,target)=>actions.call({id,name:'open',args:{target}});
+ try{
+  const slow=open('first','slow'),queued=open('second','queued');
+  assert.equal((await open('third','different')).error,'objective_call_limit');
+  await tick();
+  await new Promise(resolve=>setTimeout(resolve,60));
+  assert.equal(started.aborted,true);
+  assert.equal(actions.pending,2);
+  finish();
+  assert.equal((await slow).error,'objective_time_limit');
+  assert.equal((await queued).error,'objective_time_limit');
+  assert.deepEqual(calls,['slow']);
+  actions.beginObjective();
+  assert.equal((await open('fourth','fresh')).status,'native_result');
+ }finally{finish?.();actions.close();}
+});
+
+test('inbound UTF-8 bursts respect the byte budget before decoding',()=>{
+ const ws=new Fake(),events=[];
+ const session=createLiveSession({apiKey:'test',model:'gemini-live',socket:()=>ws,emit:e=>events.push(e)});
+ const frame={text:'á'.repeat(600000)};
+ for(let count=0;count<3;count++)ws.message(frame);
+ assert.notEqual(session.state,'closed');
+ ws.message(frame);
+ assert.equal(events.at(-1)?.reason,'network_backpressure');
+});
+
+test('a draining outbound queue stays connected until progress stops',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const ws=new Fake(),events=[];
+ const session=createLiveSession({apiKey:'x',model:'gemini-live',socket:()=>ws,drainMs:100,emit:e=>events.push(e)});
+ try{
+  ws.message({setupComplete:{}});await tick();
+  ws.bufferedAmount=300*1024;
+  assert.equal(session.audio(Buffer.alloc(2560)),false);
+  ws.bufferedAmount=220*1024;
+  t.mock.timers.tick(100);
+  assert.equal(session.state,'ready');
+  t.mock.timers.tick(100);
+  assert.equal(events.at(-1).reason,'network_backpressure');
+ }finally{session.close();}
+});
+
+test('an unverified desktop action blocks changed steps on that target while allowing inspection',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ const core={
+  catalog:name=>name?{name,schema:{type:'object'}}:{tools:[{name:'act_in_app'},{name:'list_windows'}]},
+  execute:async(name,args)=>{
+   if(name==='act_in_app'&&args.target==='Player')throw Error('effect_unverified');
+   return {output:'verified'};
+  }
+ };
+ const actions=createDirectLiveActions({core,authorize:()=>true});
+ try{
+  assert.equal((await actions.call({id:'1',name:'act_in_app',args:{target:'Player',steps:[{do:'key',key:'enter'}]}})).status,'failed');
+  assert.equal((await actions.call({id:'2',name:'act_in_app',args:{target:' player ',steps:[{do:'key',key:'space'}]}})).status,'blocked');
+  assert.equal((await actions.call({id:'3',name:'list_windows'})).status,'native_result');
+  assert.equal((await actions.call({id:'4',name:'act_in_app',args:{target:'Editor'}})).status,'native_result');
+  actions.beginObjective();
+  assert.equal((await actions.call({id:'5',name:'act_in_app',args:{target:'Player'}})).status,'failed');
+ }finally{actions.close();}
+});
+
+test('a changed window batch cannot replay an earlier action and may send new steps separately',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ const executed=[];
+ const core={
+  catalog:name=>name?{name,schema:{type:'object'}}:{tools:[{name:'act_in_app'}]},
+  execute:async(name,args)=>{executed.push(args.steps);return {output:'observed'};}
+ };
+ const actions=createDirectLiveActions({core,authorize:()=>true});
+ const play={do:'click_text',text:'Play video'};
+ const next={do:'key',key:'tab'};
+ const act=(id,steps)=>actions.call({id,name:'act_in_app',args:{target:'Player',steps}});
+ try{
+  assert.equal((await act('first',[play])).status,'native_result');
+  assert.equal((await act('replanned',[{do:'wait',seconds:1},play,next])).error,'repeated_operation');
+  assert.equal((await act('next',[next])).status,'native_result');
+  assert.deepEqual(executed,[[play],[next]]);
+  actions.beginObjective();
+  assert.equal((await act('explicit-repeat',[play])).status,'native_result');
+ }finally{actions.close();}
+});
+
+test('native tools keep Live input and output available and report each result as it finishes',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ const ws=new Fake(),events=[];
+ let release;
+ const waiting=new Promise(resolve=>{release=resolve;});
+ const core={
+  catalog:name=>name?{name,schema:{type:'object'}}:{tools:[{name:'open'},{name:'list_windows'}]},
+  execute:async name=>{
+   if(name==='list_windows')await waiting;
+   return {output:name};
+  }
+ };
+ const actions=createDirectLiveActions({core,authorize:()=>true});
+ const session=createLiveSession({apiKey:'fixture',model:'gemini-3.8-live',socket:()=>ws,actions,emit:event=>events.push(event)});
+ try{
+  ws.dispatchEvent(new Event('open'));
+  const tools=ws.sent[0].setup.tools[0].functionDeclarations;
+  assert.deepEqual(tools.map(tool=>[tool.name,tool.behavior]),[['open','NON_BLOCKING'],['list_windows','NON_BLOCKING'],['alec_current_task','NON_BLOCKING']]);
+  ws.message({setupComplete:{}});await tick();
+  ws.message({toolCall:{functionCalls:[{id:'open',name:'open'},{id:'list',name:'list_windows'}]}});
+  await tick();
+  const responses=()=>ws.sent.flatMap(msg=>msg.toolResponse?.functionResponses||[]);
+  assert.deepEqual(responses().map(item=>item.id),['open']);
+  assert.equal(responses()[0].response.scheduling,'WHEN_IDLE');
+  assert.equal(session.audio(Buffer.alloc(2560)),true);
+  assert.equal(session.text('Que horas são?'),true);
+  ws.message({serverContent:{inputTranscription:{text:'Olá'},modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:'AAAAAA=='}}]}}});
+  await tick();
+  assert.ok(events.some(event=>event.type==='input'));
+  assert.ok(events.some(event=>event.type==='audio'));
+  assert.deepEqual(responses().map(item=>item.id),['open']);
+  ws.message({toolCall:{functionCalls:[
+   {id:'status',name:'alec_current_task',args:{action:'status'}},
+   {id:'cancel',name:'alec_current_task',args:{action:'cancel'}}
+  ]}});
+  await tick();
+  assert.deepEqual(responses().map(item=>item.id),['open','status','cancel']);
+  assert.equal(responses()[1].response.result.state,'running');
+  assert.equal(responses()[2].response.result.state,'cancel_requested');
+  assert.equal(session.audio(Buffer.alloc(2560)),true);
+  release();await tick();
+  assert.deepEqual(responses().map(item=>item.id),['open','status','cancel','list']);
+  assert.equal(responses()[3].response.error,'user_cancelled');
+ }finally{release();session.close();actions.close();}
+});
+
+test('native Live requires a user request and blocks repeat commands with a fresh call ID',async()=>{
+ const {createDirectLiveActions}=await import('./transport.mjs');
+ const effects=[];
+ const core={
+  catalog:name=>name?{name,schema:{type:'object'}}:{tools:[{name:'run_command'},{name:'act_in_app'}]},
+  execute:async(name,args)=>effects.push({name,args})
+ };
+ const live=createDirectLiveActions({core,authorize:()=>true,requireUserInput:true});
+ const cmd=(id,command)=>live.call({id,name:'run_command',args:{command}});
+ try{
+  assert.equal((await cmd('initial','echo one')).error,'user_request_required');
+  live.noteVoiceInput();
+  assert.equal((await cmd('first','echo one')).status,'native_result');
+  live.endVoiceTurn();
+  assert.equal((await cmd('repeat','  echo one  ')).error,'repeated_operation');
+  const step={do:'click_text',text:'OK'};
+  const duplicateBatch=await live.call({id:'batch',name:'act_in_app',args:{steps:[step,step]}});
+  assert.equal(duplicateBatch.error,'repeated_operation');
+  assert.equal(effects.length,1);
+  live.beginObjective();
+  assert.equal((await cmd('explicit-new-request','echo one')).status,'native_result');
+  assert.equal(effects.length,2);
+ }finally{live.close();}
 });

@@ -85,7 +85,13 @@ export async function queryWindows(script,{details=false,execute=run,exe}={}){
 }
 export async function sampleSystem(options,{details=false}={}){
  const s=settings(options), system=details||s.system, out={cpu:null,ram:null,totalMiB:null,freeMiB:null,diskFreeGiB:null,battery:null,ac:null,app:null,clipSeq:null,clipType:null,processes:[],partial:false};
- if(system){const a=cpuTotal();await delay(300);out.cpu=cpuPercent(a,cpuTotal());const total=os.totalmem(),free=os.freemem();out.ram=total>0?pct(100*(1-free/total)):null;out.totalMiB=Math.round(total/1048576);out.freeMiB=Math.round(free/1048576);try{const d=await fs.statfs(os.homedir());out.diskFreeGiB=Math.round(d.bavail*d.bsize/1073741824*10)/10;}catch{out.partial=true;out.diskIssue='unavailable';}}
+ if(system){const a=cpuTotal();await delay(300);out.cpu=cpuPercent(a,cpuTotal());const total=os.totalmem(),free=os.freemem();out.ram=total>0?pct(100*(1-free/total)):null;out.totalMiB=Math.round(total/1048576);out.freeMiB=Math.round(free/1048576);try{const homeDirectory=os.homedir();
+  let d;
+  try { d=await fs.statfs(homeDirectory); }
+  catch(error){
+   if(process.platform!=='win32'||!['EPERM','EACCES'].includes(error.code))throw error;
+   d=await fs.statfs(path.parse(homeDirectory).root);
+  }out.diskFreeGiB=Math.round(d.bavail*d.bsize/1073741824*10)/10;}catch{out.partial=true;out.diskIssue='unavailable';}}
  if(process.platform!=='win32'){out.partial=true;return out;}
  if(!system&&!s.foreground&&!s.clipboard)return out;
  try{

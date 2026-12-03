@@ -6,7 +6,7 @@ import path from 'node:path';
 import {createDeveloperAdapter} from './alec-developer-adapter.mjs';
 import {createAgentCoordinator} from './alec-agent-plans.mjs';
 async function fixture(t){
- const root=await fs.mkdtemp(path.join(os.tmpdir(),'alec-dev-'));
+ const root=await fs.mkdtemp(path.join(process.cwd(),'.alec-dev-test-'));
  t.after(()=>fs.rm(root,{recursive:true,force:true}));
  await fs.mkdir(path.join(root,'src'));
  await fs.writeFile(path.join(root,'src','index.mjs'),'export const x=1;\n');
@@ -45,5 +45,5 @@ test('reject traversal, secrets, stale edits and wrong workspace',async t=>{
 test('execute registered real Node test, no arbitrary commands',async t=>{
  const {adapter}=await fixture(t);
  await assert.rejects(adapter.execute(request('runTest','unknown')));
- const result=await adapter.execute(request('runTest','unit'));assert.equal(result.code,0);
+ const result=await adapter.execute(request('runTest','unit'));assert.equal(result.code,0,result.output);
 });
