@@ -61,7 +61,7 @@ jobs:
              (.assets|length)==2 and any(.assets[]; .name==$asset and .digest==$hash and .id==827690529) and
              any(.assets[]; .name=="SHA256.txt" and .id==827690530)' original-release.json
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir previous --pattern "$ASSET" --pattern SHA256.txt
-          (cd previous && sha256sum --check SHA256.txt)
+          (cd previous && tr -d '\r' < SHA256.txt | sha256sum --check -)
           test "$(sha256sum "previous/$ASSET" | cut -d ' ' -f 1)" = "$ORIGINAL_HASH"
           cp original-release.json previous/
           echo "SIGNED_HASH=$hash" >> "$GITHUB_ENV"
@@ -131,6 +131,23 @@ jobs:
           gh api "$release_api" | jq -e --arg hash "sha256:$SIGNED_HASH" --arg old "sha256:$ORIGINAL_HASH" --arg setup "$ASSET" --arg backup "$archived_installer" \
             '.prerelease and (.draft|not) and any(.assets[]; .name==$setup and .digest==$hash) and
              any(.assets[]; .name==$backup and .digest==$old and .id==827690529)'
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" > published-release-list.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { checkAlecRelease } from './desktop-redesign/native/alec-update.mjs';
+          const releases = JSON.parse(readFileSync('published-release-list.json', 'utf8'));
+          const request = async () => ({ status: 200, ok: true, json: async () => releases });
+          for (const installed of ['0.6.0', '0.7.0']) {
+            const update = await checkAlecRelease(installed, { request });
+            if (update.version !== '0.8.5' || update.tag !== 'v0.8.5' || update.hasFeed !== true) {
+              throw Error('The published feed is unavailable to ALEC ' + installed);
+            }
+            console.log('Published 0.8.5 signed feed discovered from version ' + installed);
+          }
+          if ((await checkAlecRelease('0.8.5', { request })).state !== 'current') {
+            throw Error('Unexpected same-version update');
+          }
+          NODE
           trap - EXIT
           cat > notes.md <<'NOTES'
           Activação e encerramento do Live com reconhecimento local. Validação acústica e calibração vocal pendentes.
