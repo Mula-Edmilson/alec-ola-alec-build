@@ -1,0 +1,17 @@
+# Arquitectura ALEC — integração 1.0
+
+A fonte de teste é reconstruída a partir do Roamies v0.1.51, transformada pelo código ALEC e validada com o manifesto de hashes 0.8.5. A camada 1.0 é aplicada sobre esse resultado. Esse encadeamento mantém auditável a origem dos componentes e o patch de microfone.
+
+| Entrada | Caminho |
+| --- | --- |
+| Pedido explícito de abertura no modo normal | Parser local de frases inteiras → esquema nativo → registo partilhado → ferramenta Windows `open` → recibo da janela |
+| Pedido complexo no modo normal | Planeamento dos fornecedores configurados → registo partilhado |
+| Live | Adaptador nativo de ferramentas → registo partilhado. O reconhecimento de intenções a partir da voz Live ainda usa o fornecedor existente. |
+| Correcção de memória | Painel autenticado → armazenamento adaptativo existente → edição pendente → aprovação local → contexto elegível |
+| Credencial Sigma | Node → Windows PowerShell 5.1 → módulo Security em `$PSHOME` → DPAPI da conta Windows |
+
+O registo partilhado oferece o mesmo limite de tentativas por objectivo para aliases de aplicações conhecidas. A ferramenta conserva a autoridade sobre autorização e efeito. Um retorno sem confirmação da janela é apresentado como não verificado.
+
+A memória corrigida conserva o identificador e a categoria, valida o novo texto e deixa de ser injectada no contexto até à aprovação. O caminho de escrita mantém a substituição atómica do ficheiro de memória.
+
+A credencial Sigma passa por stdin. A invocação contém apenas o script PowerShell estático codificado em UTF-16LE. O teste usa uma credencial sintética e valida reabertura sem expor o valor.

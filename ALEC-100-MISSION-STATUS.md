@@ -13,10 +13,16 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 | VI — Live | NOT_STARTED | Validação acústica, áudio prolongado e resiliência de fornecedores. |
 | VII — Missions | NOT_STARTED | Dependências, checkpoints, retoma e cancelamento. |
 | VIII — Resources | NOT_STARTED | Baseline medida da 0.8.5 e comparação no equipamento de referência. |
-| IX — Trust | IN_PROGRESS | Recuperada do ramo Vision a correcção de passagem do script DPAPI. A conta isolada local não conseguiu carregar o módulo PowerShell Security; o teste com credencial sintética foi acrescentado ao Windows CI. |
+| IX — Trust | IN_PROGRESS | Recuperada do ramo Vision a correcção de passagem do script DPAPI. O teste Windows detectou uma resolução incorrecta do módulo Security quando o processo era iniciado a partir de PowerShell 7. O processo carrega agora o módulo da própria instalação PowerShell 5.1; o ciclo DPAPI sintético passou localmente e no Windows CI. |
 | X — Interface | NOT_STARTED | Painéis de missão, competências e memória. |
 | XI — Ecosystem | NOT_STARTED | Verificação de Desktop, Bridge, Remote e integrações. |
 | XII — QA | NOT_STARTED | Ensaios de hardware e critérios de aceitação. |
 | XIII — Release | NOT_STARTED | Compilação final, instalação limpa, migração, assinatura e draft condicionados aos testes. |
 
 A ferramenta local devolve sucesso quando o registo partilhado confirma a janela. Depois de uma tentativa nativa, a resposta de falha, cancelamento ou efeito incerto encerra o reflexo sem reenviar o pedido a um modelo. Os testes unitários usam adaptadores de teste. A compilação interna e os ensaios em Windows são evidências distintas.
+
+## Evidência desta iteração
+
+- [Integração Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47576509019) · 15/15 testes de intenção, memória e Sigma, e 13/13 testes de precisão. A preparação validou 787 pontos de integração e os 21 ficheiros de referência da 0.8.5.
+- [Build interno Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47576559156) · candidato x64 da branch de integração.
+- [Arquitectura](ALEC-ARCHITECTURE.md) e [limitações](ALEC-KNOWN-LIMITATIONS.md).
