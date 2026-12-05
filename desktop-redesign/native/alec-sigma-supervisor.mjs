@@ -29,8 +29,14 @@ function dpapi(mode,input){
   return new Promise((resolve,reject)=>{
     const sys=process.env.SystemRoot;if(!sys)return reject(Error('Windows DPAPI indisponível.'));
     const exe=path.join(sys,'System32','WindowsPowerShell','v1.0','powershell.exe');
-    const commands={protect:"$ErrorActionPreference='Stop'; $v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v -AsPlainText -Force; ConvertFrom-SecureString -SecureString $s",unprotect:"$ErrorActionPreference='Stop'; $v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v; $p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try {[Runtime.InteropServices.Marshal]::PtrToStringBSTR($p)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p)}"};
-    const encoded = Buffer.from(commands[mode], 'utf16le').toString('base64');
+    // Keep Windows PowerShell 5.1 on its own security module when started from PowerShell 7.
+    // The credential is still read from stdin.
+    const loadSecurity = "$ErrorActionPreference='Stop'; Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); ";
+    const commands = {
+      protect: '$v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v -AsPlainText -Force; ConvertFrom-SecureString -SecureString $s',
+      unprotect: '$v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v; $p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try {[Runtime.InteropServices.Marshal]::PtrToStringBSTR($p)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p)}',
+    };
+    const encoded = Buffer.from(loadSecurity + commands[mode], 'utf16le').toString('base64');
     const child=spawn(exe,['-NoProfile','-NonInteractive','-EncodedCommand',encoded],{windowsHide:true,stdio:['pipe','pipe','ignore'],shell:false});
     let out='',done=false;const finish=(err,val)=>{if(done)return;done=true;clearTimeout(timer);err?reject(err):resolve(val);};
     const timer=setTimeout(()=>{child.kill();finish(Error('Windows DPAPI não respondeu.'));},10000);
