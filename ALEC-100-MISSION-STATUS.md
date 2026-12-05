@@ -1,0 +1,22 @@
+# ALEC 1.0.0 — Estado da missão
+
+Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9bcf`. Integração em `alec-100-cognitive-intelligence`. O número interno do instalador fica em 0.8.5 durante estes ensaios, até aos critérios de release da missão.
+
+| Fase | Estado | Evidência e trabalho restante |
+| --- | --- | --- |
+| Auditoria | IN_PROGRESS | Inventário dos ramos e leitura dirigida da base. Ver [auditoria inicial](ALEC-BRAHMA-COMPARATIVE-AUDIT.md). Falta rever divergências entre ramos e validar o comportamento real. |
+| I — Cognitive Core | IN_PROGRESS | Primeiro reflexo local para pedidos explícitos de abertura do Bloco de Notas, Explorador e VLC no modo normal. Frases ambíguas, compostas e caminhos ficam com o planeamento existente. Quatro testes unitários aprovados. Falta a validação funcional, a expansão do catálogo e o encaminhamento de voz Live. |
+| II — Operational Precision | IN_PROGRESS | O reflexo usa o catálogo, a autorização e a leitura de efeito nativos. Estados sem verificação e falhas são devolvidos explicitamente. Falta validar casos reais em Windows. |
+| III — Evolution | NOT_STARTED | Isolamento, validação e aprendizagem por demonstração. |
+| IV — Perception | NOT_STARTED | DPI, monitores e validação de visão. |
+| V — Memory | NOT_STARTED | Modelo persistente, retenção e auditoria. |
+| VI — Live | NOT_STARTED | Validação acústica, áudio prolongado e resiliência de fornecedores. |
+| VII — Missions | NOT_STARTED | Dependências, checkpoints, retoma e cancelamento. |
+| VIII — Resources | NOT_STARTED | Baseline medida da 0.8.5 e comparação no equipamento de referência. |
+| IX — Trust | NOT_STARTED | Ensaios de isolamento, autorização e recuperação. |
+| X — Interface | NOT_STARTED | Painéis de missão, competências e memória. |
+| XI — Ecosystem | NOT_STARTED | Verificação de Desktop, Bridge, Remote e integrações. |
+| XII — QA | NOT_STARTED | Ensaios de hardware e critérios de aceitação. |
+| XIII — Release | NOT_STARTED | Compilação final, instalação limpa, migração, assinatura e draft condicionados aos testes. |
+
+A ferramenta local devolve sucesso quando o registo partilhado confirma a janela. Depois de uma tentativa nativa, a resposta de falha, cancelamento ou efeito incerto encerra o reflexo sem reenviar o pedido a um modelo. Os testes unitários usam adaptadores de teste. A compilação interna e os ensaios em Windows são evidências distintas.
