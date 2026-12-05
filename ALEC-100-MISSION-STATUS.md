@@ -5,8 +5,8 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 | Fase | Estado | Evidência e trabalho restante |
 | --- | --- | --- |
 | Auditoria | IN_PROGRESS | Comparação de ancestralidade dos 18 ramos e leitura dirigida da base. Ver [auditoria inicial](ALEC-BRAHMA-COMPARATIVE-AUDIT.md). Falta rever divergências entre ramos e validar o comportamento real. |
-| I — Cognitive Core | IN_PROGRESS | Primeiro reflexo local para pedidos explícitos de abertura do Bloco de Notas, Explorador e VLC no modo normal. Frases ambíguas, compostas e caminhos ficam com o planeamento existente. Quatro testes unitários aprovados. Falta a validação funcional, a expansão do catálogo e o encaminhamento de voz Live. |
-| II — Operational Precision | IN_PROGRESS | O reflexo usa o catálogo, a autorização e a leitura de efeito nativos. Estados sem verificação e falhas são devolvidos explicitamente. Falta validar casos reais em Windows. |
+| I — Cognitive Core | IN_PROGRESS | Primeiro reflexo local para pedidos explícitos de abertura do Bloco de Notas, Explorador e VLC no modo normal. Frases ambíguas, compostas e caminhos ficam com o planeamento existente. Cinco testes unitários aprovados. Falta a validação funcional, a expansão do catálogo e o encaminhamento de voz Live. |
+| II — Operational Precision | IN_PROGRESS | O reflexo usa o catálogo, a autorização e a leitura de efeito nativos. Estados sem verificação, bloqueios e falhas são devolvidos explicitamente. O registo comum deduplica aliases de aplicações conhecidas dentro do mesmo objectivo. Falta validar casos reais em Windows. |
 | III — Evolution | NOT_STARTED | Isolamento, validação e aprendizagem por demonstração. |
 | IV — Perception | NOT_STARTED | DPI, monitores e validação de visão. |
 | V — Memory | NOT_STARTED | Modelo persistente, retenção e auditoria. |

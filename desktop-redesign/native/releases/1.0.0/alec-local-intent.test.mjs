@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { localIntent, runLocalIntent, localIntentMessage } from './alec-local-intent.mjs';
+import { localIntent, runLocalIntent, localIntentMessage, windowsOpenOperation } from './alec-local-intent.mjs';
 
 test('explicit aliases resolve to canonical Windows applications', () => {
   assert.deepEqual(localIntent('ALEC, por favor, abre o Bloco de Notas!'), {
@@ -40,10 +40,20 @@ test('only verified receipts report success and an uncertain launch is never rep
 test('policy failures and cancellation never fall through to another executor', async () => {
   let calls = 0;
   const tools = registry(async () => { calls++; throw Error('Not approved'); });
-  assert.equal((await runLocalIntent(intent, tools, () => 'verified', signal)).state, 'FAILED');
+  assert.equal((await runLocalIntent(intent, tools, () => 'verified', signal)).state, 'BLOCKED');
   assert.equal(await runLocalIntent(intent, () => [], () => 'verified', signal), null);
   const aborted = new AbortController();
   aborted.abort();
   assert.equal((await runLocalIntent(intent, tools, () => 'verified', aborted.signal)).state, 'CANCELLED');
   assert.equal(calls, 1);
+});
+
+test('known Windows app aliases share one objective key while file and website targets stay distinct', () => {
+  for (const target of ['VLC', ' vlc.exe ', 'https://VLC.exe/']) {
+    assert.deepEqual(windowsOpenOperation({ target, app: 'Firefox' }), { target: 'vlc.exe', app: undefined });
+  }
+  for (const target of ['https://vlc.exe/manual', 'https://videolan.org/', 'C:\\Media\\vlc.exe', '~/Documents']) {
+    const args = { target, app: 'Firefox' };
+    assert.equal(windowsOpenOperation(args), args);
+  }
 });
