@@ -92,7 +92,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
             node desktop-redesign/native/releases/1.0.0/apply-cognitive-core.mjs upstream
             node --check upstream/showcase/tauri/sidecar/sidekick.mjs
-            node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs
+            node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
           fi
           node --test desktop-redesign/native/test-alec-orb-evolution.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-universal.mjs desktop-redesign/native/test-alec-agent-plans.mjs desktop-redesign/native/test-alec-developer-adapter.mjs desktop-redesign/native/test-alec-native-agents.mjs
           node --test desktop-redesign/native/test-alec-conversation.mjs desktop-redesign/native/test-alec-native-live.mjs

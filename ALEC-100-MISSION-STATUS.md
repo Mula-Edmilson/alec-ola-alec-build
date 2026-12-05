@@ -4,7 +4,7 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 
 | Fase | Estado | Evidência e trabalho restante |
 | --- | --- | --- |
-| Auditoria | IN_PROGRESS | Inventário dos ramos e leitura dirigida da base. Ver [auditoria inicial](ALEC-BRAHMA-COMPARATIVE-AUDIT.md). Falta rever divergências entre ramos e validar o comportamento real. |
+| Auditoria | IN_PROGRESS | Comparação de ancestralidade dos 18 ramos e leitura dirigida da base. Ver [auditoria inicial](ALEC-BRAHMA-COMPARATIVE-AUDIT.md). Falta rever divergências entre ramos e validar o comportamento real. |
 | I — Cognitive Core | IN_PROGRESS | Primeiro reflexo local para pedidos explícitos de abertura do Bloco de Notas, Explorador e VLC no modo normal. Frases ambíguas, compostas e caminhos ficam com o planeamento existente. Quatro testes unitários aprovados. Falta a validação funcional, a expansão do catálogo e o encaminhamento de voz Live. |
 | II — Operational Precision | IN_PROGRESS | O reflexo usa o catálogo, a autorização e a leitura de efeito nativos. Estados sem verificação e falhas são devolvidos explicitamente. Falta validar casos reais em Windows. |
 | III — Evolution | NOT_STARTED | Isolamento, validação e aprendizagem por demonstração. |
@@ -13,7 +13,7 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 | VI — Live | NOT_STARTED | Validação acústica, áudio prolongado e resiliência de fornecedores. |
 | VII — Missions | NOT_STARTED | Dependências, checkpoints, retoma e cancelamento. |
 | VIII — Resources | NOT_STARTED | Baseline medida da 0.8.5 e comparação no equipamento de referência. |
-| IX — Trust | NOT_STARTED | Ensaios de isolamento, autorização e recuperação. |
+| IX — Trust | IN_PROGRESS | Recuperada do ramo Vision a correcção de passagem do script DPAPI. A conta isolada local não conseguiu carregar o módulo PowerShell Security; o teste com credencial sintética foi acrescentado ao Windows CI. |
 | X — Interface | NOT_STARTED | Painéis de missão, competências e memória. |
 | XI — Ecosystem | NOT_STARTED | Verificação de Desktop, Bridge, Remote e integrações. |
 | XII — QA | NOT_STARTED | Ensaios de hardware e critérios de aceitação. |

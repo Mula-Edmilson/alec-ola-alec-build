@@ -11,6 +11,31 @@ Base ALEC [057987d](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/05
 | Live e voz | O patch 0.8.5 coordena a posse do microfone e os eventos de início e fim. | `core/echo.py`, `core/live_voice_engine.py`, `core/audio_devices.py`, `core/flowstate.py` | Preservar o patch e medir a activação, as interrupções e a reconexão em Windows. |
 | Operações e integrações | Existem adaptadores de ficheiros, documentos, browser, voz, notificações e ligações com contas. | `actions/computer_control.py`, `actions/browser_control.py`, `actions/file_controller.py`, `actions/office_builder.py`, `core/mcp_manager.py` | Validar as integrações com permissões e credenciais de teste dedicadas. |
 
-Foi confirmado o inventário das 18 branches pedidas. A revisão de conteúdo foi iniciada no ramo 0.8.5. O checkout encontrado estava em `alec-080-universal-autonomy` com alterações do utilizador. A branch de integração foi criada no GitHub a partir do commit exacto da 0.8.5 e preserva esse checkout.
+Os 18 ramos foram comparados com o commit da 0.8.5. A tabela de ancestralidade abaixo distingue o código já herdado dos commits que exigem revisão selectiva. O checkout encontrado estava em `alec-080-universal-autonomy` com alterações do utilizador. A branch de integração foi criada no GitHub a partir do commit exacto da 0.8.5 e preserva esse checkout.
 
 A licença Brahma consultada é a Source-Available Personal Use License v2.0. O trabalho nesta branch usa interfaces e código do ALEC. Brahma serve de referência de comportamento.
+
+## Ancestralidade dos ramos ALEC
+
+| Ramo | Commits exclusivos do ramo face à 0.8.5 | Acção |
+| --- | ---: | --- |
+| [`alec-080-universal-autonomy`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/7585b4f8c80aaf20d1aad93b3294ffc75d39cc34) | 0 | Ancestral da base |
+| [`alec-085-voice-activation`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/057987da6c32375c20e1cda7fb59a37b95bd9bcf) | 0 | Base |
+| [`alec-vision-v8`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/ae3f195dd73b165deb6f3170994904d497e6911d) | 1 | Transportar a correcção DPAPI e testar o ciclo de credencial |
+| [`alec-trust-engine`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/7374f03d330865de6f8661f0c48d4e54bf6f534d) | 1 | Commit exclusivo de CI histórico |
+| [`alec-update-onboarding`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/26dca1e8cb235cd4dfd60bc0d5274a518a53cf76) | 1 | Commit exclusivo de CI histórico |
+| [`alec-adaptive-memory`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/34b4cc04f1c87dc7bcc395c55ac24689dbef0f5e) | 0 | Ancestral da base |
+| [`alec-cloud-evolution`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/5689deb7607abac2af9b28ee60ca44f9d50ed8f5) | 0 | Ancestral da base |
+| [`alec-proactive-intelligence`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/0b36f9d7b38ea5f316a6c72ca05a934b6e0f9e44) | 0 | Ancestral da base |
+| [`alec-proactive-v7`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/2949fcbbeae1f6dfcc633ae9eb33430e1406a75e) | 0 | Ancestral da base |
+| [`alec-conversation-engine`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/565ff0ef13fbe5c7e7370e804b10a5da623f547a) | 0 | Ancestral da base |
+| [`alec-live-engine`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/58281d2fd4bdc62e2416e843de58e9d38779803d) | 3 | Manter o Live nativo actual, que já verifica a geração dos callbacks |
+| [`alec-live-intelligence`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/6dbde7e14ec9983a7fe72350a175fca92e15b0be) | 0 | Ancestral da base |
+| [`alec-native-live`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/a0a07495fe6d837032e8a3514f5a875f492e2ea0) | 0 | Ancestral da base |
+| [`alec-universal-ai`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/86053b786881b8b67f78ea8b6c5e575005ca742b) | 0 | Ancestral da base |
+| [`alec-universal-providers`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/eb8417ceb3f655bdb80db3820027b0cf4f915257) | 0 | Ancestral da base |
+| [`alec-browser-developer`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/5e54821d371703d2009f71221d2e8fe7827f4e03) | 0 | Ancestral da base |
+| [`alec-signed-updater`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/6e45cf6cc82b49e56f62211fb7c2c48fc8db20d9) | 0 | Ancestral da base |
+| [`alec-orb-evolution`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/8b255c32eccd92006df0669815e5def5568bd50b) | 0 | Ancestral da base |
+
+No Brahma foram lidos os módulos seleccionados do planeador, executor, tratamento de erros, fila, despacho, reflexão, laboratório de Skills, memória, janela e voz. Os contratos do ALEC continuam a ser derivados dos seus próprios módulos e testes.
