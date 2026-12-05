@@ -13,12 +13,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: alec-desktop-windows-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.ref_name == 'alec-100-cognitive-intelligence' && 'alec-100-desktop-candidate' || format('alec-desktop-windows-{0}', github.head_ref || github.ref_name) }}
   cancel-in-progress: true
 jobs:
   build:
     needs: visual-review
-    if: ${{ always() && ((github.ref_name == 'alec-panel-polish' && needs.visual-review.result == 'success') || (github.ref_name != 'alec-panel-polish' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'alec-desktop-redesign' || github.head_ref == 'alec-proactive-v7' || github.head_ref == 'alec-qr-v7.1'))))) }}
+    if: ${{ !cancelled() && ((github.ref_name == 'alec-panel-polish' && needs.visual-review.result == 'success') || (github.ref_name != 'alec-panel-polish' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'alec-desktop-redesign' || github.head_ref == 'alec-proactive-v7' || github.head_ref == 'alec-qr-v7.1'))))) }}
     runs-on: windows-latest
     timeout-minutes: 90
     environment: ${{ ((github.event_name == 'push' && github.ref_name == 'alec-signed-updater') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Mula-Edmilson/alec-ola-alec-build' && github.ref_name == 'alec-085-voice-activation')) && 'alec-signing' || 'alec-candidate' }}
