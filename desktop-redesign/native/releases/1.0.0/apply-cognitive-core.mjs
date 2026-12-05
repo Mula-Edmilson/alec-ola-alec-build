@@ -41,6 +41,26 @@ let updated = replaceOnce(source, importAnchor,
   "import { localIntent, runLocalIntent, localIntentMessage } from './alec-local-intent.mjs';\n" +
   'import {operationEvidence,createReliableRegistry,restrictedConversationRequest,');
 updated = replaceOnce(updated, promptAnchor, guard + promptAnchor);
+const memoryReview = "else if(m.type==='alec_adaptive_review')mem.review(m.id,m.action);";
+updated = replaceOnce(updated, memoryReview, memoryReview +
+  "else if(m.type==='alec_adaptive_correct')mem.correct(m.id,m.text);");
+const panelPath = resolve(root, '../../panel/panel.js');
+let panelSource = readFileSync(panelPath, 'utf8');
+const memoryList = "const list=el('div',{className:'alec-memory-list'});";
+panelSource = replaceOnce(panelSource, memoryList, memoryList +
+  "\n    let editingMemory = null;");
+const memoryRow = "el('p',{textContent:e.text}),el('div',{className:'row-btns'},btn(e.status==='approved'";
+panelSource = replaceOnce(panelSource, memoryRow, `editingMemory===e.id ? editMemory(e) : el('p',{textContent:e.text}),el('div',{className:'row-btns'},
+      btn('Corrigir',()=>{editingMemory=e.id;renderList();list.querySelector('textarea')?.focus();},{disabled:blocked}),
+      btn(e.status==='approved'`);
+const memoryRender = 'const renderList=()=>{list.replaceChildren(...m.entries';
+panelSource = replaceOnce(panelSource, memoryRender, `function editMemory(entry) {
+      const draft = el('textarea',{rows:2,maxLength:240,value:entry.text,'aria-label':'Corrigir memória'});
+      return el('div',{},draft,el('div',{className:'row-btns'},
+        btn('Guardar correcção',()=>{const text=draft.value.trim();if(!text)return;editingMemory=null;send({type:'alec_adaptive_correct',id:entry.id,text});},{disabled:blocked}),
+        btn('Cancelar',()=>{editingMemory=null;renderList();})));
+    }
+    ` + memoryRender);
 const transportSource = readFileSync(transport, 'utf8');
 const openKeyAnchor = " if(name==='open'&&typeof args.target==='string'){";
 const openKey = " if(name==='open'&&process.platform==='win32')args=windowsOpenOperation(args);\n";
@@ -49,6 +69,7 @@ const transportUpdated = "import { windowsOpenOperation } from './alec-local-int
 copyFileSync(new URL('./alec-local-intent.mjs', import.meta.url), resolve(root, 'alec-local-intent.mjs'));
 writeFileSync(path, updated);
 writeFileSync(transport, transportUpdated);
+writeFileSync(panelPath, panelSource);
 
 appendFileSync(resolve(root, 'test/operational-precision.test.mjs'), `
 test('Windows app aliases cannot issue a second launch in the same objective', { skip: process.platform !== 'win32' }, async () => {

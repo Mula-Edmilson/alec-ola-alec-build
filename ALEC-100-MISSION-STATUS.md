@@ -9,7 +9,7 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 | II — Operational Precision | IN_PROGRESS | O reflexo usa o catálogo, a autorização e a leitura de efeito nativos. Estados sem verificação, bloqueios e falhas são devolvidos explicitamente. O registo comum deduplica aliases de aplicações conhecidas dentro do mesmo objectivo. Falta validar casos reais em Windows. |
 | III — Evolution | NOT_STARTED | Isolamento, validação e aprendizagem por demonstração. |
 | IV — Perception | NOT_STARTED | DPI, monitores e validação de visão. |
-| V — Memory | NOT_STARTED | Modelo persistente, retenção e auditoria. |
+| V — Memory | IN_PROGRESS | Correcção de memórias no painel, persistência do ID e suspensão de contexto até aprovação. Quatro testes do armazenamento passaram. Exportação, retenção e testes visuais do fluxo ficam pendentes. |
 | VI — Live | NOT_STARTED | Validação acústica, áudio prolongado e resiliência de fornecedores. |
 | VII — Missions | NOT_STARTED | Dependências, checkpoints, retoma e cancelamento. |
 | VIII — Resources | NOT_STARTED | Baseline medida da 0.8.5 e comparação no equipamento de referência. |

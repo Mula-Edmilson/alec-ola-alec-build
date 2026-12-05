@@ -22,6 +22,16 @@ export function createMemory(file){
   setTraits(v){return commit({...state,traits:normalizeTraits(v)});},
   setCloud(v){if(typeof v!=='boolean')throw Error('Opção inválida.');return commit({...state,cloud:v});},
   propose(category,text){if(!CATEGORIES.includes(category))throw Error('Categoria inválida.');text=safeText(text);if(state.entries.some(e=>e.category===category&&e.text.toLowerCase()===text.toLowerCase()))return snapshot();if(state.entries.length>=MAX)throw Error('Limite de 100 memórias; elimina uma antes de acrescentar.');return commit({...state,entries:[...state.entries,{id:randomUUID(),category,text,status:'pending'}]});},
+  correct(id, text) {
+   const old = state.entries.find(entry => entry.id === id);
+   if (!old) throw Error('Memória inexistente.');
+   text = safeText(text);
+   if (old.text === text) return snapshot();
+   if (state.entries.some(entry => entry.id !== id && entry.category === old.category && entry.text.toLowerCase() === text.toLowerCase())) {
+    throw Error('Já existe uma memória com esse conteúdo.');
+   }
+   return commit({ ...state, entries: state.entries.map(entry => entry.id === id ? { ...entry, text, status: 'pending' } : entry) });
+  },
   review(id,action){if(!['approved','disabled','delete'].includes(action)||!state.entries.some(e=>e.id===id))throw Error('Memória inexistente ou acção inválida.');return commit({...state,entries:action==='delete'?state.entries.filter(e=>e.id!==id):state.entries.map(e=>e.id===id?{...e,status:action}:e)});},
   context(query,{provider,remote=false,cc=false}={}){
    if(problem||remote||cc||!clean(query)||(provider!=='local'&&!state.cloud))return '';
