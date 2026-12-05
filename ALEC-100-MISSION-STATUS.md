@@ -24,5 +24,8 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 ## Evidência desta iteração
 
 - [Integração Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47576509019) · 15/15 testes de intenção, memória e Sigma, e 13/13 testes de precisão. A preparação validou 787 pontos de integração e os 21 ficheiros de referência da 0.8.5.
-- [Build interno Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47576559156) · candidato x64 da branch de integração.
+- [Build interno Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47576559156) · execução concluída com sucesso. Foram verificados a instalação, o arranque independente, o painel nativo e os auxiliares. Os 40 testes da sessão de voz nativa passaram. O runner não conseguiu capturar o painel instalado por CDP; o relatório nativo de navegação passou.
 - [Arquitectura](ALEC-ARCHITECTURE.md) e [limitações](ALEC-KNOWN-LIMITATIONS.md).
+
+- [Instalador interno Windows x64 e SHA256.txt](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47576559156/artifacts/15957411507) · artefacto gerado do commit `8f633398b1847206844c4b06f8bf8915f4610010`. O executável mantém a versão interna 0.8.5 e integra as alterações já verificadas desta missão.
+- A validação incluiu instalação num runner alojado; os testes acústicos, benchmarks no Dell de referência, migração e assinatura da futura 1.0.0 continuam pendentes.
