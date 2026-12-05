@@ -1,0 +1,47 @@
+name: ALEC 1.0 integration checks
+on:
+  push:
+    branches: [alec-100-cognitive-intelligence]
+    paths:
+      - '.github/workflows/alec-100-integration-checks.yml'
+      - 'desktop-redesign/native/releases/1.0.0/**'
+      - 'desktop-redesign/native/alec-adaptive-memory.mjs'
+      - 'desktop-redesign/native/test-alec-adaptive-memory.mjs'
+      - 'desktop-redesign/native/alec-sigma-supervisor.mjs'
+      - 'desktop-redesign/native/test-alec-sigma-supervisor.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: alec-100-integration-checks
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Validate the intent core, memory and Sigma DPAPI
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
+      - name: Verify the generated Windows source against the pinned 0.8.5 base
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --branch v0.1.51 --depth 1 https://github.com/KenKaiii/Roamies.git upstream
+          test "$(git -C upstream rev-parse HEAD)" = "362645466349f4c520ad453d94a94c2481776c2f"
+          node desktop-redesign/native/preparar-fonte.mjs upstream --public
+          node desktop-redesign/native/verificar-paridade.mjs upstream
+          node desktop-redesign/native/releases/0.8.5/apply-0.8.5.mjs upstream
+          node desktop-redesign/native/releases/1.0.0/apply-cognitive-core.mjs upstream
+          node --check upstream/showcase/tauri/sidecar/sidekick.mjs
+          node --check upstream/showcase/tauri/sidecar/alec-live-transport.mjs
+          node --check upstream/showcase/panel/panel.js
+      - name: Install locked sidecar dependencies
+        working-directory: upstream/showcase/tauri/sidecar
+        run: npm ci
+      - name: Verify shared operational precision
+        run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs
