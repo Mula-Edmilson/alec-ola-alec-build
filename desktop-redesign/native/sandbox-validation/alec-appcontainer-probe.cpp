@@ -95,14 +95,50 @@ static void grant(const fs::path& path, PSID sid, DWORD mask, DWORD inheritance)
     if(newAcl)LocalFree(newAcl);if(descriptor)LocalFree(descriptor);
     require(err==ERROR_SUCCESS,"Set AppContainer ACL");
 }
+static void requireStatus(DWORD status,const char* operation) {
+    if(status!=ERROR_SUCCESS) {
+        SetLastError(status);
+        require(false,operation);
+    }
+}
 static void lowIntegrity(const fs::path& path) {
+    // Only the trusted standard host gets WRITE_OWNER on this freshly created
+    // work directory. The AppContainer never receives that right.
+    Handle token;
+    require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=FALSE,"Open work label host token");
+    DWORD length=0;GetTokenInformation(token.h,TokenUser,nullptr,0,&length);
+    require(length>0,"Work label host SID size");
+    std::vector<BYTE> data(length);
+    require(GetTokenInformation(token.h,TokenUser,data.data(),length,&length)!=FALSE,"Work label host SID");
+    grant(path,reinterpret_cast<TOKEN_USER*>(data.data())->User.Sid,WRITE_OWNER,NO_INHERITANCE);
+    Handle directory(CreateFileW(path.c_str(),WRITE_OWNER|READ_CONTROL,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+    require(directory.h!=INVALID_HANDLE_VALUE,"Open exclusive work directory for mandatory label");
     PSECURITY_DESCRIPTOR d=nullptr;
     require(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"S:(ML;OICI;NW;;;LW)",SDDL_REVISION_1,&d,nullptr)!=FALSE,"Create low integrity label");
     PACL sacl=nullptr;BOOL present=FALSE,defaulted=FALSE;
     BOOL ok=GetSecurityDescriptorSacl(d,&present,&sacl,&defaulted);
-    DWORD err=ERROR_INVALID_DATA;auto name=path.wstring();
-    if(ok&&present)err=SetNamedSecurityInfoW(&name[0],SE_FILE_OBJECT,LABEL_SECURITY_INFORMATION,nullptr,nullptr,nullptr,sacl);
-    LocalFree(d);require(err==ERROR_SUCCESS,"Set work directory integrity");
+    DWORD err=ERROR_INVALID_DATA;
+    if(ok&&present&&sacl)err=SetSecurityInfo(directory.h,SE_FILE_OBJECT,LABEL_SECURITY_INFORMATION,nullptr,nullptr,nullptr,sacl);
+    LocalFree(d);requireStatus(err,"Set work directory integrity");
+    PSECURITY_DESCRIPTOR actual=nullptr;PACL labels=nullptr;
+    err=GetSecurityInfo(directory.h,SE_FILE_OBJECT,LABEL_SECURITY_INFORMATION,nullptr,nullptr,nullptr,&labels,&actual);
+    if(err!=ERROR_SUCCESS){if(actual)LocalFree(actual);requireStatus(err,"Read back work directory integrity");}
+    bool confirmed=false;
+    if(labels)for(DWORD i=0;i<labels->AceCount;i++){
+        void* raw=nullptr;if(!GetAce(labels,i,&raw))continue;
+        auto header=static_cast<ACE_HEADER*>(raw);
+        if(header->AceType!=SYSTEM_MANDATORY_LABEL_ACE_TYPE)continue;
+        auto ace=static_cast<SYSTEM_MANDATORY_LABEL_ACE*>(raw);
+        PSID sid=&ace->SidStart;
+        if(IsValidSid(sid)&&*GetSidSubAuthorityCount(sid)>0&&
+           *GetSidSubAuthority(sid,*GetSidSubAuthorityCount(sid)-1)==SECURITY_MANDATORY_LOW_RID&&
+           (ace->Mask&SYSTEM_MANDATORY_LABEL_NO_WRITE_UP)&&
+           (header->AceFlags&(OBJECT_INHERIT_ACE|CONTAINER_INHERIT_ACE))==(OBJECT_INHERIT_ACE|CONTAINER_INHERIT_ACE))confirmed=true;
+    }
+    if(actual)LocalFree(actual);
+    require(confirmed,"Verify inherited Low work label");
+    std::cout<<"Confirmed Low mandatory work directory label.\n";
 }
 static void restrictCanary(const fs::path& path) {
     Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=FALSE,"Open host token");
