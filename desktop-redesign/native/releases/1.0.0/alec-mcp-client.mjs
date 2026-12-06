@@ -5,6 +5,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const TIMEOUT = 5_000;
 const MAX_LIST = 128;
+const MAX_PAGES = 8;
+const MAX_CURSOR_BYTES = 1024;
 const SAFE_NAME = /^[a-zA-Z0-9_.:-]{1,96}$/u;
 const SAFE_URI = /^[a-zA-Z][a-zA-Z0-9+.-]{0,24}:[^\p{C}\s]{1,400}$/u;
 
@@ -40,9 +42,27 @@ function normalize(profile) {
   return { id: profile.id, transport: 'http', url: endpoint.href, requiresBearer: profile.requiresBearer, readTools, resources, prompts };
 }
 
-function filterList(entries, key, allowed) {
-  if (!Array.isArray(entries) || entries.length > MAX_LIST) throw Error('mcp_catalog_limit');
-  return [...new Set(entries.map(entry => entry?.[key]).filter(value => allowed.has(value)))].sort();
+async function listApproved(fetchPage, itemsKey, identifierKey, allowed, options) {
+  const approved = new Set();
+  const seenCursors = new Set();
+  let cursor;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    options.signal.throwIfAborted();
+    const result = await fetchPage(cursor === undefined ? undefined : { cursor }, options);
+    const entries = result[itemsKey];
+    if (!Array.isArray(entries) || entries.length > MAX_LIST) throw Error('mcp_catalog_limit');
+    for (const entry of entries) {
+      const identifier = entry?.[identifierKey];
+      if (allowed.has(identifier)) approved.add(identifier);
+    }
+    cursor = result.nextCursor;
+    if (cursor === undefined || approved.size === allowed.size) return [...approved].sort();
+    if (typeof cursor !== 'string' || Buffer.byteLength(cursor) > MAX_CURSOR_BYTES || seenCursors.has(cursor)) {
+      throw Error('mcp_catalog_cursor');
+    }
+    seenCursors.add(cursor);
+  }
+  throw Error('mcp_catalog_limit');
 }
 
 async function resolveBearer(getBearer, id, signal) {
@@ -128,11 +148,11 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
         const supported = client.getServerCapabilities() ?? {};
         // Expose only identifiers approved in the profile, never remote instructions or descriptions.
         const tools = supported.tools && settings.readTools.size
-          ? filterList((await client.listTools(undefined, options)).tools, 'name', settings.readTools) : [];
+          ? await listApproved(client.listTools.bind(client), 'tools', 'name', settings.readTools, options) : [];
         const resources = supported.resources && settings.resources.size
-          ? filterList((await client.listResources(undefined, options)).resources, 'uri', settings.resources) : [];
+          ? await listApproved(client.listResources.bind(client), 'resources', 'uri', settings.resources, options) : [];
         const prompts = supported.prompts && settings.prompts.size
-          ? filterList((await client.listPrompts(undefined, options)).prompts, 'name', settings.prompts) : [];
+          ? await listApproved(client.listPrompts.bind(client), 'prompts', 'name', settings.prompts, options) : [];
         return { server: settings.id, tools, resources, prompts };
       }, signal);
     },

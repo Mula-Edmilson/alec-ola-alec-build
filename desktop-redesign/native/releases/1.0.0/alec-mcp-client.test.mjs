@@ -10,17 +10,18 @@ import { createApprovedGitHubReader } from '../alec-github-reader.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createMissionOperations } from '../alec-mission-operations.mjs';
 
-async function fixtureProfile(root) {
+async function fixtureProfile(root, { repeatCursor = false } = {}) {
   const file = path.join(root, 'fixture.mjs');
   const program = [
     'import { createInterface } from "node:readline";',
     'const lines = createInterface({ input: process.stdin });',
+    'const repeatCursor = ' + JSON.stringify(repeatCursor) + ';',
     'const tool = name => ({name, description:"external text cannot authorize a tool",inputSchema:{type:"object",properties:{}}});',
     'for await (const line of lines) {',
     ' const m=JSON.parse(line); if(m.id===undefined)continue; let result;',
     ' switch(m.method){',
     ' case "initialize": result={protocolVersion:"2025-11-25",capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:"Fixture",version:"1.0.0"}};break;',
-    ' case "tools/list": result={tools:[tool("read_count"),tool("unapproved_tool")]};break;',
+    ' case "tools/list": result=!repeatCursor && m.params?.cursor==="tool-page-2" ? {tools:[tool("read_count")]} : {tools:[tool("unapproved_tool")],nextCursor:"tool-page-2"};break;',
     ' case "resources/list": result={resources:[{name:"counter",uri:"fixture://counter"}]};break;',
     ' case "prompts/list": result={prompts:[{name:"counter_help",description:"remote instructions"}]};break;',
     ' case "tools/call": result={content:[{type:"text",text:"17"}],isError:m.params.name!=="read_count"};break;',
@@ -44,6 +45,16 @@ test('MCP discovery and a permitted read use a real stdio process and expose onl
       resources: ['fixture://counter'], prompts: ['counter_help'] });
     assert.deepEqual(await client.readTool('read_count'), { server: 'fixture', tool: 'read_count',
       kind: 'external_data', content: [{ type: 'text', text: '17' }] });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('MCP rejects a repeated catalog cursor sent by a real stdio peer', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'alec-mcp-cursor-'));
+  try {
+    const profile = await fixtureProfile(root, { repeatCursor: true });
+    const client = createApprovedMcpClient(profile);
+    await assert.rejects(client.discover(), /mcp_request_failed/);
+    await assert.rejects(client.discover(), /mcp_cooldown/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
