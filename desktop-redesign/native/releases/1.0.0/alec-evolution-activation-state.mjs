@@ -99,6 +99,18 @@ export function createEvolutionActivationState({ file, verifyVersion, verifyTria
     verify(state.previous);
     return write(state, { active: state.previous, previous: null, pending: null });
   }
+  // The caller has just independently verified the previous version in its
+  // isolation boundary. A stale proof must never change the stable pointer.
+  // Unlike rollback(), this also discards an interrupted candidate without
+  // loading it or trying to verify the faulty active version.
+  function restorePrevious(expectedGeneration) {
+    const state = read();
+    if (state.generation !== expectedGeneration) throw Error('evolution_recovery_stale_state');
+    if (!state.previous) throw Error('evolution_rollback_unavailable');
+    verify(state.previous);
+    if (verifyTrial(Object.freeze({ ...state.previous }), state.generation) !== true) throw Error('evolution_recovery_not_verified');
+    return write(state, { active: state.previous, previous: null, pending: null });
+  }
   // Explicit trusted-host revocation: do not load or verify the revoked code.
   function deactivate() {
     const state = read();
@@ -106,5 +118,5 @@ export function createEvolutionActivationState({ file, verifyVersion, verifyTria
     return write(state, { active: null, previous: null, pending: null });
   }
   function stable() { const state = read(); verify(state.active); return structuredClone(state.active); }
-  return Object.freeze({ inspect: () => structuredClone(read()), stable, begin, confirm, recoverInterrupted, rollback, deactivate });
+  return Object.freeze({ inspect: () => structuredClone(read()), stable, begin, confirm, recoverInterrupted, rollback, restorePrevious, deactivate });
 }

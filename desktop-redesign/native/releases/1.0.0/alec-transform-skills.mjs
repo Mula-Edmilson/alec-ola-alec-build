@@ -58,6 +58,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
   // Host-owned, bounded, in-memory requests. Never persist training or tickets
   // in logs, and never send reserved acceptance examples to the active model.
   const tickets=new Map(), cooldown=new Map(), inflight=new Map();
+  let revocationEpoch=0;
   const MAX_TICKETS=16, TTL=120000, COOLDOWN=60000;
   const fingerprint=spec=>createHash('sha256').update(JSON.stringify(spec)).digest('hex');
   function modelContext(id,signal){
@@ -224,7 +225,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     const ctx = access(id, 'disable');
     const before = ctx.ledger.inspect();
     permitted(id, 'disable');
-    tickets.delete(id);inflight.delete(id);
+    tickets.delete(id);inflight.delete(id);revocationEpoch++;
     ctx.ledger.deactivate();
     if (before.active || before.pending) audit({ id, action: 'disable', before: before.active?.digest ?? null, after: null });
     return { id, active: false };
@@ -249,24 +250,24 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
   // No fallback to local execution when the installed host configures its OS worker.
   async function prove(ctx,id,action,source,inputs,signal){
     permitted(id,action);signal?.throwIfAborted();
-    const generation=ctx.ledger.inspect().generation;
+    const stamp={generation:ctx.ledger.inspect().generation,epoch:revocationEpoch,contract:fingerprint(ctx.spec)};
     const program=compileTransform(source),expected=inputs.map(input=>program.run(input));
     const receipt=await sandbox.verify(source,inputs,signal);
-    signal?.throwIfAborted();permitted(id,action);
-    if(ctx.ledger.inspect().generation!==generation)fail('transform_sandbox_stale_state');
+    confirmProof(ctx,id,action,stamp,signal);
     if(!receipt||receipt.digest!==program.digest||!Array.isArray(receipt.outputs)||
       receipt.outputs.length!==expected.length||receipt.outputs.some((output,i)=>output!==expected[i]))fail('transform_sandbox_result_mismatch');
-    return {receipt,generation};
+    return {receipt,stamp};
   }
-  function confirmProof(ctx,id,action,generation,signal){
+  function confirmProof(ctx,id,action,stamp,signal){
     signal?.throwIfAborted();permitted(id,action);
-    if(ctx.ledger.inspect().generation!==generation)fail('transform_sandbox_stale_state');
+    if(ctx.ledger.inspect().generation!==stamp.generation||revocationEpoch!==stamp.epoch||
+       fingerprint(access(id,action).spec)!==stamp.contract)fail('transform_sandbox_stale_state');
   }
   async function activateIsolated(id,source,signal,finalApproval=()=>true){
     const ctx=access(id,'activate'),fixtures=[...ctx.spec.gate,...ctx.spec.trial];
     verifyTransform(source,fixtures);
-    const {generation}=await prove(ctx,id,'activate',source,fixtures.map(f=>f.input),signal);
-    confirmProof(ctx,id,'activate',generation,signal);
+    const {stamp}=await prove(ctx,id,'activate',source,fixtures.map(f=>f.input),signal);
+    confirmProof(ctx,id,'activate',stamp,signal);
     if(finalApproval()!==true)fail('transform_not_authorized');
     return {...activate(id,source),isolation:'windows_appcontainer'};
   }
@@ -281,21 +282,65 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     const ctx=access(id,'activate'),fixed=repairTransform(source,ctx.spec.gate,ctx.spec.trial);
     return {...await activateIsolated(id,fixed.source,signal),repaired:fixed.changed,attempts:fixed.attempts};
   }
+  async function healthyIsolated(ctx,id,action,signal,guard=()=>true,checkHealthy=false){
+    const state=ctx.ledger.inspect();
+    signal?.throwIfAborted();permitted(id,action);
+    if(guard()!==true)fail('transform_recovery_not_authorized');
+    if(!state.active)fail('transform_skill_not_active');
+    const fixtures=[...ctx.spec.gate,...ctx.spec.trial];
+    if(ctx.check(state.active,true)){
+      // A normal run will verify its actual input inside the sandbox. A
+      // maintenance pass or interrupted trial additionally verifies all fixtures.
+      if(checkHealthy||state.pending){
+        const {stamp}=await prove(ctx,id,action,ctx.load(state.active),fixtures.map(f=>f.input),signal);
+        confirmProof(ctx,id,action,stamp,signal);
+        if(guard()!==true||!ctx.check(state.active,true))fail('transform_recovery_not_authorized');
+        if(state.pending)ctx.ledger.recoverInterrupted();
+      }
+      return {version:state.active,rolledBack:false};
+    }
+    // A failed OS sandbox is not a defective program. Do not change the
+    // active pointer unless independent recovery tests actually succeed.
+    if(!state.previous||!ctx.check(state.previous,true))fail('transform_no_verified_recovery');
+    permitted(id,'maintain');
+    audit({id,action:'recovery_detected',digest:state.active.digest});
+    const {stamp}=await prove(ctx,id,action,ctx.load(state.previous),fixtures.map(f=>f.input),signal);
+    confirmProof(ctx,id,action,stamp,signal);permitted(id,'maintain');
+    if(guard()!==true||!ctx.check(state.previous,true))fail('transform_recovery_not_authorized');
+    const restored=ctx.ledger.restorePrevious(stamp.generation).active;
+    audit({id,action:'rollback',before:state.active.digest,after:restored.digest,isolation:'windows_appcontainer'});
+    return {version:restored,rolledBack:true};
+  }
+  async function maintainIsolated(id,signal,guard=()=>true){
+    const ctx=access(id,'maintain'),state=ctx.ledger.inspect();
+    signal?.throwIfAborted();
+    if(guard()!==true)fail('transform_recovery_not_authorized');
+    if(!state.active){
+      if(state.pending)ctx.ledger.recoverInterrupted();
+      return {id,status:'inactive'};
+    }
+    const {version,rolledBack}=await healthyIsolated(ctx,id,'maintain',signal,guard,true);
+    return {id,status:rolledBack?'restored':'healthy',digest:version.digest,isolation:'windows_appcontainer'};
+  }
   async function runIsolated(id,input,signal){
     const ctx=access(id,'run');signal?.throwIfAborted();
-    const {version,rolledBack}=healthy(ctx,id);
-    const {receipt,generation}=await prove(ctx,id,'run',ctx.load(version),[input],signal);
-    confirmProof(ctx,id,'run',generation,signal);
+    const {version,rolledBack}=await healthyIsolated(ctx,id,'run',signal);
+    // A state change between the health check and dispatch must not run a
+    // version which has since been revoked or replaced.
+    const current=ctx.ledger.inspect();
+    if(!current.active||current.active.digest!==version.digest||current.pending)fail('transform_sandbox_stale_state');
+    const {receipt,stamp}=await prove(ctx,id,'run',ctx.load(version),[input],signal);
+    confirmProof(ctx,id,'run',stamp,signal);
     return {id,digest:version.digest,rolledBack,output:receipt.outputs[0],isolation:'windows_appcontainer'};
   }
   async function observeIsolated(id,input,signal){
     const ctx=access(id,'observe'),state=ctx.ledger.inspect();
     if(!state.active||state.pending||!ctx.check(state.active,true))fail('transform_observation_unavailable');
-    const {receipt,generation}=await prove(ctx,id,'observe',ctx.load(state.active),[input],signal);
-    confirmProof(ctx,id,'observe',generation,signal);
+    const {receipt,stamp}=await prove(ctx,id,'observe',ctx.load(state.active),[input],signal);
+    confirmProof(ctx,id,'observe',stamp,signal);
     return {id,digest:state.active.digest,output:receipt.outputs[0],isolation:'windows_appcontainer'};
   }
   return Object.freeze({activate:sandbox?activateIsolated:activate,run:sandbox?runIsolated:run,
     forge:sandbox?forgeIsolated:forge,repair:sandbox?repairIsolated:repair,observe:sandbox?observeIsolated:observe,
-    maintain,disable,canObserve,inspect,list,prepareModelForge,submitModelForge});
+    maintain:sandbox?maintainIsolated:maintain,disable,canObserve,inspect,list,prepareModelForge,submitModelForge});
 }

@@ -51,33 +51,47 @@ export function repairTransform(source, gate, trial) {
 export function createTransformMaintenance({ store, enabled, canRun, audit = () => {}, intervalMs = 60000 }) {
   if (!store || typeof enabled !== 'function' || typeof canRun !== 'function' ||
       !Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
-  let index = 0, timer = null, busy = false;
+  let index = 0, timer = null, busy = false, current = null;
   const failures = new Set();
   function tick() {
     if (busy || enabled() !== true || canRun() !== true) return {status:'disabled_or_busy'};
     busy = true;
-    let id = null;
-    try {
-      const ids = store.list();
-      if (!ids.length) return {status:'inactive'};
-      id = ids[index++ % ids.length];
-      if (canRun() !== true) return {status:'disabled_or_busy'};
-      const result = store.maintain(id);
+    const controller=new AbortController();current=controller;
+    const guard=()=>current===controller&&!controller.signal.aborted&&enabled()===true&&canRun()===true;
+    let id=null,asyncPending=false;
+    const release=()=>{if(current===controller){current=null;busy=false;}};
+    const finish=result=>{
+      if(!guard())return {id,status:'disabled_or_busy'};
       failures.delete(id);
-      if (result.status === 'restored') audit({id,status:'restored',digest:result.digest});
+      if(result.status==='restored')audit({id,status:'restored',digest:result.digest,...(result.isolation?{isolation:result.isolation}:{})});
       return result;
-    } catch {
-      const key = id ?? 'catalog';
-      if (!failures.has(key)) { if (failures.size >= 17) failures.clear(); failures.add(key); audit({id,status:'blocked'}); }
+    };
+    const blocked=()=>{
+      if(!guard())return {id,status:'disabled_or_busy'};
+      const key=id??'catalog';
+      if(!failures.has(key)){if(failures.size>=17)failures.clear();failures.add(key);audit({id,status:'blocked'});}
       return {id,status:'blocked'};
-    } finally { busy = false; }
+    };
+    try{
+      const ids=store.list();
+      if(!ids.length)return {status:'inactive'};
+      id=ids[index++%ids.length];
+      if(!guard())return {status:'disabled_or_busy'};
+      const result=store.maintain(id,controller.signal,guard);
+      if(result&&typeof result.then==='function'){
+        asyncPending=true;
+        return Promise.resolve(result).then(finish).catch(blocked).finally(release);
+      }
+      return finish(result);
+    }catch{return blocked();}
+    finally{if(!asyncPending)release();}
   }
   function start() {
     if (timer || enabled() !== true) return false;
-    timer = setInterval(() => { try { tick(); } catch {} }, intervalMs);
+    timer = setInterval(() => { try { Promise.resolve(tick()).catch(()=>{}); } catch {} }, intervalMs);
     timer.unref?.();
     return true;
   }
-  function stop() { if (timer) clearInterval(timer); timer = null; }
+  function stop() { if (timer) clearInterval(timer); timer = null; current?.abort(); }
   return Object.freeze({tick,start,stop});
 }

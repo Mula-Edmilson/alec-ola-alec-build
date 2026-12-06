@@ -155,3 +155,7 @@ Base 9e1b8b0: integração e compilação Windows aprovadas. Síntese autónoma 
 ## Continuação — geração pelo modelo activo
 
 Base e6e48ad: sandbox integrada, CI e compilação Windows aprovadas. Novo protocolo de proposta pelo modelo activo com treino autorizado, ticket volátil de utilização única, controlo de expiração, revogação e versão. Aceitação com candidato fornecido em CI, sem alegar chamada real a fornecedor. Código geral continua em quarentena. Sem publicação.
+
+## Continuação — Auto-Heal isolado
+
+Base af0c31a com três workflows aprovados. Recuperação de corrupção condicionada a prova AppContainer da versão anterior, sem activar candidato interrompido; guarda de geração, revogação e contrato; manutenção assíncrona, cancelável e sem sobreposição. Cinco testes dirigidos e falha injectada na prova Windows. Nova CI pendente. Sem alteração do canal de release.

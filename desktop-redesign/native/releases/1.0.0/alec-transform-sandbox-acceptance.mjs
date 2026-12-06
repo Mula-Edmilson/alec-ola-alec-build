@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import {join,dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {writeFileSync} from 'node:fs';
+import {createTransformMaintenance} from './alec-transform-repair.mjs';
 import {createTransformSkills} from './alec-transform-skills.mjs';
 import {createWindowsTransformSandbox} from './alec-transform-sandbox.mjs';
 const root=resolve(process.argv[2]);
@@ -36,5 +38,28 @@ assert.equal(model.generationMethod,'model_candidate');
 assert.equal(model.isolation,'windows_appcontainer');assert.equal(model.changed,true);
 assert.equal((await open().run('clean','[{"name":" y "}]')).output,'[{"name":"Y"}]');
 await assert.rejects(restarted.submitModelForge('clean',ticket.ticket,source),/ticket_invalid/);
+// Inject real corruption into the active persisted version, not a mock.
+writeFileSync(join(root,'skills','clean',model.digest+'.json'),'corrupt test fixture');
+const faulty=restarted.inspect('clean');
+assert.equal(faulty.active.digest,model.digest);
+assert.equal(faulty.previous.digest,activated.digest);
+await assert.rejects(broken.maintain('clean'),/sandbox_unavailable_or_failed/);
+assert.deepEqual(restarted.inspect('clean'),faulty);
+let maintenanceEnabled=false;const events=[];
+const monitor=createTransformMaintenance({store:restarted,enabled:()=>maintenanceEnabled,canRun:()=>allowed,audit:e=>events.push(e),intervalMs:20});
+assert.equal(monitor.start(),false);
+assert.equal(monitor.tick().status,'disabled_or_busy');
+assert.deepEqual(restarted.inspect('clean'),faulty);
+maintenanceEnabled=true;
+try{
+  assert.equal(monitor.start(),true);
+  const deadline=Date.now()+30000;
+  while(!events.length&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,50));
+}finally{monitor.stop();}
+assert.equal(events[0]?.status,'restored');
+assert.equal(events[0]?.isolation,'windows_appcontainer');
+assert.equal(open().inspect('clean').active.digest,activated.digest);
+assert.equal((await open().run('clean','[{"name":" recovered "}]')).output,'[{"name":"RECOVERED"}]');
+console.log('PASS: real corrupted persisted skill recovered automatically only after isolated regression proof; unavailable sandbox kept the ledger unchanged.');
 allowed=false;await assert.rejects(restarted.run('clean','[]'),/not_authorized/);
 console.log('PASS: actual generated skill validated and reused through the native Windows OS boundary; unavailable sandbox and revocation fail closed.');

@@ -68,8 +68,8 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 04 | Parcial · gate de receitas declarativas |
 | 05 | Parcial · replay de capacidades pré-existentes |
 | 06 | Parcial · geração local e persistência de competências restritas implementadas; prova da reutilização no Desktop após reinício pendente. |
-| 07 | Parcial · reparação local delimitada de programas de dados com regressão independente; falta autocorrecção de código geral e prova no Desktop. |
-| 08 | Parcial · rollback automático de versões restritas em testes locais; falta aceitação da activação interrompida e código geral no Desktop. |
+| 07 | Parcial · reparação delimitada e recuperação de corrupção com prova OS antes de restaurar o estado activo; ensaio de falha real e manutenção assíncrona submetidos à CI. Falta autocorrecção de código geral e prova no Desktop. |
+| 08 | Parcial · rollback restrito com prova OS prévia, verificação de geração, revogação e recuperação de candidato interrompido; nova CI pendente. Falta código geral e aceitação no Desktop. |
 | 09 | Parcial · Gateway comum, cofre DPAPI e Playwright oficial verificados em Windows. Falta validar o servidor GitHub MCP autorizado e o painel no Desktop instalado. |
 | 10 | Parcial · leitura REST de repositório, branch e Actions, com validação do âmbito dos recibos de ficheiro no GitHub MCP oficial. Faltam o ensaio autenticado desse servidor e branch de trabalho, commit, testes e PR pelo ALEC. |
 | 11 | Parcial · composição de leitura no motor partilhado com verificação local, MCP e GitHub; falta aceitação no Desktop e a integração de escrita autorizada |
@@ -111,3 +111,7 @@ A [prova de fronteira fixa](https://github.com/Mula-Edmilson/alec-ola-alec-build
 ### Geração pelo modelo activo — continuação
 
 A revisão e6e48ad passou [sandbox integrada](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47691115882), [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47691115907) e [compilação Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47691115829). A nova revisão permite o modelo activo propor código declarativo por duas operações do registo partilhado, com consentimento explícito para enviar apenas exemplos de treino ao modelo. O host mantém os casos reservados e aplica a sandbox existente antes da activação. A CI inclui testes de proposta fornecida, não uma chamada a um fornecedor externo; a aprovação integral permanece pendente.
+
+### Auto-Heal isolado — continuação
+
+Base af0c31a: [sandbox](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47693054205), [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47693054243) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47693054214) aprovadas. A recuperação de uma versão restrita corrupta passa a validar a versão anterior em AppContainer antes de alterar o ledger, inclusive com candidato interrompido. A manutenção opt-in aceita execução assíncrona, mantém o lock, revalida consentimento e aborta ao parar. A CI recebe um cenário real de corrupção e recuperação automática, com controlo negativo de sandbox ausente. Resultados da nova revisão pendentes; não constitui autocorrecção geral.
