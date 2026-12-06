@@ -6,8 +6,8 @@ import { applicationRequest } from './alec-local-intent.mjs';
 
 const run = promisify(execFile);
 const ROOTS = [
-  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths',
-  'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths',
+  String.raw`HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths`,
+  String.raw`HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths`,
 ];
 const TTL = 5 * 60_000;
 const MAX_ROWS = 256;

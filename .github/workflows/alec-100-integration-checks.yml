@@ -54,4 +54,4 @@ jobs:
           cp desktop-redesign/native/document-runtime-package.json upstream/showcase/tauri/document-runtime/package.json
           cp desktop-redesign/native/alec-document-worker.mjs upstream/showcase/tauri/document-runtime/
           npm install --prefix upstream/showcase/tauri/document-runtime --omit=dev --ignore-scripts --no-audit --no-fund
-          node --test upstream/showcase/tauri/sidecar/test/alec-document-mission.test.mjs
+          node --test upstream/showcase/tauri/sidecar/test/alec-document-mission.test.mjs desktop-redesign/native/releases/1.0.0/alec-installed-apps.test.mjs

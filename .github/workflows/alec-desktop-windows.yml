@@ -139,7 +139,7 @@ jobs:
           cp upstream/showcase/tauri/document-runtime/node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz upstream/showcase/tauri/document-runtime/lang/
           node desktop-redesign/native/testar-documentos.mjs upstream/showcase/tauri
           if [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
-            node --test upstream/showcase/tauri/sidecar/test/alec-document-mission.test.mjs
+            node --test upstream/showcase/tauri/sidecar/test/alec-document-mission.test.mjs desktop-redesign/native/releases/1.0.0/alec-installed-apps.test.mjs
           fi
       - name: Verify actual esbuild bundle before Windows compilation
         working-directory: upstream/showcase/tauri/sidecar
