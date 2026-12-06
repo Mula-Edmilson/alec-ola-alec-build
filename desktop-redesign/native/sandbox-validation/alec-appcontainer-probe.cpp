@@ -125,6 +125,12 @@ static bool isContainer(HANDLE process,PSID expected=nullptr) {
     TOKEN_ELEVATION elevation{};
     if(!GetTokenInformation(token.h,TokenElevation,&elevation,sizeof(elevation),&size)){std::cerr<<"TokenElevation query failed: "<<GetLastError()<<"\n";return false;}
     if(elevation.TokenIsElevated){std::cerr<<"AppContainer token is elevated\n";return false;}
+    size=0;GetTokenInformation(token.h,TokenIntegrityLevel,nullptr,0,&size);
+    if(!size){std::cerr<<"TokenIntegrityLevel size failed\n";return false;}
+    std::vector<BYTE> integrity(size);
+    if(!GetTokenInformation(token.h,TokenIntegrityLevel,integrity.data(),size,&size)){std::cerr<<"TokenIntegrityLevel query failed\n";return false;}
+    auto label=reinterpret_cast<TOKEN_MANDATORY_LABEL*>(integrity.data())->Label.Sid;
+    if(!IsValidSid(label)||*GetSidSubAuthorityCount(label)==0||*GetSidSubAuthority(label,*GetSidSubAuthorityCount(label)-1)>SECURITY_MANDATORY_LOW_RID){std::cerr<<"AppContainer integrity exceeds Low\n";return false;}
     GetTokenInformation(token.h,TokenCapabilities,nullptr,0,&size);
     if(!size){std::cerr<<"TokenCapabilities size failed: "<<GetLastError()<<"\n";return false;}
     std::vector<BYTE> caps(size);
@@ -198,7 +204,20 @@ struct Attributes {
     }
     ~Attributes(){if(ready)DeleteProcThreadAttributeList(list);if(list)HeapFree(GetProcessHeap(),0,list);}
 };
+static void requireStandardHost() {
+    Handle token;
+    require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=FALSE,"Open boundary host token");
+    DWORD size=0;TOKEN_ELEVATION elevation{};
+    require(GetTokenInformation(token.h,TokenElevation,&elevation,sizeof(elevation),&size)!=FALSE,"Query host elevation");
+    require(elevation.TokenIsElevated==0,"Boundary host must run without elevation");
+    BYTE sid[SECURITY_MAX_SID_SIZE]{};size=sizeof(sid);
+    require(CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,sid,&size)!=FALSE,"Create administrators SID");
+    BOOL admin=FALSE;
+    require(CheckTokenMembership(nullptr,sid,&admin)!=FALSE&&!admin,"Boundary host must not have active administrator membership");
+    std::cout<<"Confirmed non-elevated standard host token.\n";
+}
 static int host() {
+    requireStandardHost();
     const auto id=uniqueName();Profile profile(id);Staging stage(id);
     const auto work=stage.root/L"work",bin=stage.root/L"bin",outside=stage.root/L"host-canary.txt";
     require(fs::create_directory(work)&&fs::create_directory(bin),"Create fixture folders");

@@ -35,9 +35,41 @@ jobs:
           $command = 'call "' + $vcvars + '" && cl /nologo /W4 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 "' + $src + '" /Fe:"' + $exe + '" /Fo:"' + $obj + '"'
           cmd.exe /d /c $command
           if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $exe)) { throw 'Boundary probe did not compile' }
-      - name: Run actual OS boundary, fail closed on unavailable primitive
+      - name: Run actual OS boundary under an ephemeral standard CI user
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $exe = Join-Path $env:RUNNER_TEMP 'alec-fixed-boundary\probe.exe'
-          & $exe
-          if ($LASTEXITCODE -ne 0) { throw "Boundary probe failed with exit code $LASTEXITCODE" }
+          $name = 'AlecProbe' + [guid]::NewGuid().ToString('N').Substring(0,10)
+          $publicRoot = Join-Path $env:PUBLIC ('ALEC-Boundary-' + [guid]::NewGuid().ToString('N'))
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aB!9' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          $created = $false
+          $proc = $null
+          try {
+            $user = New-LocalUser -Name $name -Password $password -Description 'Ephemeral ALEC sandbox acceptance identity'
+            $created = $true
+            $users = Get-LocalGroup -SID 'S-1-5-32-545'
+            if (!(Get-LocalGroupMember -Group $users | Where-Object SID -eq $user.SID)) {
+              Add-LocalGroupMember -Group $users -Member $user
+            }
+            $admins = Get-LocalGroup -SID 'S-1-5-32-544'
+            if (Get-LocalGroupMember -Group $admins | Where-Object SID -eq $user.SID) {
+              throw 'Acceptance identity must never be an administrator'
+            }
+            New-Item -ItemType Directory -Path $publicRoot | Out-Null
+            Copy-Item -LiteralPath $exe -Destination (Join-Path $publicRoot 'probe.exe')
+            & icacls.exe $publicRoot /grant ('*' + $user.SID.Value + ':(OI)(CI)RX') | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not grant the standard identity read/execute access to the fixed probe' }
+            $credential = [pscredential]::new(('.\' + $name), $password)
+            $proc = Start-Process -FilePath (Join-Path $publicRoot 'probe.exe') -Credential $credential -LoadUserProfile -WorkingDirectory $publicRoot -RedirectStandardOutput (Join-Path $publicRoot 'stdout.txt') -RedirectStandardError (Join-Path $publicRoot 'stderr.txt') -PassThru
+            if (!$proc.WaitForExit(90000)) { throw 'Standard-user boundary probe timed out' }
+            Get-Content -LiteralPath (Join-Path $publicRoot 'stdout.txt') -ErrorAction SilentlyContinue
+            Get-Content -LiteralPath (Join-Path $publicRoot 'stderr.txt') -ErrorAction SilentlyContinue
+            if ($proc.ExitCode -ne 0) { throw "Boundary probe failed with exit code $($proc.ExitCode)" }
+            if (!(Select-String -LiteralPath (Join-Path $publicRoot 'stdout.txt') -Pattern '^PASS: real zero-capability AppContainer token' -Quiet)) { throw 'Independent boundary success receipt missing' }
+          } finally {
+            if ($proc -and !$proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+            if ($proc) { $proc.Dispose() }
+            if ($created) { Remove-LocalUser -Name $name -ErrorAction Stop }
+            if (Test-Path -LiteralPath $publicRoot) { Remove-Item -LiteralPath $publicRoot -Recurse -Force }
+          }
