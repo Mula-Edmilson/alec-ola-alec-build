@@ -139,3 +139,9 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 
 - O cliente ALEC confirmou leitura de metadados de repositório, branch e Actions na API GitHub real. O ensaio também recusou um repositório fora da lista antes de qualquer chamada de rede. [Prova da CI](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47661727806).
 - O plano de missões aceita `verify_mcp_read` e `verify_github_workflow`. A primeira compara o hash de partes textuais de uma ferramenta de leitura previamente aprovada. A segunda exige ID, SHA e conclusão bem-sucedida de um run aprovado. O novo ensaio combina a leitura de um ficheiro real, um processo MCP por stdio e consulta GitHub REST. A validação pela interface instalada, com servidor externo do utilizador e nos dois modos, continua pendente.
+
+## Checkpoint de integração MCP
+
+A [directiva consolidada](docs/MASTER_MISSION.md), a [matriz de aceitação](ALEC-REQUIREMENTS-MATRIX.md) e a [directiva MCP](docs/MCP-ECOSYSTEM.md) mantêm os requisitos em aberto. A revisão `6e97972` passou 87 testes Windows e deixou por executar o teste positivo do GitHub MCP oficial por falta de credencial de ensaio. [Registo de testes](docs/acceptance/evidence/6e97972-windows.md).
+
+O [candidato de ensaio anterior](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47662011072/artifacts/15992753921) está disponível para iniciar as provas físicas da [bateria fixada](docs/acceptance/PRECISION-CORPUS.md). A versão efectiva do setup é 0.8.5. O [workflow Windows x64 de `6e97972`](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47666037758) verifica a compilação e a instalação do checkpoint MCP.
