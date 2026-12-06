@@ -1,0 +1,68 @@
+name: ALEC 1.0 candidate evidence
+on:
+  push:
+    branches: [alec-100-cognitive-intelligence]
+    paths: ['.github/workflows/alec-100-candidate-evidence.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: '47614397096'
+      BUILD_COMMIT: '6fcb8824777ea8652c44c8e9d882b0afbf62a63b'
+    steps:
+      - name: Wait for the exact candidate
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS+4500))
+          while (( SECONDS < deadline )); do
+            data=$(gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json status,conclusion,headSha,workflowName)
+            jq -e --arg sha "$BUILD_COMMIT" '.headSha==$sha and .workflowName=="ALEC Desktop Windows candidate"' <<< "$data" >/dev/null
+            if [[ $(jq -r .status <<< "$data") == completed ]]; then
+              jq -e '.conclusion=="success"' <<< "$data" >/dev/null
+              exit 0
+            fi
+            sleep 30
+          done
+          exit 1
+      - name: Verify package bytes and summarize Windows evidence
+        run: |
+          set -euo pipefail
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name ALEC-100-Windows-x64-internal --dir candidate
+          setup='ALEC-Desktop-0.8.5-Preview-x64-setup.exe'
+          test "$(tail -n 1 candidate/SOURCE.txt | tr -d '\r')" = "$BUILD_COMMIT"
+          (cd candidate && tr -d '\r' < SHA256.txt | sha256sum --check -)
+          mkdir -p evidence
+          printf 'Installer SHA-256 %s\n' "$(sha256sum "candidate/$setup" | cut -d ' ' -f 1)" | tee evidence/installer-sha256-validation.txt
+          jq -s '
+            .[0] as $baseline | .[1] as $candidate |
+            {baseline:$baseline,candidate:$candidate,comparable:(
+              $baseline.state=="measured" and $candidate.state=="measured" and
+              $baseline.host==$candidate.host and $baseline.workload==$candidate.workload
+            )} | if .comparable then .+{difference:{
+              cpuPercentMachine:(.candidate.cpuMeanPercentMachine-.baseline.cpuMeanPercentMachine),
+              privateMiB:(.candidate.privateMeanMiB-.baseline.privateMeanMiB),
+              summedWorkingSetMiB:(.candidate.workingSetMeanMiB-.baseline.workingSetMeanMiB)
+            }} else . end' \
+            candidate/ALEC-performance-baseline.json candidate/ALEC-performance-integration.json \
+            | tee evidence/ALEC-performance-comparison.json
+          if [[ -s candidate/ALEC-installed-dashboard.png ]]; then
+            file candidate/ALEC-installed-dashboard.png
+            cp candidate/ALEC-installed-dashboard.png evidence/
+          fi
+          for item in ALEC-native-capture.json ALEC-visual-check.json ALEC-native-visual-report.json ALEC-native-window-operation.json SCREENSHOT-UNAVAILABLE.txt; do
+            if [[ -f "candidate/$item" ]]; then cp "candidate/$item" evidence/; fi
+          done
+          if [[ -f evidence/ALEC-native-window-operation.json ]]; then
+            cat evidence/ALEC-native-window-operation.json
+          fi
+          if [[ -f evidence/ALEC-native-capture.json ]]; then cat evidence/ALEC-native-capture.json; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ALEC-100-validation-evidence
+          path: evidence/
+          if-no-files-found: error
