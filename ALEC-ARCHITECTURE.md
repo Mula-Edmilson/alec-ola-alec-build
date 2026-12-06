@@ -51,3 +51,7 @@ O catálogo Windows consulta os App Paths da máquina e do utilizador activo. A 
 A proveniência das novas memórias é opcional no formato v1 e identifica o painel, o pedido escrito ou o pedido por voz no modo normal. O painel mostra a origem e exporta-a com as datas de criação e aprovação. O contexto enviado aos fornecedores continua limitado às categorias e ao texto das memórias aprovadas.
 
 As missões de Office ligam `locate_office` a `analyze_office`. A pesquisa aceita um nome exacto numa pasta autorizada. Cada bloco Word, folha Excel ou slide PowerPoint é lido pelo motor documental. O checkpoint guarda caminho, digest e número de unidades. A etapa `create_word_summary` aceita resultados de PDF ou Office, relê a origem para confirmar o digest, escreve para um caminho novo e confirma os parágrafos por releitura.
+
+### Suspensão do despacho de missões
+
+O painel local autenticado é o ponto de controlo da suspensão persistente. O estado v1 fica em `alec-missions-v1.json.dispatch.json`, junto de `alec-missions-v1.json` no directório efectivo do perfil. Um perfil anterior sem esse ficheiro conserva o despacho activo. O motor lê o estado no arranque e recusa novos despachos quando o registo é inválido. A suspensão admite que o passo em curso termine e seja verificado, mantendo as etapas seguintes no checkpoint para retoma explícita. Normal e Live lêem o estado no registo comum. As autorizações de cada operação continuam a aplicar-se.

@@ -48,20 +48,40 @@ export function normalizeMission(goal, plan, operations) {
   return { goal: goal.trim(), steps: sorted };
 }
 
+function writeCheckpoint(file, data) {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const temp = file + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(temp, data, { flag: 'wx', mode: 0o600 });
+    renameSync(temp, file);
+  } finally { rmSync(temp, { force: true }); }
+}
+
 export function createMissionEngine({ file, operations, authorize, clock = Date.now, changed = () => {} }) {
   if (typeof authorize !== 'function') throw Error('missing_mission_authorizer');
   let missions = [];
   let active = null;
+  const switchFile = file + '.dispatch.json';
+  let dispatchEnabled = true;
+  let dispatchStoreUnavailable = false;
+  try {
+    const input = readFileSync(switchFile);
+    if (input.length > 128) throw Error('mission_dispatch_store_limit');
+    const saved = JSON.parse(input.toString('utf8'));
+    if (saved?.version !== 1 || typeof saved.enabled !== 'boolean') throw Error('invalid_mission_dispatch_store');
+    dispatchEnabled = saved.enabled;
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      dispatchStoreUnavailable = true;
+      dispatchEnabled = false;
+    }
+  }
+  const dispatchStatus = () => ({ enabled: dispatchEnabled, available: !dispatchStoreUnavailable });
   const notify = () => { try { changed(); } catch {} };
   function save(next) {
     const data = JSON.stringify({ version: 1, missions: next });
     if (Buffer.byteLength(data) > MAX_FILE) throw Error('mission_store_limit');
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    const temp = file + '.' + randomUUID() + '.tmp';
-    try {
-      writeFileSync(temp, data, { flag: 'wx', mode: 0o600 });
-      renameSync(temp, file);
-    } finally { rmSync(temp, { force: true }); }
+    writeCheckpoint(file, data);
     missions = next;
     notify();
   }
@@ -179,7 +199,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       if (signal.aborted) return put({ ...item, state: 'cancelled' });
       const step = item.steps.find(candidate => candidate.state !== 'verified');
       if (!step) return put({ ...item, state: 'completed' });
-      if (run.pauseRequested || step.state === 'failed' || authorize() !== true) {
+      if (run.pauseRequested || !dispatchEnabled || step.state === 'failed' || authorize() !== true) {
         return put({ ...item, state: 'paused' });
       }
       const batch = readyBatch(item, step);
@@ -197,7 +217,25 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       if (state !== 'running') return;
     }
   }
+  function setDispatchEnabled(enabled) {
+    if (typeof enabled !== 'boolean' || dispatchStoreUnavailable) throw Error('mission_dispatch_store_unavailable');
+    if (dispatchEnabled === enabled) return dispatchStatus();
+    try {
+      writeCheckpoint(switchFile, JSON.stringify({ version: 1, enabled }));
+    } catch (error) {
+      dispatchEnabled = false;
+      dispatchStoreUnavailable = true;
+      if (active) active.pauseRequested = true;
+      notify();
+      throw Error('mission_dispatch_store_unavailable', { cause: error });
+    }
+    dispatchEnabled = enabled;
+    if (!enabled && active) active.pauseRequested = true;
+    notify();
+    return dispatchStatus();
+  }
   function start(id) {
+    if (!dispatchEnabled) throw Error('mission_dispatch_suspended');
     if (active) throw Error('mission_busy');
     const item = get(id);
     if (!['ready', 'paused', 'failed'].includes(item.state) || authorize() !== true) throw Error('mission_not_authorized');
@@ -281,5 +319,5 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     return normalizeMission(item.goal, item.steps, operations);
   }
   return Object.freeze({ create, start, pause, cancel, replan, forget, demonstration, recordDemonstration,
-    list: () => missions.map(item => status(item.id)), status, get active() { return active?.id ?? null; } });
+    list: () => missions.map(item => status(item.id)), status, dispatchStatus, setDispatchEnabled, get active() { return active?.id ?? null; } });
 }

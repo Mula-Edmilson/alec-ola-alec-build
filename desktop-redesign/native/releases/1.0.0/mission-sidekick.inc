@@ -111,8 +111,8 @@ function alecMissionPanelData() {
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
-  try { return { items, authorized: alecMissionAuthorized(), active: alecMissions().active, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
-  catch { return { items, authorized: alecMissionAuthorized(), active: alecMissions().active, skillsUnavailable: true }; }
+  try { return { items, dispatch: alecMissions().dispatchStatus(), authorized: alecMissionAuthorized(), active: alecMissions().active, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
+  catch { return { items, dispatch: alecMissions().dispatchStatus(), authorized: alecMissionAuthorized(), active: alecMissions().active, skillsUnavailable: true }; }
 }
 function alecCognitiveToolList() {
   if (process.platform !== 'win32' || alecContext.getStore()) return [];
@@ -147,7 +147,7 @@ function alecCognitiveToolList() {
     }),
     execute: async ({ action, id, goal, steps }, ctx) => {
       const missions = alecMissions();
-      if (action === 'list') return { status: 'observed', missions: missions.list() };
+      if (action === 'list') return { status: 'observed', dispatch: missions.dispatchStatus(), missions: missions.list() };
       if (action === 'status') return { status: 'observed', mission: missions.status(id) };
       if (action === 'pause') return { status: 'observed', mission: missions.pause(id) };
       if (action === 'cancel') return { status: 'observed', mission: missions.cancel(id) };

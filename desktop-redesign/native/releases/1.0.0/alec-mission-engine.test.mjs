@@ -673,3 +673,56 @@ test('window receipts use the executable identity and support legacy hyphen-sepa
   inventory = 'Workspace 1:\n  window:2  VLC - A title with - punctuation';
   assert.equal(await operation.verify(args, signal), true);
 });
+
+test('suspending dispatch preserves the active effect, prevents the next write and persists across restart', async t => {
+  const root = workspace(t);
+  const file = path.join(root, 'missions.json');
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const first = path.join(root, 'first.txt');
+  const second = path.join(root, 'second.txt');
+  const operations = { write: {
+    effect: true,
+    normalize: args => args,
+    execute: async ({ target }) => {
+      writeFileSync(target, 'effect', { flag: 'wx' });
+      if (target === first) { entered.resolve(); await release.promise; }
+    },
+    verify: async ({ target }) => readFileSync(target, 'utf8') === 'effect',
+  } };
+  const loadEngine = () => createMissionEngine({ file, operations, authorize: () => true });
+  const engine = loadEngine();
+  const { id } = engine.create('Two effects', [
+    fixture('first', 'write', { target: first }),
+    fixture('second', 'write', { target: second }, ['first']),
+  ]);
+  const { finished } = engine.start(id);
+  await entered.promise;
+  try {
+    assert.deepEqual(engine.setDispatchEnabled(false), { enabled: false, available: true });
+    assert.throws(() => engine.start(id), /mission_dispatch_suspended/);
+  } finally { release.resolve(); }
+  await finished;
+  const restored = loadEngine();
+  assert.equal(restored.dispatchStatus().enabled, false);
+  assert.equal(restored.status(id).state, 'paused');
+  assert.deepEqual(restored.status(id).steps.map(step => step.state), ['verified', 'pending']);
+  assert.throws(() => readFileSync(second), { code: 'ENOENT' });
+  restored.setDispatchEnabled(true);
+  await restored.start(id).finished;
+  assert.equal(loadEngine().status(id).state, 'completed');
+  assert.equal(readFileSync(second, 'utf8'), 'effect');
+});
+
+test('an unreadable dispatch record keeps new work suspended and preserves the record', t => {
+  const file = path.join(workspace(t), 'missions.json');
+  const marker = file + '.dispatch.json';
+  writeFileSync(marker, 'invalid');
+  const engine = createMissionEngine({ file, authorize: () => true,
+    operations: { inspect: { effect: false, normalize: () => ({}), verify: async () => true } } });
+  const { id } = engine.create('Observe', [fixture()]);
+  assert.deepEqual(engine.dispatchStatus(), { enabled: false, available: false });
+  assert.throws(() => engine.start(id), /mission_dispatch_suspended/);
+  assert.throws(() => engine.setDispatchEnabled(true), /mission_dispatch_store_unavailable/);
+  assert.equal(readFileSync(marker, 'utf8'), 'invalid');
+});

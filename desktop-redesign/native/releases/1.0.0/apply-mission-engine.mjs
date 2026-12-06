@@ -59,6 +59,13 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
   "    try{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);panel();}",
   "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
+  "  } else if(m.type==='alec_mission_dispatch'){",
+  "    if(m.alecLocalPanel!==true||alecContext.getStore())return;",
+  "    try{",
+  "      const dispatch=alecMissions().setDispatchEnabled(m.enabled);",
+  "      panelNote(dispatch.enabled?'Despacho de missões reactivado. Retoma a missão em pausa quando quiseres.':'Despacho suspenso. O passo em curso termina antes de pausar.');",
+  "    }catch{panelNote('O registo do despacho está indisponível. Consulta o estado antes de sair.',true);}",
+  "    panel();",
   "  } else if(m.type==='alec_mission_prepare_document'){",
   "    if(m.alecLocalPanel!==true||!alecMissionAuthorized())return;",
   "    try{",
@@ -83,7 +90,7 @@ source = replaceOnce(source, ipc, [
   "  " + ipc,
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
@@ -175,15 +182,17 @@ dashboard = replaceOnce(dashboard, renderer, [
   "    const labels={ready:'Pronta',running:'Em execução',paused:'Em pausa',failed:'Falhou',completed:'Verificada',cancelled:'Cancelada'};",
   "    return el('div',{className:'group'},el('h2',{textContent:'Missões'}),",
   "      data.unavailable?el('p',{textContent:'Histórico indisponível.'}):null,",
+  "      data.dispatch?.available?btn(data.dispatch.enabled?'Suspender novas etapas':'Reactivar despacho',()=>send({type:'alec_mission_dispatch',enabled:!data.dispatch.enabled})):null,",
+  "      data.dispatch&&!data.dispatch.enabled?el('p',{textContent:data.dispatch.available?'Despacho de missões suspenso.':'Registo de despacho indisponível.'}):null,",
   "      data.authorized&&!data.unavailable?alecDocumentMissionForm():null,",
   "      ...(data.skills||[]).map(skill=>el('small',{textContent:skill.name+' · v'+skill.version+' · '+({draft:'Em validação',active:'Activa',disabled:'Desactivada'}[skill.status])})),",
   "      ...data.items.map(item=>el('div',{className:'alec-memory-entry'},",
   "        el('p',{textContent:item.goal}),",
   "        el('small',{textContent:(item.pauseRequested?'A concluir o passo antes de pausar':item.state==='paused'&&item.steps.some(step=>step.state==='uncertain')?'Em revisão':labels[item.state])+' · '+item.steps.filter(s=>s.state==='verified').length+'/'+item.steps.length+' verificadas'}),",
   "        el('ul',{},...item.steps.map(step=>el('li',{textContent:step.id+' · '+({pending:'Por iniciar',running:'Em execução',verified:'Verificado',failed:'Falhou',uncertain:'Por confirmar'}[step.state])}))),",
-  "        item.state==='ready'?btn('Iniciar missão',()=>send({type:'alec_mission_start',id:item.id}),{disabled:!data.authorized||!!data.active}):null,",
+  "        item.state==='ready'?btn('Iniciar missão',()=>send({type:'alec_mission_start',id:item.id}),{disabled:!data.authorized||!!data.active||data.dispatch?.enabled===false}):null,",
   "        item.state==='running'?btn('Pausar missão',()=>send({type:'alec_mission_pause',id:item.id}),{disabled:!!item.pauseRequested}):null,",
-  "        item.state==='paused'&&!item.steps.some(step=>step.state==='failed')?btn('Retomar missão',()=>send({type:'alec_mission_resume',id:item.id})):null,",
+  "        item.state==='paused'&&!item.steps.some(step=>step.state==='failed')?btn('Retomar missão',()=>send({type:'alec_mission_resume',id:item.id}),{disabled:data.dispatch?.enabled===false||!!data.active}):null,",
   "        ['ready','running','paused','failed'].includes(item.state)?btn('Cancelar missão',()=>send({type:'alec_mission_cancel',id:item.id})):null)));",
   "  }",
   renderer,
