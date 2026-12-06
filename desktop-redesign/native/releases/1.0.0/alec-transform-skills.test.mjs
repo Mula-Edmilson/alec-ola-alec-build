@@ -62,3 +62,31 @@ test('duplicate gate and trial inputs cannot be accepted',t=>{
   const f=fixture(t);writeFileSync(f.config,JSON.stringify({version:1,contracts:[{...spec,trial:spec.gate}]}));
   assert.throws(()=>f.open().activate('clean',v1),/duplicate_fixture/);
 });
+
+test('repairs a real incorrect restricted program before activation', t=>{
+  const f=fixture(t),store=f.open();
+  const defective=program({op:'upper',arg:field});
+  assert.throws(()=>store.activate('clean',defective),/fixture_mismatch/);
+  const result=store.repair('clean',defective);
+  assert.equal(result.repaired,true);assert.ok(result.attempts<=48);
+  assert.equal(f.open().run('clean','[{"name":" X "}]').output,'[{"name":"X"}]');
+});
+
+test('maintenance recovers a corrupt active version without a user invocation; disabled mode leaves it alone', async t=>{
+  const {createTransformMaintenance}=await import('./alec-transform-repair.mjs');
+  const f=fixture(t),store=f.open(),a=store.activate('clean',v1),b=store.activate('clean',v2);
+  writeFileSync(join(f.storeRoot,'clean',b.digest+'.json'),'corrupt');
+  let enabled=false,allowed=true;const events=[];
+  const monitor=createTransformMaintenance({store:f.open(),enabled:()=>enabled,canRun:()=>allowed,audit:e=>events.push(e),intervalMs:20});
+  t.after(()=>monitor.stop());
+  assert.equal(monitor.start(),false);assert.equal(monitor.tick().status,'disabled_or_busy');
+  assert.equal(store.inspect('clean').active.digest,b.digest);
+  enabled=true;allowed=false;assert.equal(monitor.tick().status,'disabled_or_busy');
+  allowed=true;assert.equal(monitor.start(),true);
+  const limit=Date.now()+2000;
+  while(!events.length&&Date.now()<limit)await new Promise(resolve=>setTimeout(resolve,20));
+  monitor.stop();assert.equal(events[0]?.status,'restored');
+  assert.equal(f.open().inspect('clean').active.digest,a.digest);
+  assert.equal(f.open().run('clean','[{"name":"Y"}]').output,'[{"name":"Y"}]');
+  assert.equal(monitor.tick().status,'healthy');assert.equal(events.length,1);
+});

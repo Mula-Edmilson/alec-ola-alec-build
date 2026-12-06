@@ -68,14 +68,14 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 04 | Parcial · gate de receitas declarativas |
 | 05 | Parcial · replay de capacidades pré-existentes |
 | 06 | Parcial · receitas persistidas, falta competência gerada |
-| 07 | Não iniciado · auto-heal de código |
+| 07 | Parcial · reparação local delimitada de programas de dados com regressão independente; falta autocorrecção de código geral e prova no Desktop. |
 | 08 | Parcial · rollback automático de versões restritas em testes locais; falta aceitação da activação interrompida e código geral no Desktop. |
 | 09 | Parcial · Gateway comum, cofre DPAPI e Playwright oficial verificados em Windows. Falta validar o servidor GitHub MCP autorizado e o painel no Desktop instalado. |
 | 10 | Parcial · leitura REST de repositório, branch e Actions, com validação do âmbito dos recibos de ficheiro no GitHub MCP oficial. Faltam o ensaio autenticado desse servidor e branch de trabalho, commit, testes e PR pelo ALEC. |
 | 11 | Parcial · composição de leitura no motor partilhado com verificação local, MCP e GitHub; falta aceitação no Desktop e a integração de escrita autorizada |
 | 12 | Parcial · execução partilhada e Live controlado |
 | 13 | Bloqueado · dois fornecedores reais e estado verificável |
-| 14 | Parcial · proactividade existente, prova da manutenção pendente |
+| 14 | Parcial · manutenção opt-in de competências restritas com temporizador e rollback em ficheiros reais; falta provar o ciclo no Desktop instalado e proactividade geral. |
 | 15 | Parcial · servidor autenticado em loopback e stdio verificados, incluindo revogação de memória. Exposição e revogação de competência evolutiva no Desktop pendentes. |
 | 16 | Parcial · observação de foco UIA |
 | 17 | Bloqueado · migração e recuperação de versões evolutivas |
@@ -93,3 +93,7 @@ A [prova do instalador x64 de `4012b6d`](docs/acceptance/evidence/4012b6d-candid
 ### Continuação — competências de dados restritas
 
 Os módulos `alec-transform-runtime.mjs` e `alec-transform-skills.mjs` acrescentam execução restrita, gate com fixtures independentes, versões persistentes e rollback perante corrupção da versão activa. Nove testes locais em Linux/Node 22 passaram; o registo comum disponibiliza a ferramenta apenas quando o host provisiona contratos independentes. A CI Windows está configurada para a nova prova. Os critérios 02 a 08, 12, 15 e 17 permanecem abertos: não há prova de geração autónoma por modelo real, isolamento de código arbitrário, aceitação física, auto-heal de código geral ou migração 0.8.5. A execução arbitrária mantém-se em quarentena.
+
+### Continuação — reparação e manutenção restritas
+
+A revisão 6329789 passou [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47673798682) e [compilação Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47673798662). A continuação acrescenta reparação local de um erro estrutural em programas restritos (até 48 variantes, gate independente e ensaio reservado), manutenção periódica opt-in com recuperação de versões corrompidas sem novo pedido, e correcção do campo commit no esquema partilhado de missões GitHub MCP. 14/14 testes locais passaram em Linux/Node 22.16.0. A CI Windows contém os testes adicionais; a aceitação instalada continua aberta. Não substitui a sandbox de SO, geração autónoma por modelo real, auto-heal de código geral, protecção do Trust Kernel, nem os outros gates da missão.

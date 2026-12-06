@@ -184,9 +184,21 @@ function alecMaybeStartNativeMcp() {
     () => logLine('alec_native_mcp',{tool:'listener',outcome:'available'}),
     () => logLine('alec_native_mcp',{tool:'listener',outcome:'failed'}));
 }
+let alecTransformMaintenance;
+function alecMaybeStartTransformMaintenance() {
+  if(alecTransformMaintenance||!alecTransformContractsAtStartup.length||process.env.ALEC_TRANSFORM_MAINTENANCE!=='1'||!alecMissionAuthorized())return;
+  alecTransformMaintenance=createTransformMaintenance({
+    store:alecTransformSkills(),
+    enabled:()=>process.env.ALEC_TRANSFORM_MAINTENANCE==='1',
+    canRun:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active,
+    audit:event=>{logLine('alec_transform_maintenance',event);if(event.status==='restored')panelNote('Competência restrita recuperada e verificada.');},
+  });
+  alecTransformMaintenance.start();
+}
 function alecMissionPanelData() {
   if (process.platform !== 'win32') return null;
   alecMaybeStartNativeMcp();
+  alecMaybeStartTransformMaintenance();
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
@@ -199,7 +211,7 @@ function alecCognitiveToolList() {
   const step = z.object({
     id: z.string().max(40),
     operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file', 'locate_pdf', 'analyze_pdf', 'locate_office', 'analyze_office', 'verify_mcp_read', 'verify_github_mcp_file', 'verify_github_workflow', 'create_word_summary', 'open_word_review']),
-    args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional(), folder: z.string().max(1024).optional(), name: z.string().max(120).optional(), server: z.string().max(96).optional(), tool: z.string().max(96).optional(), repository: z.string().max(140).optional(), runId: z.number().int().positive().optional(), sha: z.string().max(40).optional(), from: z.string().max(40).optional() }),
+    args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional(), folder: z.string().max(1024).optional(), name: z.string().max(120).optional(), server: z.string().max(96).optional(), tool: z.string().max(96).optional(), repository: z.string().max(140).optional(), runId: z.number().int().positive().optional(), sha: z.string().max(40).optional(), commit: z.string().length(40).optional(), from: z.string().max(40).optional() }),
     dependsOn: z.array(z.string().max(40)).max(16),
   });
   alecCognitiveTools = [{
@@ -317,18 +329,18 @@ function alecCognitiveToolList() {
   });
   if(alecTransformContractsAtStartup.length)alecCognitiveTools.push({
     name:'alec_transform_skill',
-    description:'Manage approved pure JSON data transformations. List configured contract IDs, inspect version state, activate a generated restricted JSON program after the independent host gate and local authorization, or run an active version on supplied flat JSON records. Programs have no I/O, arbitrary JavaScript, external dependencies or operating-system access. Version 1 source is a JSON object with columns [{name,expr}]. Expression operations: field(name), literal(value), trim/lower/upper/number(arg), concat(args), equal(left,right), choose(when,yes,no). Every expression uses an op property. Never invent a contract or claim successful execution when the gate rejects.',
-    parameters:z.object({action:z.enum(['list','inspect','activate','run']),id:z.string().max(48).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
+    description:'Manage approved pure JSON data transformations. List configured contract IDs, inspect version state, activate a generated restricted JSON program after the independent host gate and local authorization, repair a defective restricted program with a bounded local search before activation, or run an active version on supplied flat JSON records. Programs have no I/O, arbitrary JavaScript, external dependencies or operating-system access. Version 1 source is a JSON object with columns [{name,expr}]. Expression operations: field(name), literal(value), trim/lower/upper/number(arg), concat(args), equal(left,right), choose(when,yes,no). Every expression uses an op property. Never invent a contract or claim successful execution when the gate rejects.',
+    parameters:z.object({action:z.enum(['list','inspect','activate','repair','run']),id:z.string().max(48).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
     execute:async({action,id,source,input},ctx)=>{
       if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||ctx?.signal?.aborted)throw Error('transform_not_authorized');
       const store=alecTransformSkills();
       if(action==='list')return {status:'observed',contracts:store.list()};
       if(action==='inspect')return {status:'observed',state:store.inspect(id)};
-      if(action==='activate'){
+      if(action==='activate'||action==='repair'){
         if(!store.list().includes(id)||typeof source!=='string')throw Error('transform_contract_not_approved');
         await alecExtensionPermission('Autorizar activação da competência restrita',{id},ctx?.signal);
         if(ctx?.signal?.aborted)throw Error('cancelled');
-        return {status:'observed',...store.activate(id,source)};
+        return {status:'observed',...(action==='repair'?store.repair(id,source):store.activate(id,source))};
       }
       return {status:'observed',...store.run(id,input)};
     },

@@ -1,0 +1,83 @@
+// Bounded local repair for the restricted data language. No model or OS execution.
+import { compileTransform, verifyTransform } from './alec-transform-runtime.mjs';
+const UNARY = ['trim','upper','lower','number'];
+const MAX_ATTEMPTS = 48;
+function passes(source, fixtures) {
+  try { verifyTransform(source, fixtures); return true; } catch { return false; }
+}
+function* variants(node) {
+  for (const op of UNARY) {
+    if (op !== node.op) yield {op,arg:node};
+    if (UNARY.includes(node.op) && op !== node.op) yield {...node,op};
+  }
+  if (UNARY.includes(node.op)) yield node.arg;
+  for (const key of ['arg','left','right','when','yes','no']) {
+    if (!node[key]) continue;
+    for (const value of variants(node[key])) yield {...node,[key]:value};
+  }
+  if (Array.isArray(node.args)) {
+    for (let i=0;i<node.args.length;i++) for (const value of variants(node.args[i])) {
+      yield {...node,args:node.args.map((arg,j)=>i===j?value:arg)};
+    }
+  }
+}
+export function repairTransform(source, gate, trial) {
+  // Reject invalid syntax/unknown operations before searching; never repair an escape attempt.
+  compileTransform(source);
+  if (!Array.isArray(gate) || !Array.isArray(trial) || gate.length<2 || trial.length<2 || gate.length+trial.length>8) throw Error('transform_independent_fixtures_required');
+  const independent=[...gate,...trial];
+  if (passes(source,gate)) {
+    if (!passes(source,independent)) throw Error('transform_repair_trial_rejected');
+    return {source,attempts:0,changed:false};
+  }
+  const original=JSON.parse(source), seen=new Set([source]);
+  let attempts=0;
+  // Search one structural edit only; held-out trial is tested once, not optimized against.
+  for (let i=0;i<original.columns.length;i++) {
+    for (const expr of variants(original.columns[i].expr)) {
+      const candidate=JSON.stringify({...original,columns:original.columns.map((col,j)=>j===i?{...col,expr}:col)});
+      if (seen.has(candidate)) continue;
+      if (attempts>=MAX_ATTEMPTS) throw Error('transform_repair_budget_exhausted');
+      seen.add(candidate);attempts++;
+      if (!passes(candidate,gate)) continue;
+      if (!passes(candidate,independent)) throw Error('transform_repair_trial_rejected');
+      return {source:candidate,attempts,changed:true};
+    }
+  }
+  throw Error('transform_repair_not_found');
+}
+
+// One contract per tick; no model calls, network or arbitrary actions. Host opt-in only.
+export function createTransformMaintenance({ store, enabled, canRun, audit = () => {}, intervalMs = 60000 }) {
+  if (!store || typeof enabled !== 'function' || typeof canRun !== 'function' ||
+      !Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
+  let index = 0, timer = null, busy = false;
+  const failures = new Set();
+  function tick() {
+    if (busy || enabled() !== true || canRun() !== true) return {status:'disabled_or_busy'};
+    busy = true;
+    let id = null;
+    try {
+      const ids = store.list();
+      if (!ids.length) return {status:'inactive'};
+      id = ids[index++ % ids.length];
+      if (canRun() !== true) return {status:'disabled_or_busy'};
+      const result = store.maintain(id);
+      failures.delete(id);
+      if (result.status === 'restored') audit({id,status:'restored',digest:result.digest});
+      return result;
+    } catch {
+      const key = id ?? 'catalog';
+      if (!failures.has(key)) { if (failures.size >= 17) failures.clear(); failures.add(key); audit({id,status:'blocked'}); }
+      return {id,status:'blocked'};
+    } finally { busy = false; }
+  }
+  function start() {
+    if (timer || enabled() !== true) return false;
+    timer = setInterval(() => { try { tick(); } catch {} }, intervalMs);
+    timer.unref?.();
+    return true;
+  }
+  function stop() { if (timer) clearInterval(timer); timer = null; }
+  return Object.freeze({tick,start,stop});
+}

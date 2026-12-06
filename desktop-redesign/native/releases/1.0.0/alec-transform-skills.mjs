@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, fsyncSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileTransform, verifyTransform } from './alec-transform-runtime.mjs';
+import { repairTransform } from './alec-transform-repair.mjs';
 import { createEvolutionActivationState } from './alec-evolution-activation-state.mjs';
 
 const ID = /^[a-z][a-z0-9_]{0,47}$/u, HASH = /^[a-f0-9]{64}$/u;
@@ -136,7 +137,25 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     permitted(id, 'run');
     return { id, digest: version.digest, rolledBack, output };
   }
+  function repair(id, source) {
+    const ctx = access(id, 'activate');
+    const result = repairTransform(source, ctx.spec.gate, ctx.spec.trial);
+    permitted(id, 'activate');
+    const activated = activate(id, result.source);
+    return { ...activated, repaired: result.changed, attempts: result.attempts };
+  }
+  function maintain(id) {
+    const ctx = access(id, 'maintain');
+    const state = ctx.ledger.inspect();
+    if (!state.active) {
+      if (state.pending) ctx.ledger.recoverInterrupted();
+      return { id, status: 'inactive' };
+    }
+    permitted(id, 'maintain');
+    const { version, rolledBack } = healthy(ctx, id);
+    return { id, status: rolledBack ? 'restored' : 'healthy', digest: version.digest };
+  }
   function inspect(id) { return access(id, 'inspect').ledger.inspect(); }
   function list() { return configured().filter(c => authorize(c.id,'inspect') === true).map(c => c.id); }
-  return Object.freeze({ activate, run, inspect, list });
+  return Object.freeze({ activate, run, repair, maintain, inspect, list });
 }

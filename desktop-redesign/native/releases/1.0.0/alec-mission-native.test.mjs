@@ -65,6 +65,11 @@ test('same mission verifies a real local file through the Normal and Live native
     const wrapped = createReliableRegistry({ registry: () => [...tools, ...alecCognitiveToolList()] });
     const normal = wrapped.tools().find(tool => tool.name === 'alec_mission');
     const ctx = { signal: new AbortController().signal, toolCallId: 'normal-1' };
+    // Verify that the shared tool schema preserves the exact GitHub file commit in both modes.
+    const exactCommit='a'.repeat(40);
+    const gitMission={action:'create',goal:'Verify scoped GitHub file',steps:[{id:'github',operation:'verify_github_mcp_file',args:{repository:'owner/repo',path:'README.md',commit:exactCommit,sha256:'b'.repeat(64)},dependsOn:[]}]};
+    assert.equal(normal.parameters.parse(gitMission).steps[0].args.commit,exactCommit);
+    assert.ok(z.toJSONSchema(normal.parameters).properties.steps.items.properties.args.properties.commit);
     const missionArgs = {
       action: 'create', goal: 'Verify the native text fixture',
       steps: [{ id: 'verify', operation: 'verify_text_file', args: { path: file, sha256 }, dependsOn: [] }],
