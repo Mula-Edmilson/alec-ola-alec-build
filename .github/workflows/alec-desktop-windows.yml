@@ -167,6 +167,12 @@ jobs:
         shell: pwsh
         run: |
           $cli = (Resolve-Path 'upstream/showcase/tauri/agent-runtime/node_modules/playwright-core/cli.js').Path
+          $edge = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+            (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (!$edge) { throw 'Microsoft Edge is required for the real Windows browser test' }
+          Add-Content $env:GITHUB_ENV "ALEC_PLAYWRIGHT_MCP_BROWSER=$edge"
           Add-Content $env:GITHUB_ENV "ALEC_PLAYWRIGHT_MCP_CLI=$cli"
           Add-Content $env:GITHUB_ENV "ALEC_PLAYWRIGHT_MCP_BUNDLED=1"
       - name: Run every sidecar regression test and report all failures

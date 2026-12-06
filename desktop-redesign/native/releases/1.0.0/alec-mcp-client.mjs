@@ -145,7 +145,9 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
       if (signal?.aborted) signal.throwIfAborted();
       failures = Math.min(failures + 1, 5);
       blockedUntil = clock() + 1000 * 2 ** (failures - 1);
-      if (error?.message === 'mcp_credentials_unavailable') throw Error('mcp_credentials_unavailable');
+      if (['mcp_credentials_unavailable','playwright_mcp_navigation_unconfirmed','playwright_mcp_page_unconfirmed'].includes(error?.message)) {
+        throw Error(error.message);
+      }
       // Remote error bodies may contain credentials, URLs or instructions.
       throw Error('mcp_request_failed');
     } finally {
@@ -215,7 +217,7 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
         const navigation = await client.callTool({
           name: 'browser_navigate', arguments: { url: target.href },
         }, options);
-        if (navigation.isError || navigation.inputRequests?.length) throw Error('playwright_mcp_page_unconfirmed');
+        if (navigation.isError || navigation.inputRequests?.length) throw Error('playwright_mcp_navigation_unconfirmed');
         const snapshot = await client.callTool({ name: 'browser_snapshot', arguments: {} }, options);
         const parts = snapshot.content ?? [];
         if (snapshot.isError || snapshot.inputRequests?.length || !parts.length ||
