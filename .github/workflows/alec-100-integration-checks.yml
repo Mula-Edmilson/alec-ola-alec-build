@@ -28,6 +28,8 @@ jobs:
           node-version: 24
       - name: Validate the intent core, memory and Sigma DPAPI
         run: node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/releases/1.0.0/alec-mission-engine.test.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
+      - name: Verify persistent evolution activation and rollback state
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-evolution-activation-state.test.mjs
       - name: Verify the generated Windows source against the pinned 0.8.5 base
         shell: bash
         run: |
