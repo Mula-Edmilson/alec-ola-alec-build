@@ -153,6 +153,22 @@ jobs:
         if: github.ref_name == 'alec-autonomous-042' || github.ref_name == 'alec-050-native-gemini-live' || github.ref_name == 'alec-060-connections' || github.ref_name == 'alec-061-spotify' || github.ref_name == 'alec-062-universal-inbox' || github.ref_name == 'alec-063-google' || github.ref_name == 'alec-064-microsoft' || github.ref_name == 'alec-065-windows' || github.ref_name == 'alec-070-simplification' || github.ref_name == 'alec-085-voice-activation' || github.ref_name == 'alec-100-cognitive-intelligence' || github.ref_name == 'alec-080-universal-autonomy' || github.ref_name == 'alec-signed-updater'
         shell: bash
         run: node desktop-redesign/native/testar-live-core-real.mjs upstream
+      - name: Package pinned Playwright libraries without browser downloads
+        shell: bash
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          mkdir -p upstream/showcase/tauri/agent-runtime
+          cp desktop-redesign/native/agent-runtime-package.json upstream/showcase/tauri/agent-runtime/package.json
+          npm install --prefix upstream/showcase/tauri/agent-runtime --omit=dev --ignore-scripts --no-audit --no-fund
+          node -e "for(const n of ['playwright','playwright-core'])if(require('./upstream/showcase/tauri/agent-runtime/node_modules/'+n+'/package.json').version!=='1.65.1')process.exit(1)"
+      - name: Bind the browser regression to the same Playwright runtime included in the installer
+        if: github.ref_name == 'alec-100-cognitive-intelligence'
+        shell: pwsh
+        run: |
+          $cli = (Resolve-Path 'upstream/showcase/tauri/agent-runtime/node_modules/playwright-core/cli.js').Path
+          Add-Content $env:GITHUB_ENV "ALEC_PLAYWRIGHT_MCP_CLI=$cli"
+          Add-Content $env:GITHUB_ENV "ALEC_PLAYWRIGHT_MCP_BUNDLED=1"
       - name: Run every sidecar regression test and report all failures
         shell: bash
         run: node desktop-redesign/native/executar-testes.mjs upstream/showcase/tauri/sidecar/test
@@ -191,15 +207,6 @@ jobs:
       - name: Install Tauri CLI
         shell: bash
         run: cargo install tauri-cli --version "^2" --locked
-      - name: Package pinned Playwright libraries without browser downloads
-        shell: bash
-        env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: |
-          mkdir -p upstream/showcase/tauri/agent-runtime
-          cp desktop-redesign/native/agent-runtime-package.json upstream/showcase/tauri/agent-runtime/package.json
-          npm install --prefix upstream/showcase/tauri/agent-runtime --omit=dev --ignore-scripts --no-audit --no-fund
-          node -e "for(const n of ['playwright','playwright-core'])if(require('./upstream/showcase/tauri/agent-runtime/node_modules/'+n+'/package.json').version!=='1.65.1')process.exit(1)"
       - name: Compile Windows x64 NSIS installer
         working-directory: upstream/showcase/tauri
         shell: bash
