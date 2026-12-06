@@ -12,8 +12,8 @@ jobs:
     timeout-minutes: 85
     env:
       GH_TOKEN: ${{ github.token }}
-      BUILD_RUN: '47618250040'
-      BUILD_COMMIT: '8b9acc3d5c9a86278735321e2d1bbc108eec38ef'
+      BUILD_RUN: '47619265318'
+      BUILD_COMMIT: 'f5490f8ad686c90d1069f3592e50f2a8fb3e80f8'
     steps:
       - name: Wait for the exact candidate
         run: |

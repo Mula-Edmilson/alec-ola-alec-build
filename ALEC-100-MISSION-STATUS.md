@@ -72,3 +72,5 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 
 - A revisão `8b9acc3` passou 32 testes de núcleo, 16 de integração e o ensaio real de PDF → DOCX no Windows. [CI Windows da Continuação III](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47618250053).
 - [Matriz de requisitos e limitações](ALEC-REQUIREMENTS-MATRIX.md) · [Protocolo de recursos do Latitude](ALEC-RESOURCE-PROTOCOL.md).
+
+- A verificação no Latitude 5420 confirmou a existência de Chrome e VLC nos App Paths. A revisão `f5490f8` corrige os literais do registo e testa o catálogo em Windows com uma instalação real de navegador. A medição no Dell continua pendente, com CIM inacessível à sessão restrita e sem ambos os binários no ambiente local. [Build Windows corrigido](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265318) · [CI de integração actualizada](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265327).
