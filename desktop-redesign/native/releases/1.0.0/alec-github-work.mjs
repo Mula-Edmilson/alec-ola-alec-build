@@ -1,7 +1,7 @@
 // Restricted GitHub write broker. Never executes remote text or merges a PR.
 // The host owns the scope, credential, test workflow and local receipt journal.
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdirSync,readFileSync,writeFileSync,renameSync,rmSync,openSync,closeSync,fsyncSync} from 'node:fs';
+import {mkdirSync,readFileSync,readdirSync,writeFileSync,renameSync,rmSync,openSync,closeSync,fsyncSync} from 'node:fs';
 import {join} from 'node:path';
 import {createGitHubRepositoryScope,normalizeGitHubFileReceipt} from './alec-github-reader.mjs';
 const SHA=/^[a-f0-9]{40}$/u, ID=/^[a-f0-9]{32}$/u;
@@ -52,11 +52,12 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
   let busy=false;
   const target=gitHubWriteCredentialTarget(scope);
   const scopeDigest=hash(JSON.stringify(scope));
+  const journal=join(root,scopeDigest),MAX_RECEIPTS=128;
   const check=signal=>{signal?.throwIfAborted();if(authorize()!==true)fail('github_write_not_authorized');};
   const validId=id=>{if(typeof id!=='string'||!ID.test(id))fail('github_write_invalid_id');return id;};
   const pathApproved=path=>{safePath(path);if(!scope.files.includes(path))fail('github_write_file_not_approved');return path;};
   function load(id){
-    const file=join(root,validId(id)+'.json');let text;
+    const file=join(journal,validId(id)+'.json');let text;
     try{text=readFileSync(file,'utf8');}catch{fail('github_write_receipt_unavailable');}
     if(Buffer.byteLength(text)>8192)fail('github_write_receipt_invalid');
     const data=JSON.parse(text),r=data.record;
@@ -66,14 +67,21 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
     return r;
   }
   function save(r){
-    mkdirSync(root,{recursive:true,mode:0o700});
-    const file=join(root,r.id+'.json'),temp=file+'.'+randomUUID()+'.tmp';
+    mkdirSync(journal,{recursive:true,mode:0o700});
+    const file=join(journal,r.id+'.json'),temp=file+'.'+randomUUID()+'.tmp';
     const data=JSON.stringify({record:r,checksum:hash(JSON.stringify(r))});
     let fd;try{fd=openSync(temp,'wx',0o600);writeFileSync(fd,data,'utf8');fsyncSync(fd);closeSync(fd);fd=undefined;renameSync(temp,file);}
     finally{if(fd!==undefined)closeSync(fd);rmSync(temp,{force:true});}
     return r;
   }
   function stage(r,next,extra={}){return save({...r,...extra,stage:next});}
+  function records(){
+    let files;try{files=readdirSync(journal);}catch(error){if(error.code==='ENOENT')return [];throw error;}
+    const ids=files.filter(name=>/^[a-f0-9]{32}\.json$/u.test(name));
+    if(ids.length>MAX_RECEIPTS)fail('github_write_journal_limit');
+    return ids.map(name=>load(name.slice(0,-5)));
+  }
+  function list(signal){check(signal);return records().map(view);}
   async function session(signal,operation){
     check(signal);if(busy)fail('github_write_busy');busy=true;
     try{
@@ -137,6 +145,12 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
       if(await branchRef(api,scope.base)!==baseSha)fail('github_write_base_changed');
       const original=await fileAt(api,path,baseSha),digest=blob(content);
       if(digest===original.sha)fail('github_write_no_change');
+      const existing=records();
+      const duplicate=existing.find(r=>r.baseSha===baseSha&&r.path===path&&r.blob===digest);
+      // A repeated proposal is only a receipt lookup, including after restart.
+      // Never resend the branch or commit write when the outcome is uncertain.
+      if(duplicate)return {...view(duplicate),reused:true};
+      if(existing.length>=MAX_RECEIPTS)fail('github_write_journal_limit');
       const id=randomUUID().replace(/-/gu,'');
       let r=save({id,scope:scopeDigest,repository:scope.repository,base:scope.base,baseSha,path,branch:'alec/'+id,blob:digest,commit:null,stage:'prepared',pr:null});
       audit({id,action:'github_proposal_prepared',repository:r.repository,path,digest});
@@ -174,10 +188,15 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
     const initial=load(id);
     return session(signal,async api=>{
       let r=load(id);
-      if(r.stage==='branch_uncertain'&&await branchRef(api,r.branch)===r.commit)r=stage(r,'branch_verified');
+      if(r.stage==='branch_uncertain'){
+        let actual;
+        try{actual=await branchRef(api,r.branch);}catch(error){if(error?.message==='github_write_http_404')return view(r);throw error;}
+        if(actual!==r.commit)fail('github_write_branch_changed');
+        r=stage(r,'branch_verified');
+      }
       if(r.stage==='pr_uncertain'){
         const prs=await api('GET','/pulls?state=all&head='+encodeURIComponent(scope.repository.split('/')[0]+':'+r.branch)+'&base='+encodeURIComponent(r.base)+'&per_page=20');
-        const match=Array.isArray(prs)&&prs.find(x=>x.head?.sha===r.commit&&x.head.ref===r.branch&&x.base?.ref===r.base&&sameRepo(x.head.repo?.full_name,r.repository)&&sameRepo(x.base.repo?.full_name,r.repository)&&Number.isSafeInteger(x.number));
+        const match=Array.isArray(prs)&&prs.find(x=>x.draft===true&&x.head?.sha===r.commit&&x.head.ref===r.branch&&x.base?.ref===r.base&&sameRepo(x.head.repo?.full_name,r.repository)&&sameRepo(x.base.repo?.full_name,r.repository)&&Number.isSafeInteger(x.number));
         if(match)r=stage(r,'pr_verified',{pr:match.number});
       }
       if(!['branch_verified','pr_verified','pr_uncertain'].includes(r.stage))return view(r);
@@ -203,5 +222,23 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
       return {...view(r),ci};
     });
   }
-  return Object.freeze({read,propose,inspect,draftPr});
+  async function diagnose(id,signal){
+    load(id);
+    return session(signal,async api=>{
+      const r=load(id),ci=await checkRun(api,r);
+      if(ci.runId===null)return {...view(r),ci,jobs:[]};
+      const result=await api('GET','/actions/runs/'+ci.runId+'/jobs?per_page=50');
+      if(!Array.isArray(result.jobs)||result.jobs.length>50||!Number.isSafeInteger(result.total_count)||result.total_count!==result.jobs.length)fail('github_write_jobs_unverified');
+      const safeLabel=v=>{if(typeof v!=='string'||v.length>160||/[\p{C}]/u.test(v))fail('github_write_jobs_unverified');return v;};
+      const state=v=>{if(!['queued','in_progress','completed','waiting','requested','pending'].includes(v))fail('github_write_jobs_unverified');return v;};
+      const conclusion=v=>{if(v!==null&&!['success','failure','cancelled','skipped','neutral','timed_out','action_required','stale','startup_failure'].includes(v))fail('github_write_jobs_unverified');return v;};
+      const jobs=result.jobs.map(j=>{
+        if(j.run_id!==ci.runId||j.head_sha!==r.commit||!Number.isSafeInteger(j.id)||!Array.isArray(j.steps)||j.steps.length>100)fail('github_write_jobs_unverified');
+        return {id:j.id,name:safeLabel(j.name),status:state(j.status),conclusion:conclusion(j.conclusion),
+          failedSteps:j.steps.filter(x=>['failure','timed_out','cancelled'].includes(x.conclusion)).map(x=>({name:safeLabel(x.name),conclusion:conclusion(x.conclusion)}))};
+      });
+      return {...view(r),ci,jobs,externalData:true};
+    });
+  }
+  return Object.freeze({list,read,propose,inspect,diagnose,draftPr});
 }

@@ -31,6 +31,7 @@ function setup(t){
     if(s==='/git/commits'&&o.method==='POST')return ok({sha:commit});
     if(s==='/git/refs'&&o.method==='POST'){ref=body.ref.slice(11);if(loseRef)throw Error('response lost');return ok({ref:body.ref,object:{sha:commit}});}
     if(s==='/actions/workflows/123/runs')return ok({workflow_runs:runState==='waiting'?[]:[{id:12,workflow_id:wrongRun?999:123,head_sha:commit,head_branch:ref,repository:{full_name:repository},head_repository:{full_name:repository},event:'push',status:'completed',conclusion:runState}]});
+    if(s==='/actions/runs/12/jobs')return ok({total_count:1,jobs:[{id:13,run_id:12,head_sha:commit,name:'Tests',status:'completed',conclusion:runState,steps:[{name:'Run unit tests',conclusion:runState}]}]});
     if(s==='/pulls'){
       if(o.method==='GET')return ok(pr?[pr]:[]);
       pr={number:5,draft:true,head:{sha:commit,ref,repo:{full_name:repository}},base:{ref:base,repo:{full_name:repository}}};
@@ -47,6 +48,9 @@ test('pinned scope, exact tree diff, new branch, trusted CI and draft PR; never 
   const r=await g.propose({path,baseSha,content});assert.match(r.branch,/^alec\/[a-f0-9]{32}$/);assert.equal(r.commit,commit);
   await assert.rejects(g.draftPr(r.id),/tests_not_approved/);
   f.run('failure');assert.equal((await g.inspect(r.id)).ci.state,'failed');
+  const diagnostic=await g.diagnose(r.id);
+  assert.deepEqual(diagnostic.jobs[0].failedSteps,[{name:'Run unit tests',conclusion:'failure'}]);
+  assert.equal(diagnostic.externalData,true);
   f.run('success');f.wrongRun(true);await assert.rejects(g.draftPr(r.id),/tests_not_approved/);
   f.wrongRun(false);const result=await f.open().draftPr(r.id);
   assert.equal(result.pr,5);assert.equal(result.stage,'pr_verified');
@@ -69,6 +73,9 @@ test('lost write response is reconciled by reads after restart, never blindly re
   const f=setup(t),g=f.open();f.loseRef(true);
   await assert.rejects(g.propose({path,baseSha,content}),/transport_unconfirmed/);
   const id=f.events[0].id;
+  assert.equal(f.open().list()[0].id,id);
+  const duplicate=await f.open().propose({path,baseSha,content});
+  assert.equal(duplicate.id,id);assert.equal(duplicate.reused,true);assert.equal(duplicate.stage,'branch_uncertain');
   const r=await f.open().inspect(id);assert.equal(r.stage,'branch_verified');
   f.run('success');f.losePR(true);
   await assert.rejects(g.draftPr(id),/transport_unconfirmed/);

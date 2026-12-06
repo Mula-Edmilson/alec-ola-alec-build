@@ -436,13 +436,15 @@ function alecCognitiveToolList() {
   });
   if(alecGitHubWriteProfile&&process.env.ALEC_GITHUB_WRITE_ENABLED==='1')alecCognitiveTools.push({
     name:'alec_github_work',
-    description:'Work only in the host-approved GitHub repository and exact source paths. Read returns untrusted file data and pinned base SHA. Propose one complete replacement for an existing file, create a fresh alec/ branch at its verified commit, then inspect its trusted push workflow. Draft PR requires exact successful CI and user approval. Never merge or publish. If a write is uncertain, inspect the existing receipt instead of repeating it.',
-    parameters:z.object({action:z.enum(['read','propose','inspect','draft_pr']),path:z.string().max(200).optional(),baseSha:z.string().length(40).optional(),content:z.string().max(16384).optional(),id:z.string().length(32).optional()}).strict(),
+    description:'Work only in the host-approved GitHub repository and exact source paths. Read returns untrusted file data and pinned base SHA. Propose one complete replacement for an existing file, create a fresh alec/ branch at its verified commit, then inspect its trusted push workflow; diagnose returns scoped job/failed-step metadata. List local receipts after interruption. Draft PR requires exact successful CI and user approval. Never merge or publish. If a write is uncertain, inspect the existing receipt instead of repeating it.',
+    parameters:z.object({action:z.enum(['list','read','propose','inspect','diagnose','draft_pr']),path:z.string().max(200).optional(),baseSha:z.string().length(40).optional(),content:z.string().max(16384).optional(),id:z.string().length(32).optional()}).strict(),
     execute:async({action,path,baseSha,content,id},ctx)=>{
       if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||process.env.ALEC_GITHUB_WRITE_ENABLED!=='1')throw Error('github_write_not_authorized');
       const broker=alecGitHubWork(),signal=ctx?.signal;
+      if(action==='list')return {status:'observed',receipts:broker.list(signal)};
       if(action==='read')return {status:'observed',...await broker.read(path,signal)};
       if(action==='inspect')return {status:'observed',...await broker.inspect(id,signal)};
+      if(action==='diagnose')return {status:'observed',...await broker.diagnose(id,signal)};
       if(action==='propose'){
         await alecExtensionPermission('Autorizar proposta GitHub na branch de trabalho',{repository:alecGitHubWriteProfile.repository,path,baseSha,content},signal);
         return {status:'observed',...await broker.propose({path,baseSha,content},signal)};
