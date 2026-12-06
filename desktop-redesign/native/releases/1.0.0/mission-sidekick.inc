@@ -1,6 +1,8 @@
 let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;
 const alecMcpProfileAtStartup=process.env.ALEC_APPROVED_MCP_PROFILE;
 let alecMcpConnection;
+const alecGitHubReposAtStartup=process.env.ALEC_APPROVED_GITHUB_REPOS;
+let alecGitHubReader;
 const alecInstalledApps=createApplicationCatalog();
 const alecDemonstration=createDemonstrationRecorder();
 const alecFocusDemonstration=createDemonstrationRecorder({operation:'focus'});
@@ -224,6 +226,21 @@ function alecCognitiveToolList() {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
       alecMcpConnection ??= createApprovedMcpClient(readApprovedMcpProfile(alecMcpProfileAtStartup));
       return { status: 'observed', ...await alecMcpConnection.discover(ctx?.signal) };
+    },
+  });
+  if (alecGitHubReposAtStartup) alecCognitiveTools.push({
+    name: 'alec_github_inspect',
+    description: 'Read repository, branch or workflow run metadata from a GitHub repository approved locally. The tool reads public metadata and does not modify GitHub.',
+    parameters: z.object({ action: z.enum(['repository','branch','workflow']), repository: z.string().max(140),
+      branch: z.string().max(240).optional(), runId: z.number().int().positive().optional() }),
+    execute: async ({ action, repository, branch, runId }, ctx) => {
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      if (Buffer.byteLength(alecGitHubReposAtStartup) > 8192) throw Error('invalid_github_allowlist');
+      alecGitHubReader ??= createApprovedGitHubReader(JSON.parse(alecGitHubReposAtStartup));
+      const result = action === 'branch' ? await alecGitHubReader.branch(repository, branch, ctx?.signal)
+        : action === 'workflow' ? await alecGitHubReader.workflowRun(repository, runId, ctx?.signal)
+          : await alecGitHubReader.repository(repository, ctx?.signal);
+      return { status: 'observed', ...result };
     },
   });
   return alecCognitiveTools;
