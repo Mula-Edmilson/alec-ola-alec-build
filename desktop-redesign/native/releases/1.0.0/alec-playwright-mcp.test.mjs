@@ -18,7 +18,8 @@ test('official Microsoft MCP serves a real Chromium page through stdio', { timeo
   });
   try {
     const origin = 'http://127.0.0.1:' + local.address().port;
-    const config = { cli: process.env.ALEC_PLAYWRIGHT_MCP_CLI, browser: process.env.ALEC_PLAYWRIGHT_MCP_BROWSER };
+    const config = { cli: process.env.ALEC_PLAYWRIGHT_MCP_CLI, browser: process.env.ALEC_PLAYWRIGHT_MCP_BROWSER,
+      bundled: process.env.ALEC_PLAYWRIGHT_MCP_BUNDLED === '1' };
     assert.throws(() => createPlaywrightMcpObserver({ ...config, page: 'https://example.invalid/' }), /invalid_playwright_mcp_page/);
     const observer = createPlaywrightMcpObserver({ ...config, page: origin + '/proof' });
     const types = await observer.discover();

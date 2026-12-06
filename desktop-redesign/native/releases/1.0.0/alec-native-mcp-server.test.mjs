@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import * as z from 'zod/v4';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { createNativeMcpEndpoint } from '../alec-native-mcp-server.mjs';
+import { createNativeMcpEndpoint, createNativeMcpReadTools } from '../alec-native-mcp-server.mjs';
+import { createMemory } from '../alec-adaptive-memory.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 
 test('native MCP HTTP authenticates, reports a real local mission and revokes the tool', async () => {
@@ -82,6 +83,38 @@ test('native MCP stdio uses an actual child process and requires a trusted host'
     assert.deepEqual(JSON.parse(receipt.content[0].text), { alive: true });
   } finally {
     await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('Native MCP memory scope excludes unshared and revoked entries from a real stored profile', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'alec-native-mcp-memory-'));
+  const secret = randomBytes(32).toString('base64url');
+  const file = path.join(directory, 'adaptive-memory.json');
+  const memory = createMemory(file);
+  const [shared] = memory.propose('note', 'Alec integration fixture', 'panel').entries;
+  memory.review(shared.id, 'approved');
+  const unshared = memory.propose('note', 'Other integration fixture', 'panel').entries.find(entry => entry.id !== shared.id);
+  memory.review(unshared.id, 'approved');
+  const endpoint = createNativeMcpEndpoint({
+    tools: createNativeMcpReadTools({ getMemory: () => createMemory(file), allowedMemoryIds: [shared.id] }),
+    authorize: tool => tool === 'memory_read',
+  });
+  const listener = await endpoint.listen({ port: 0, secret });
+  const client = new Client({ name: 'native-mcp-memory', version: '1.0.0' });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(listener.url), {
+      requestInit: { headers: { authorization: 'Bearer ' + secret } },
+    }));
+    const call = id => client.callTool({ name: 'memory_read', arguments: { id } });
+    const allowed = await call(shared.id);
+    assert.deepEqual(JSON.parse(allowed.content[0].text), { id: shared.id, category: 'note', text: shared.text });
+    assert.equal((await call(unshared.id)).isError, true);
+    memory.review(shared.id, 'disabled');
+    assert.equal((await call(shared.id)).isError, true);
+  } finally {
+    await client.close();
+    await listener.close();
     await rm(directory, { recursive: true, force: true });
   }
 });

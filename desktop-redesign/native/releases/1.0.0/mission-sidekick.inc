@@ -14,7 +14,8 @@ function alecMcpPanelData(){
   catch{return {servers:[],unavailable:true};}
 }
 const alecPlaywrightProfileAtStartup={
-  cli:process.env.ALEC_PLAYWRIGHT_MCP_CLI,browser:process.env.ALEC_PLAYWRIGHT_MCP_BROWSER,
+  cli:process.env.ALEC_PLAYWRIGHT_MCP_CLI,
+  browser:process.env.ALEC_PLAYWRIGHT_MCP_BROWSER,
   page:process.env.ALEC_PLAYWRIGHT_MCP_PAGE,
 };
 let alecPlaywrightObserver;
@@ -140,6 +141,8 @@ function alecMaybeStartNativeMcp() {
     authorize: name => allowed.has(name) && alecMissionAuthorized(),
     audit: event => logLine('alec_native_mcp', event),
     tools: [
+      ...createNativeMcpReadTools({ getWindowsOperations:alecMissionOperations, getMemory:alecMemory,
+        allowedMemoryIds:(process.env.ALEC_NATIVE_MCP_MEMORY_IDS ?? '').split(',') }),
       {
         name: 'mission_list', description: 'List mission identifiers and execution state.',
         execute: () => alecMissions().list().slice(0, 32).map(({id,state}) => ({id,state})),
@@ -297,13 +300,17 @@ function alecCognitiveToolList() {
       return { status: 'observed', ...await alecMcpGateway().readReceipt(server, tool, ctx?.signal) };
     },
   });
-  if (Object.values(alecPlaywrightProfileAtStartup).every(Boolean)) alecCognitiveTools.push({
+  if (alecPlaywrightProfileAtStartup.page) alecCognitiveTools.push({
     name: 'alec_playwright_mcp_observe',
     description: 'Read a snapshot of the single locally approved loopback page through Microsoft Playwright MCP and return its evidence digest.',
     parameters: z.object({}).strict(),
     execute: async (_, ctx) => {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
-      alecPlaywrightObserver??=createPlaywrightMcpObserver(alecPlaywrightProfileAtStartup);
+      const supplied=alecPlaywrightProfileAtStartup.cli;
+      alecPlaywrightObserver??=createPlaywrightMcpObserver({
+        ...alecPlaywrightProfileAtStartup,bundled:!supplied,
+        cli:supplied||alecNativeFileUrlPath(new URL('../agent-runtime/node_modules/playwright-core/cli.js',import.meta.url)),
+      });
       const {server,sha256}=await alecPlaywrightObserver.observe(ctx?.signal);
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
       logLine('alec_playwright_mcp',{status:'observed',sha256});

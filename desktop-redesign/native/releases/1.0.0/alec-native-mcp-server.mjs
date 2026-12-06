@@ -11,6 +11,36 @@ const SECRET = /^[A-Za-z0-9_-]{43,128}$/u;
 const MAX_BODY = 24_576;
 const deny = { isError: true, content: [{ type: 'text', text: 'Operation unavailable or unauthorized.' }] };
 
+export function createNativeMcpReadTools({ getWindowsOperations, getMemory, allowedMemoryIds }) {
+  const memoryScope = new Set(allowedMemoryIds);
+  return [
+    {
+      name: 'windows_app_state',
+      description: 'Verify whether a supported Windows application has a visible window.',
+      schema: z.object({ application: z.string().min(1).max(80) }).strict(),
+      execute: async ({ application }, signal) => {
+        const operation = getWindowsOperations().verify_application;
+        const args = operation.normalize({ app: application });
+        const bounded = signal ? AbortSignal.any([signal, AbortSignal.timeout(7_000)]) : AbortSignal.timeout(7_000);
+        const visible = await operation.verify(args, bounded);
+        return { application: args.app, visible: visible === true };
+      },
+    }, {
+      name: 'memory_read',
+      description: 'Read one currently approved local memory entry explicitly shared by the host.',
+      schema: z.object({ id: z.string().uuid() }).strict(),
+      execute: ({ id }) => {
+        if (!memoryScope.has(id)) throw Error('native_memory_not_approved');
+        const data = getMemory().snapshot();
+        if (data.problem || data.conflictIds?.includes(id)) throw Error('native_memory_unavailable');
+        const entry = data.entries.find(e => e.id === id && e.status === 'approved');
+        if (!entry) throw Error('native_memory_not_approved');
+        return { id: entry.id, category: entry.category, text: entry.text };
+      },
+    },
+  ];
+}
+
 export function createNativeMcpEndpoint({ tools, authorize, audit = () => {} }) {
   const names = new Set();
   for (const tool of tools) {

@@ -71,6 +71,15 @@ jobs:
           $env:ALEC_PLAYWRIGHT_MCP_CLI = Join-Path $root 'cli.js'
           node --test upstream/showcase/tauri/sidecar/test/alec-playwright-mcp.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Microsoft Playwright MCP integration failed' }
+          $localRuntime = Join-Path $env:RUNNER_TEMP 'alec-playwright-agent-runtime'
+          New-Item -ItemType Directory -Path $localRuntime -Force | Out-Null
+          Copy-Item desktop-redesign/native/agent-runtime-package.json (Join-Path $localRuntime 'package.json')
+          npm install --prefix $localRuntime --omit=dev --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the Playwright runtime bundled by ALEC' }
+          $env:ALEC_PLAYWRIGHT_MCP_CLI = Join-Path $localRuntime 'node_modules/playwright-core/cli.js'
+          $env:ALEC_PLAYWRIGHT_MCP_BUNDLED = '1'
+          node --test upstream/showcase/tauri/sidecar/test/alec-playwright-mcp.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled Playwright MCP integration failed' }
       - name: Verify actual PDF and DOCX mission
         shell: bash
         run: |
