@@ -1,6 +1,6 @@
 # Matriz de requisitos — ALEC 1.0.0
 
-A revisão `1c46da0044a0d0b00bc5356a433940d590f0273f` passou a [integração Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47634228028). Os ficheiros de missão `alec-*.mjs` abaixo estão em `desktop-redesign/native/releases/1.0.0/`.
+A revisão `c67a2d16e3ff587766a09986e402aa956a14119e` passou a [integração Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47635540432) e a [compilação e instalação internas x64](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47635540533). Os ficheiros de missão `alec-*.mjs` abaixo estão em `desktop-redesign/native/releases/1.0.0/`.
 
 | Critério | Implementação e teste | Estado e limitação |
 | --- | --- | --- |
