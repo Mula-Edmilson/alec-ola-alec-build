@@ -171,3 +171,7 @@ Base 31e6a8a com integração e compilação aprovadas. Índice local persistent
 ## Continuação — Unified Intelligence
 
 Base 8bd4ca7 aprovada. Correcção de escopo do contador no tratamento de falhas, política de fallback de uma tentativa com alternativa configurada e capaz, bloqueio depois de eventos de texto ou ferramenta, vinculação a sessão/rota e consulta explícita de checkpoints sem IA. Quatro testes novos submetidos à CI. Não prova fornecedor externo real ou troca do transporte de áudio Live. Sem publicação.
+
+## QA — início e migração instalada
+
+Base dc857f3 aprovada. Reconciliação de evidências da Sandbox, Auto-Heal, GitHub e Unified Intelligence. O teste de upgrade anterior não corria na branch sem chave de updater; adicionada prova de instalação real sobre 0.8.5 oficial, perfil legado v1 com memória aprovada/pendente/desactivada e SKILL.md, bytes antes/depois, arranque e reinício do Desktop e identidade cognitiva. Novo resultado pendente; ainda não é migração 1.0.0 final nem prova de recuperação interrompida no Desktop. Não publicar.

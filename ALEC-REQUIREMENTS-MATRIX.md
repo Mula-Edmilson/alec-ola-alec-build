@@ -68,17 +68,17 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 04 | Parcial · gate de receitas declarativas |
 | 05 | Parcial · replay de capacidades pré-existentes |
 | 06 | Parcial · geração local e persistência de competências restritas implementadas; prova da reutilização no Desktop após reinício pendente. |
-| 07 | Parcial · reparação delimitada e recuperação de corrupção com prova OS antes de restaurar o estado activo; ensaio de falha real e manutenção assíncrona submetidos à CI. Falta autocorrecção de código geral e prova no Desktop. |
-| 08 | Parcial · rollback restrito com prova OS prévia, verificação de geração, revogação e recuperação de candidato interrompido; nova CI pendente. Falta código geral e aceitação no Desktop. |
+| 07 | Parcial · reparação delimitada; recuperação automática de ficheiro corrupto com prova OS aprovada ([9b8b5b5](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47695110370)). Falta autocorrecção de código geral e prova no Desktop. |
+| 08 | Parcial · rollback restrito com prova OS prévia aprovada e testes de recuperação interrompida, geração e revogação ([CI](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47695110375)). Falta código geral e aceitação no Desktop. |
 | 09 | Parcial · Gateway comum, cofre DPAPI e Playwright oficial verificados em Windows. Falta validar o servidor GitHub MCP autorizado e o painel no Desktop instalado. |
-| 10 | Parcial · broker REST de escrita separado com âmbito local, branch nova, commit verificado, CI exacta, PR draft e reconciliação de efeitos incertos; testes unitários submetidos à CI. Falta ensaio autenticado real em repositório autorizado e GitHub MCP oficial. |
+| 10 | Parcial · broker REST delimitado e diagnóstico, [testes de transporte controlado aprovados](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47697544369). Falta ensaio autenticado real em repositório autorizado e GitHub MCP oficial. |
 | 11 | Parcial · composição de leitura no motor partilhado com verificação local, MCP e GitHub; falta aceitação no Desktop e a integração de escrita autorizada |
 | 12 | Parcial · execução partilhada e Live controlado |
-| 13 | Bloqueado · índice cognitivo local e registo partilhado aprovados (8bd4ca7); fallback delimitado e consulta local sem modelo submetidos à CI. Falta prova de dois fornecedores reais, continuidade durante troca e rede IA efectivamente desligada no Desktop. |
+| 13 | Bloqueado · índice cognitivo local e registo partilhado aprovados; fallback delimitado e consulta local sem modelo [testados em CI](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47702527489). Falta prova de dois fornecedores reais, continuidade durante troca e rede IA efectivamente desligada no Desktop. |
 | 14 | Parcial · manutenção opt-in de competências restritas com temporizador e rollback em ficheiros reais; falta provar o ciclo no Desktop instalado e proactividade geral. |
 | 15 | Parcial · servidor autenticado, exposição de competências restritas e revogação persistente implementadas; ensaio MCP na nova CI e aceitação Desktop pendentes. |
 | 16 | Parcial · observação de foco UIA |
-| 17 | Bloqueado · migração e recuperação de versões evolutivas |
+| 17 | Bloqueado · teste novo de instalação sobre 0.8.5 oficial com perfil sintético no caminho normal, hash e reabertura do Desktop submetido à CI. Migração final 1.0.0 e recuperação instalada de missão/activação interrompida ainda pendentes. |
 | 18 | Parcial · testes Windows e roteiro físico já disponíveis |
 | 19 | Bloqueado · gates funcionais e autorização de assinatura |
 
@@ -127,3 +127,7 @@ Base 31e6a8a: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-buil
 ### Unified Intelligence — continuação
 
 Base 8bd4ca7: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47700166215) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47700166189) aprovadas. Corrige o acesso fora de âmbito a use.tools no tratamento de erros; limita a transição automática a uma alternativa previamente configurada e apta, antes de texto/turno/ferramentas, com ticket de rota/sessão de curta duração e nova verificação. A consulta local explícita do estado de missões não precisa de modelo. Mantém o modo único, bloqueios de imagens/pedidos remotos e estado persistente. Provas reais de fornecedores e Desktop pendentes.
+
+### QA — reconciliação e migração
+
+Base dc857f3: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47702527489) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47702527339) aprovadas. O teste de instalação anterior condicionado à chave do updater não cobria esta branch. A nova prova usa o instalador oficial 0.8.5 verificado pelo SHA-256 já fixado; cria perfil sintético representativo no caminho normal do utilizador descartável do runner, sem sobrescrever dados, instala a integração, compara bytes de settings, memória e skill, abre o Desktop e reinicia com recibo visual novo, verifica memória/skill e identidade cognitiva. A nova CI está pendente. Não altera o limiar de aceitação nem substitui migração final e testes físicos. A versão interna permanece 0.8.5, sem assinatura ou publicação.

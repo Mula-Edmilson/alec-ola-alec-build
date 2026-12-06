@@ -32,3 +32,7 @@
 - A medição Win32 foi verificada num processo de ensaio no Latitude 5420. Os resultados dessa execução verificam o colector. A campanha comparável de CPU, RAM e latência do ALEC nas duas versões continua pendente.
 
 - A criação de missões documentais no painel foi exercitada com o JavaScript gerado em Chromium. A execução a partir desse formulário no WebView instalado continua por validar.
+
+## QA após dc857f3
+
+As implementações restritas do Skill Forge, AppContainer e Auto-Heal passaram os ensaios Windows; o broker GitHub passou transporte controlado; o índice cognitivo e fallback delimitado passaram CI. Nenhuma destas provas certifica código geral, dois fornecedores reais, voz física ou todos os 19 critérios. O teste de migração da integração agora é obrigatório nesta branch e verifica instalação/arranque/reinício com perfil legado sintético, mas aguarda execução. A migração do binário final assinado, retoma de uma missão interrompida no Desktop e recuperação de activação interrompida no produto permanecem pendentes.
