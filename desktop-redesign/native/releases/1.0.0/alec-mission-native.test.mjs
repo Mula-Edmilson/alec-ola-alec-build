@@ -32,6 +32,19 @@ test('same mission verifies a real local file through the Normal and Live native
     const { tools } = createTools({ allowActions: () => true, skipAllow: () => true,
       workdir: root, userName: 'fixture', ui: () => {}, ask: async () => 'Allow', openUrl: () => {},
       onCommitments: () => {}, showList: () => {}, fmtWhen: () => '', commitmentsText: () => '' });
+    let pauseAfterRead = null;
+    const readTool = tools.find(tool => tool.name === 'read_file');
+    const nativeRead = readTool.execute;
+    readTool.execute = async (args, ctx) => {
+      const result = await nativeRead(args, ctx);
+      if (pauseAfterRead?.path === args.path) {
+        const { entered, release } = pauseAfterRead;
+        pauseAfterRead = null;
+        entered.resolve();
+        await release.promise;
+      }
+      return result;
+    };
     const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills }; }');
     const scope = { process, alecContext: { getStore: () => undefined }, config: { allowActions: true },
@@ -77,6 +90,31 @@ test('same mission verifies a real local file through the Normal and Live native
       const replay = alecMissionSkills().replay(recipe.id);
       await alecMissions().start(replay.id).finished;
       assert.equal((await complete(replay.id)).steps[0].state, 'verified');
+      const nextFile = path.join(root, 'second-evidence.txt');
+      await writeFile(nextFile, text);
+      const checkpointed = alecMissions().create('Pause between real file reads', [
+        missionArgs.steps[0],
+        { id: 'verify-next', operation: 'verify_text_file', args: { path: nextFile, sha256 }, dependsOn: ['verify'] },
+      ]);
+      const entered = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      pauseAfterRead = { path: file, entered, release };
+      const run = alecMissions().start(checkpointed.id);
+      try {
+        await Promise.race([entered.promise, run.finished.then(() => { throw Error('Read completed before pause'); })]);
+        live.beginObjective();
+        const paused = await live.call({ id: 'live-pause', name: 'alec_mission', args: { action: 'pause', id: checkpointed.id } });
+        assert.equal(paused.status, 'native_result');
+        assert.equal(JSON.parse(paused.result.output).mission.pauseRequested, true);
+      } finally {
+        release.resolve();
+      }
+      await run.finished;
+      const pausedState = alecMissions().status(checkpointed.id);
+      assert.equal(pausedState.state, 'paused');
+      assert.deepEqual(pausedState.steps.map(step => step.state), ['verified', 'pending']);
+      await normal.execute({ action: 'start', id: checkpointed.id }, { ...ctx, toolCallId: 'normal-resume' });
+      assert.deepEqual((await complete(checkpointed.id)).steps.map(step => step.state), ['verified', 'verified']);
       await writeFile(file, 'changed');
       const nextCtx = { signal: new AbortController().signal, toolCallId: 'normal-2' };
       const changed = await normal.execute(missionArgs, nextCtx);

@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
 import { win32 as path } from 'node:path';
 
@@ -44,7 +46,90 @@ function extract(pages) {
   return entries;
 }
 
-export function createDocumentMissionOperations(invoke) {
+// Use the native object model of each visible Word document window. This does not launch Word.
+const WORD_OBSERVATION = Buffer.from(`
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+$expected = [IO.Path]::GetFullPath([Console]::In.ReadToEnd())
+$word = @(Get-Process -Name WINWORD -ErrorAction SilentlyContinue)
+if (!$word.Count) { exit 0 }
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class AlecWordWindows {
+    private delegate bool Visit(IntPtr window, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(Visit visit, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, Visit visit, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr window);
+    [DllImport("oleacc.dll")]
+    private static extern int AccessibleObjectFromWindow(IntPtr window, uint id, ref Guid iid,
+        [MarshalAs(UnmanagedType.IDispatch)] out object accessible);
+
+    public static IntPtr[] VisibleDocumentWindows(int[] processes) {
+        var wordProcesses = new HashSet<int>(processes);
+        var windows = new List<IntPtr>();
+        EnumWindows((top, data) => {
+            int process;
+            GetWindowThreadProcessId(top, out process);
+            if (!wordProcesses.Contains(process) || !IsWindowVisible(top) || IsIconic(top)) return true;
+            EnumChildWindows(top, (child, unused) => {
+                var name = new StringBuilder(32);
+                GetClassName(child, name, name.Capacity);
+                if (name.ToString() == "_WwG" && IsWindowVisible(child)) windows.Add(child);
+                return windows.Count < 128;
+            }, IntPtr.Zero);
+            return windows.Count < 128;
+        }, IntPtr.Zero);
+        return windows.ToArray();
+    }
+
+    public static object DocumentWindow(IntPtr handle) {
+        var dispatch = new Guid("00020400-0000-0000-C000-000000000046");
+        object window;
+        const uint nativeObjectModel = 0xFFFFFFF0;
+        return AccessibleObjectFromWindow(handle, nativeObjectModel, ref dispatch, out window) == 0 ? window : null;
+    }
+}
+'@
+foreach ($handle in [AlecWordWindows]::VisibleDocumentWindows([int[]] $word.Id)) {
+  try {
+    $window = [AlecWordWindows]::DocumentWindow($handle)
+    if (!$window) { continue }
+    $actual = [string] $window.Document.FullName
+    if ([string]::Equals($actual, $expected, [StringComparison]::Ordinal)) {
+      [Console]::Write('verified')
+      exit 0
+    }
+  } catch { continue }
+}
+`, 'utf16le').toString('base64');
+
+async function observeWordDocument(file, signal) {
+  if (process.platform !== 'win32' || !process.env.SystemRoot) return false;
+  const executable = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return new Promise(resolve => {
+    const worker = execFile(executable, ['-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', WORD_OBSERVATION], {
+      signal, windowsHide: true, timeout: 4000, maxBuffer: 8192,
+    }, (error, stdout) => resolve(!error && stdout === 'verified'));
+    worker.stdin?.on('error', () => {});
+    worker.stdin?.end(file, 'utf8');
+  });
+}
+
+export function createDocumentMissionOperations(invoke, { observeWord = observeWordDocument } = {}) {
   async function readPdf(file, signal) {
     const pages = [];
     let total;
@@ -137,20 +222,22 @@ export function createDocumentMissionOperations(invoke) {
     open_word_review: {
       effect: true, normalize: input, inputs: a => [a.from], inputOperation: 'create_word_summary',
       async execute({ from }, signal, previous) {
-        await invoke('open', { target: previous[from].path, app: 'winword.exe' }, signal);
+        const target = localPath(previous[from].path, '.docx');
+        const access = json(await invoke('alec_document_access', { path: target }, signal));
+        if (access?.authorized !== true) throw Error('mission_word_access_unverified');
+        if (!await observeWord(target, signal)) await invoke('open', { target, app: 'winword.exe' }, signal);
       },
       async verify({ from }, signal, previous) {
-        const base = path.basename(previous[from].path, '.docx').toLowerCase();
-        if (/[\r\n]/.test(base)) return false;
-        const result = await invoke('list_windows', {}, signal);
-        if (typeof result !== 'string') return false;
-        const matches = result.split(/\r?\n/).filter(line => {
-          const match = /^\s*window:\d+\s+(?:Microsoft Word|Word|WINWORD(?:\.EXE)?)\s+—\s+(.+?)\s*$/i.exec(line);
-          if (!match) return false;
-          const title = match[1].replace(/\s{2,}\(.*$/, '').trim().toLowerCase();
-          return [base, base + '.docx', base + ' - word', base + '.docx - word'].includes(title);
-        });
-        return matches.length === 1;
+        const target = localPath(previous[from].path, '.docx');
+        const access = json(await invoke('alec_document_access', { path: target }, signal));
+        if (access?.authorized !== true) return false;
+        // Allow Word to finish opening the file while bounding observation of busy COM.
+        for (let attempt = 0; attempt < 3; attempt++) {
+          signal.throwIfAborted();
+          if (await observeWord(target, signal)) return true;
+          if (attempt < 2) await delay(250, undefined, { signal });
+        }
+        return false;
       },
     },
   };

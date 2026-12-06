@@ -15,7 +15,7 @@ Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação
 | 9. Conversação durante missão | Sessão de voz nativa, teste PCM/socket e notificações do motor em paralelo. | Transporte controlado verificado na revisão anterior. Faltam conversação acústica, barge-in e fornecedor alternativo com capacidades verificadas. |
 | 10. Cancelamento efectivo | Checkpoint e sinal de cancelamento de missões, incluindo corrida antes de despachar. | Testado no motor. Faltam testes nos pontos de entrada do painel e Live instalado e casos de efeito em curso. |
 | 11. Verificação visual | Captura Win32 do painel instalado, janela por HWND e sonda UIA de foco. | Foco, maximização, evento UIA e painel instalado verificados no runner da revisão corrigida. Faltam DPI, múltiplos monitores, coordenadas de desenho, OCR e percepção multimodal integrada. |
-| 12. Persistência de memória | Correcção de preferências, aliases aprovados, receitas e resultados tipados no perfil. | Persistência testada para esses dados. Faltam cobertura integral de memória episódica, proveniência, exportação, eliminação e contradições. |
+| 12. Persistência de memória | Correcção de preferências, aliases aprovados, receitas e resultados tipados no perfil. | Persistência testada para esses dados. A memória adaptativa permite correcção, eliminação e retenção opcional. A exportação JSON passou no painel gerado em Chromium. Faltam a verificação no WebView instalado e a cobertura de memória episódica, proveniência e contradições. |
 | Recursos | `measure-alec-runtime.ps1`. [Protocolo do Latitude](ALEC-RESOURCE-PROTOCOL.md). | Medição anterior num runner; falta comparação sob carga no Latitude 5420. |
 | Ecossistema e release | Painel e instalação interna Windows, canal 0.8.5 Preview. | Validação de Bridge, Remote, Sigma, fornecedores e integrações ainda parcial. Numeração final, migração certificada, assinatura 1.0.0 e draft dependem dos critérios originais. |
 
@@ -26,7 +26,7 @@ Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação
 | Critério | Evidência exigida | Estado |
 | --- | --- | --- |
 | Pelo menos 99% em comandos comuns | Bateria representativa de tarefas com número de tentativas e verificação independente por comando. | A percentagem global continua por medir. |
-| Zero confirmações falsas, duplicações involuntárias e loops descontrolados | Ensaios de aceitação com efeitos externos observados e execução por ambos os modos. | Existem testes dirigidos no motor. A abertura para revisão ainda usa a janela como indício; títulos iguais não demonstram o caminho do ficheiro. |
+| Zero confirmações falsas, duplicações involuntárias e loops descontrolados | Ensaios de aceitação com efeitos externos observados e execução por ambos os modos. | Existem testes dirigidos no motor. O contrato de revisão exige caminho completo e janela visível do Word. A verificação positiva com o Word instalado fica pendente. |
 | Pelo menos 95% de reconhecimento de wake-word | Ensaios acústicos documentados com positivos, negativos, falsos positivos e falsos negativos. | Testes automatizados de matcher e transporte disponíveis; medição acústica pendente. |
 | Zero regressões críticas e todos os testes críticos aprovados | Bateria completa de regressão e aceitação funcional. | A aprovação da CI do ramo cobre os seus cenários; falta a campanha integral. |
 | Persistência e recuperação | Memória recuperada e missões retomadas após encerrar o Desktop. | Provas parciais no motor e nos armazenamentos testados. |
@@ -36,3 +36,5 @@ Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação
 Revisão com teste de registo Windows `f5490f8ad686c90d1069f3592e50f2a8fb3e80f8`. [Build Windows corrigido](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265318) · [CI de integração actualizada](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265327).
 
 [PNG, relatórios nativos e SHA-256](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619305028/artifacts/15975128718).
+
+A pausa do motor gravou em disco a etapa verificada e retomou apenas o passo seguinte depois de reabrir o estado. A validação deste percurso pelo painel do Desktop instalado, incluindo encerramento do processo completo, continua pendente.

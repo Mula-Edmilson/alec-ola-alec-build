@@ -64,6 +64,18 @@ panelSource = replaceOnce(panelSource, memorySearch, `el('label',{},'Prazo de re
         else update();}
       }},...[[0,'Sem prazo'],[30,'30 dias'],[90,'90 dias'],[365,'365 dias']].map(([value,label])=>
         el('option',{value,textContent:label,selected:m.retentionDays===value})))),` + memorySearch);
+const memoryCount = "el('small',{textContent:m.entries.length+' / 100 memórias'}),list);";
+panelSource = replaceOnce(panelSource, memoryCount, `btn('Exportar memórias',()=>{
+      const entries=m.entries.filter(entry=>!entry.expiresAt||entry.expiresAt>Date.now());
+      if(!entries.length)return;
+      const payload=JSON.stringify({version:1,exportedAt:new Date().toISOString(),entries},null,2);
+      const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));
+      const link=el('a',{href:url,download:'ALEC-memorias.json'});
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    },{disabled:!!m.problem||!m.entries.length}),` + memoryCount);
 const memoryRender = 'const renderList=()=>{list.replaceChildren(...m.entries';
 panelSource = replaceOnce(panelSource, memoryRender, `function editMemory(entry) {
       const draft = el('textarea',{rows:2,maxLength:240,value:entry.text,'aria-label':'Corrigir memória'});

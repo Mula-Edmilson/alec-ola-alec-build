@@ -2,7 +2,7 @@
 
 - O reflexo cobre abertura do Bloco de Notas, Explorador, VLC, Paint e Gestor de Tarefas. O Live falado ainda depende de transcrição e despacho do fornecedor. Os testes de deduplicação exercitam os adaptadores normal e Live com uma ferramenta de teste. A observação de janelas na sessão interactiva do utilizador ainda requer execução no equipamento de referência.
 - Activação acústica, erros de reconhecimento, condições de ruído, latência de áudio, sessões prolongadas e consumo de CPU/RAM não foram medidos no hardware de referência.
-- O teste de correcção de memória verifica persistência e aprovação. A retenção tem opções de 30, 90 ou 365 dias e é aplicada no acesso à memória. A exportação, novas categorias e os ensaios da interface instalada continuam pendentes.
+- O teste de correcção de memória verifica persistência e aprovação. A retenção tem opções de 30, 90 ou 365 dias e é aplicada no acesso à memória. O JSON de exportação foi descarregado no Chromium a partir do painel gerado. A confirmação no WebView instalado e novas categorias continuam pendentes.
 - A credencial Sigma tem um ciclo DPAPI sintético validado em Windows, incluindo reabertura. A validação funcional da aplicação Sigma, serviço e OCR fica pendente.
 - O trabalho de Evolution Engine, aprendizagem por demonstração, percepção multimodal, Mission Control e compatibilidade Desktop/Remote continua pendente.
 - A versão 1.0.0 requer os testes de aceitação da missão antes de alterar a versão, validar a migração, assinar e preparar a release. A 0.8.5 Preview assinada permanece disponível.
@@ -21,4 +21,4 @@
 - O foco e a maximização por HWND e a captura do painel instalado foram verificados numa sessão do runner Windows. A validação visual com várias escalas e monitores continua pendente.
 
 - A descoberta dinâmica está limitada aos App Paths de máquina e aos aliases aprovados. Nomes ambíguos, comandos compostos e referências indirectas continuam dependentes do planeamento existente.
-- A missão documental procura uma correspondência exacta numa pasta autorizada e resume até seis páginas de PDF textual. OCR e abertura na interface real do Word ainda precisam de validação.
+- A missão documental procura uma correspondência exacta numa pasta autorizada e resume até seis páginas de PDF textual. OCR continua pendente. A abertura no Word exige autorização e prova do caminho completo numa janela visível. Falta o ensaio positivo numa sessão Windows com o Word instalado e acessível pelo mecanismo de automação.

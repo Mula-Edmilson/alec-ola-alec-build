@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { createCapabilityGaps } from './alec-capability-gaps.mjs';
 import { createApplicationCatalog } from './alec-installed-apps.mjs';
 import { createMissionEngine, normalizeMission } from './alec-mission-engine.mjs';
+import { createDocumentMissionOperations } from './alec-document-mission.mjs';
 import { createDemonstrationRecorder } from './alec-demonstration.mjs';
 import { createIntentContext } from './alec-intent-context.mjs';
 import { createMissionSkills } from './alec-mission-skills.mjs';
@@ -422,4 +423,31 @@ test('pause checkpoints the in-flight effect and resumes only remaining steps af
   await resumed.start(id).finished;
   assert.equal(resumed.status(id).state, 'completed');
   assert.deepEqual(writes, ['first', 'second']);
+});
+
+test('Word review requires authorisation and proof for the exact document path', async () => {
+  const target = 'C:\\Approved\\Resumo.docx';
+  const observed = [];
+  let allowed = false;
+  let visibleFile = 'C:\\Other\\Resumo.docx';
+  const { open_word_review: operation } = createDocumentMissionOperations(async (tool, args) => {
+    assert.equal(tool, 'alec_document_access');
+    assert.equal(args.path, target);
+    return { authorized: allowed };
+  }, {
+    async observeWord(file) {
+      observed.push(file);
+      return file === visibleFile;
+    },
+  });
+  const signal = new AbortController().signal;
+  const args = { from: 'summary' };
+  const previous = { summary: { path: target } };
+  assert.equal(await operation.verify(args, signal, previous), false);
+  assert.equal(observed.length, 0);
+  allowed = true;
+  assert.equal(await operation.verify(args, signal, previous), false);
+  assert.deepEqual(observed, [target, target, target]);
+  visibleFile = target;
+  assert.equal(await operation.verify(args, signal, previous), true);
 });
