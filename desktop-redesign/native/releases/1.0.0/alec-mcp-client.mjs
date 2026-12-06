@@ -4,6 +4,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const TIMEOUT = 5_000;
+export const GITHUB_MCP_ENDPOINT = 'https://api.githubcopilot.com/mcp/';
 const MAX_LIST = 128;
 const MAX_PAGES = 8;
 const MAX_CURSOR_BYTES = 1024;
@@ -118,8 +119,13 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
         if (settings.requiresBearer && (typeof bearer !== 'string' || !/^[A-Za-z0-9._~+/=-]{16,4096}$/u.test(bearer))) {
           throw Error('mcp_credentials_unavailable');
         }
+        const headers = bearer ? { Authorization: 'Bearer ' + bearer } : {};
+        if (settings.url === GITHUB_MCP_ENDPOINT) {
+          headers['X-MCP-Readonly'] = 'true';
+          if (settings.readTools.size) headers['X-MCP-Tools'] = [...settings.readTools].join(',');
+        }
         transport = new StreamableHTTPClientTransport(new URL(settings.url), {
-          requestInit: { redirect: 'error', headers: bearer ? { Authorization: 'Bearer ' + bearer } : {} },
+          requestInit: { redirect: 'error', headers },
         });
       }
       await client.connect(transport, options);

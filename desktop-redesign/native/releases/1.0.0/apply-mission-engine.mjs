@@ -24,6 +24,7 @@ const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'u
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
+  "import { createWindowsMcpCredentialStore } from './alec-mcp-credential.mjs';\n" +
   "import { createNativeMcpEndpoint } from './alec-native-mcp-server.mjs';\n" +
   "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
   "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +
@@ -65,11 +66,17 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
   "    try{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);panel();}",
   "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
-  "  } else if(m.type==='alec_mcp_save'||m.type==='alec_mcp_enable'||m.type==='alec_mcp_diagnose'){",
+  "  } else if(m.type==='alec_mcp_save'||m.type==='alec_mcp_enable'||m.type==='alec_mcp_diagnose'||m.type==='alec_mcp_credential'){",
   "    if(m.alecLocalPanel!==true||!alecMissionAuthorized())return;",
   "    try{",
   "      if(m.type==='alec_mcp_save')alecMcpGateway().save(readApprovedMcpProfile(m.profile));",
   "      else if(m.type==='alec_mcp_enable')alecMcpGateway().setEnabled(m.id,m.enabled);",
+  "      else if(m.type==='alec_mcp_credential'){",
+  "        const save=alecMcpGateway().saveCredential(m.id,m.credential);",
+  "        delete m.credential;",
+  "        void save.then(()=>panelNote('Credencial MCP guardada.'),()=>panelNote('Não foi possível guardar a credencial MCP.',true)).finally(()=>panel());",
+  "        return;",
+  "      }",
   "      else{",
   "        void alecMcpGateway().discover(m.id).then(()=>panelNote('Ligação MCP verificada.'),()=>panelNote('A ligação MCP ficou por verificar.',true)).finally(()=>panel());",
   "        return;",
@@ -108,7 +115,7 @@ source = replaceOnce(source, ipc, [
   "  " + ipc,
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
@@ -159,6 +166,14 @@ source = replaceOnce(source, livePing, "alecLivePlayback=m.playing===true;" +
 const renderer = '  function alecRecipeCard(){';
 dashboard = replaceOnce(dashboard, renderer, [
   "  let alecMcpDraft='', alecMcpOpen=false;",
+  "  function alecMcpCredentialForm(item){",
+  "    const input=el('input',{type:'password',autoComplete:'off',maxLength:4096,'aria-label':'Credencial MCP de '+item.id});",
+  "    return el('details',{},el('summary',{textContent:'Autenticação'}),input,btn('Guardar credencial',()=>{",
+  "      if(!input.value.trim())return;",
+  "      send({type:'alec_mcp_credential',id:item.id,credential:input.value.trim()});",
+  "      input.value='';",
+  "    }));",
+  "  }",
   "  function alecMcpGatewayCard(){",
   "    const data=state.alecMcpGateway;if(!data)return null;",
   "    const profile=el('textarea',{rows:5,maxLength:16384,'aria-label':'Perfil MCP em JSON',placeholder:'Perfil MCP em JSON'});",
@@ -171,9 +186,13 @@ dashboard = replaceOnce(dashboard, renderer, [
   "        el('p',{textContent:item.id+' · '+item.transport+' · '+(item.enabled?'Activo':'Desactivado')}),",
   "        item.diagnostic?el('p',{textContent:labels[item.diagnostic.state]}):null,",
   "        btn(item.enabled?'Desactivar':'Activar',()=>send({type:'alec_mcp_enable',id:item.id,enabled:!item.enabled})),",
-  "        item.enabled?btn('Diagnosticar',()=>send({type:'alec_mcp_diagnose',id:item.id})):null)),",
+  "        item.enabled?btn('Diagnosticar',()=>send({type:'alec_mcp_diagnose',id:item.id})):null,",
+  "        item.requiresBearer?alecMcpCredentialForm(item):null)),",
   "      el('p',{textContent:'Guarda o perfil sem credenciais. O servidor fica desactivado até o aprovares.'}),",
-  "      profile,btn('Guardar perfil MCP',()=>{if(profile.value.trim())send({type:'alec_mcp_save',profile:profile.value.trim()});}));",
+  "      profile,btn('Guardar perfil MCP',()=>{if(profile.value.trim())send({type:'alec_mcp_save',profile:profile.value.trim()});}),",
+  "      !data.servers.some(item=>item.id==='github')?btn('Adicionar GitHub MCP',()=>send({type:'alec_mcp_save',profile:JSON.stringify({",
+  "        id:'github',transport:'http',url:'https://api.githubcopilot.com/mcp/',requiresBearer:true,readTools:['get_file_contents','list_branches']",
+  "      })})):null);",
   "  }",
   "  function alecIntentAliasesCard(){",
   "    const data=state.alecIntentAliases;if(!data||data.unavailable)return null;",
@@ -319,6 +338,7 @@ nativeUpdated = applyVisionCapture(nativeUpdated);
 copyFileSync(new URL('./alec-vision-capture.test.mjs', import.meta.url), resolve(root, 'test/alec-vision-capture.test.mjs'));
 copyFileSync(new URL('./alec-mcp-client.mjs', import.meta.url), resolve(root, 'alec-mcp-client.mjs'));
 copyFileSync(new URL('./alec-mcp-gateway.mjs', import.meta.url), resolve(root, 'alec-mcp-gateway.mjs'));
+copyFileSync(new URL('./alec-mcp-credential.mjs', import.meta.url), resolve(root, 'alec-mcp-credential.mjs'));
 copyFileSync(new URL('./alec-native-mcp-server.mjs', import.meta.url), resolve(root, 'alec-native-mcp-server.mjs'));
 copyFileSync(new URL('./alec-native-mcp-server.test.mjs', import.meta.url), resolve(root, 'test/alec-native-mcp-server.test.mjs'));
 copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(root, 'test/alec-mcp-client.test.mjs'));

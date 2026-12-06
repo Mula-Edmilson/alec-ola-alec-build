@@ -5,6 +5,7 @@ function alecMcpGateway(){
   return alecMcpGatewayStore??=createMcpGateway({
     file:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-mcp-gateway-v1.json'),
     startupProfile:readApprovedMcpProfile(alecMcpProfileAtStartup),
+    credentialStore:createWindowsMcpCredentialStore(alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-mcp-credentials')),
     audit:event=>logLine('alec_mcp_gateway',event),
   });
 }

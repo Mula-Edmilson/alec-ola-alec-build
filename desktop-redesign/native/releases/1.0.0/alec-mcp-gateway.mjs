@@ -6,7 +6,7 @@ import { createApprovedMcpClient, validateApprovedMcpProfile } from './alec-mcp-
 const MAX_PROFILES = 8;
 const MAX_FILE_BYTES = 32_768;
 
-export function createMcpGateway({ file, startupProfile, getBearer, audit = () => {} }) {
+export function createMcpGateway({ file, startupProfile, getBearer, credentialStore, audit = () => {} }) {
   const startup = startupProfile && validateApprovedMcpProfile(startupProfile);
   const clients = new Map();
   const diagnostics = new Map();
@@ -66,7 +66,9 @@ export function createMcpGateway({ file, startupProfile, getBearer, audit = () =
     let entry = clients.get(id);
     if (entry?.key !== key) {
       entry?.controller.abort(Error('mcp_server_configuration_changed'));
-      entry = { key, controller: new AbortController(), client: createApprovedMcpClient(record.profile, { getBearer }) };
+      entry = { key, controller: new AbortController(), client: createApprovedMcpClient(record.profile, {
+        getBearer: getBearer ?? (credentialStore ? (server, signal) => credentialStore.load(server, record.profile.url, signal) : undefined),
+      }) };
       clients.set(id, entry);
     }
     const combined = signal ? AbortSignal.any([signal, entry.controller.signal]) : entry.controller.signal;
@@ -101,6 +103,15 @@ export function createMcpGateway({ file, startupProfile, getBearer, audit = () =
       if (!record) throw Error('mcp_server_not_approved');
       change(profiles().filter(item => item.profile.id !== id)
         .concat({ profile: record.profile, enabled }), id, enabled ? 'enable' : 'disable');
+    },
+    async saveCredential(id, token) {
+      const record = list().find(item => item.profile.id === id);
+      if (!record?.profile.requiresBearer || !credentialStore) throw Error('mcp_credentials_unavailable');
+      await credentialStore.save(id, record.profile.url, token);
+      clients.get(id)?.controller.abort(Error('mcp_server_credential_changed'));
+      clients.delete(id);
+      diagnostics.delete(id);
+      audit({ server: id, action: 'credential', outcome: 'saved' });
     },
     discover(id, signal) {
       return invoke(id, 'discover', signal, (client, combined) => client.discover(combined));

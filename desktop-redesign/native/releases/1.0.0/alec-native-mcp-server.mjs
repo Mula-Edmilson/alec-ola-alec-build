@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { toNodeHandler } from '@modelcontextprotocol/node';
+import * as z from 'zod/v4';
 
 const HOST = '127.0.0.1';
 const TOOL = /^[a-z][a-z0-9_]{0,47}$/u;
@@ -28,7 +29,7 @@ export function createNativeMcpEndpoint({ tools, authorize, audit = () => {} }) 
         }
         if (existing) continue;
         registered.set(tool.name, server.registerTool(tool.name, {
-          description: tool.description, inputSchema: tool.schema, annotations: { readOnlyHint: true },
+          description: tool.description, inputSchema: tool.schema ?? z.object({}).strict(), annotations: { readOnlyHint: true },
         }, async (args, context) => {
           if (!authorize(tool.name) || context.signal?.aborted) {
             audit({ tool: tool.name, outcome: 'denied' });

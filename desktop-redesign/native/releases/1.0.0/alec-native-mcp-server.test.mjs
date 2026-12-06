@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -15,12 +15,16 @@ test('native MCP HTTP authenticates, reports a real local mission and revokes th
   const secret = randomBytes(32).toString('base64url');
   const events = [];
   let enabled = true;
+  const observed = path.join(directory, 'evidence.txt');
+  await writeFile(observed, 'ALEC native MCP verification');
   const missions = createMissionEngine({
     file: path.join(directory, 'missions.json'),
-    operations: { verify_file: { effect: false, execute: async () => ({ verified: true }) } },
+    operations: { verify_file: { effect: false, normalize: () => ({}),
+      verify: async (_, signal) => (await readFile(observed, { encoding: 'utf8', signal })) === 'ALEC native MCP verification' } },
     authorize: () => true,
   });
-  const mission = missions.create('Verify local mission metadata', [{ id: 'step', operation: 'verify_file', args: {} }]);
+  const mission = missions.create('Verify local mission metadata', [{ id: 'step', operation: 'verify_file', args: {}, dependsOn: [] }]);
+  await missions.start(mission.id).finished;
   const endpoint = createNativeMcpEndpoint({
     tools: [{
       name: 'mission_state', description: 'Read mission state.', schema: z.object({ id: z.string().uuid() }),
@@ -39,7 +43,7 @@ test('native MCP HTTP authenticates, reports a real local mission and revokes th
     assert.deepEqual((await client.listTools(undefined, { bypassCache: true })).tools.map(tool => tool.name), ['mission_state']);
     const receipt = await client.callTool({ name: 'mission_state', arguments: { id: mission.id } });
     assert.equal(receipt.isError || false, false);
-    assert.deepEqual(JSON.parse(receipt.content[0].text), { id: mission.id, state: 'ready' });
+    assert.deepEqual(JSON.parse(receipt.content[0].text), { id: mission.id, state: 'completed' });
     enabled = false;
     const revoked = await client.callTool({ name: 'mission_state', arguments: { id: mission.id } }).catch(() => ({ isError: true }));
     assert.equal(revoked.isError, true);

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createApprovedMcpClient, readApprovedMcpProfile } from '../alec-mcp-client.mjs';
 import { createMcpGateway } from '../alec-mcp-gateway.mjs';
+import { createWindowsMcpCredentialStore } from '../alec-mcp-credential.mjs';
 import { createApprovedGitHubReader } from '../alec-github-reader.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createMissionOperations } from '../alec-mission-operations.mjs';
@@ -191,4 +192,23 @@ test('MCP Gateway discovers approved real servers and persists disabling after r
     await writeFile(file, '{"version":0}');
     await assert.rejects(reopened.discover(), /mcp_gateway_unavailable/);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('Windows MCP credentials persist as DPAPI ciphertext and stay bound to the approved endpoint', {
+  skip: process.platform !== 'win32',
+}, async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'alec-mcp-dpapi-'));
+  try {
+    const secret = randomUUID();
+    const endpoint = 'https://api.githubcopilot.com/mcp/';
+    const vault = createWindowsMcpCredentialStore(directory);
+    await vault.save('github', endpoint, secret);
+    const [file] = await readdir(directory);
+    assert.ok(file.endsWith('.dpapi'));
+    assert.ok(!(await readFile(path.join(directory, file), 'utf8')).includes(secret));
+    const reopened = createWindowsMcpCredentialStore(directory);
+    assert.equal(await reopened.load('github', endpoint), secret);
+    assert.equal(await reopened.load('github', 'https://example.invalid/mcp/'), undefined);
+    assert.equal(await reopened.load('other', endpoint), undefined);
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
