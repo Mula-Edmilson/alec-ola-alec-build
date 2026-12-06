@@ -1,0 +1,43 @@
+name: ALEC Windows sandbox boundary probe
+on:
+  push:
+    branches: [alec-100-cognitive-intelligence]
+    paths:
+      - 'desktop-redesign/native/sandbox-validation/**'
+      - '.github/workflows/alec-sandbox-boundary-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: alec-sandbox-boundary
+  cancel-in-progress: true
+jobs:
+  fixed-probe:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compile fixed trusted Win32 boundary probe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC toolchain is required' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $root = Join-Path $env:RUNNER_TEMP 'alec-fixed-boundary'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $src = (Resolve-Path 'desktop-redesign/native/sandbox-validation/alec-appcontainer-probe.cpp').Path
+          $exe = Join-Path $root 'probe.exe'
+          $obj = Join-Path $root 'probe.obj'
+          $command = 'call "' + $vcvars + '" && cl /nologo /W4 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 "' + $src + '" /Fe:"' + $exe + '" /Fo:"' + $obj + '"'
+          cmd.exe /d /c $command
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $exe)) { throw 'Boundary probe did not compile' }
+      - name: Run actual OS boundary, fail closed on unavailable primitive
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'alec-fixed-boundary\probe.exe'
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "Boundary probe failed with exit code $LASTEXITCODE" }

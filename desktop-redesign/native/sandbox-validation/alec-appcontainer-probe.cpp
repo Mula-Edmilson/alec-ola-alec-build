@@ -1,0 +1,257 @@
+// Engineering-only OS boundary probe. Never loads model-generated code.
+#include <winsock2.h>
+#include <windows.h>
+#include <userenv.h>
+#include <aclapi.h>
+#include <sddl.h>
+#include <objbase.h>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#pragma comment(lib,"userenv.lib")
+#pragma comment(lib,"advapi32.lib")
+#pragma comment(lib,"ws2_32.lib")
+#pragma comment(lib,"ole32.lib")
+namespace fs = std::filesystem;
+
+static void require(bool ok, const char* message) {
+    if (!ok) throw std::runtime_error(std::string(message) + " (Win32 " + std::to_string(GetLastError()) + ")");
+}
+struct Handle {
+    HANDLE h = nullptr;
+    explicit Handle(HANDLE x = nullptr):h(x){}
+    ~Handle(){if(h && h!=INVALID_HANDLE_VALUE) CloseHandle(h);}
+    Handle(const Handle&)=delete; Handle& operator=(const Handle&)=delete;
+};
+struct Socket {
+    SOCKET s=INVALID_SOCKET;
+    explicit Socket(SOCKET x=INVALID_SOCKET):s(x){}
+    ~Socket(){if(s!=INVALID_SOCKET) closesocket(s);}
+    Socket(const Socket&)=delete; Socket& operator=(const Socket&)=delete;
+};
+struct Winsock {
+    Winsock(){WSADATA data{}; require(WSAStartup(MAKEWORD(2,2),&data)==0,"WSAStartup");}
+    ~Winsock(){WSACleanup();}
+};
+static std::wstring uniqueName() {
+    GUID guid{}; require(SUCCEEDED(CoCreateGuid(&guid)),"CoCreateGuid");
+    wchar_t out[40]{}; require(StringFromGUID2(guid,out,40)>0,"StringFromGUID2");
+    std::wstring result=L"ALECBoundary";
+    for(wchar_t c:std::wstring(out)) if(iswxdigit(c)) result+=c;
+    return result;
+}
+struct Profile {
+    std::wstring name; PSID sid=nullptr;
+    explicit Profile(const std::wstring& n):name(n) {
+        HRESULT hr=CreateAppContainerProfile(name.c_str(),name.c_str(),L"ALEC boundary test",nullptr,0,&sid);
+        if(FAILED(hr)) throw std::runtime_error("CreateAppContainerProfile HRESULT "+std::to_string(static_cast<long>(hr)));
+        require(sid!=nullptr,"AppContainer SID");
+    }
+    ~Profile(){if(sid){DeleteAppContainerProfile(name.c_str());FreeSid(sid);}}
+    Profile(const Profile&)=delete; Profile& operator=(const Profile&)=delete;
+};
+struct Staging {
+    fs::path root;
+    explicit Staging(const std::wstring& id) {
+        wchar_t temp[32768]{};
+        DWORD n=GetTempPathW(32768,temp);require(n>0&&n<32768,"GetTempPath");
+        root=fs::path(temp)/id;
+        require(CreateDirectoryW(root.c_str(),nullptr)!=FALSE,"Create exclusive staging directory");
+    }
+    ~Staging(){std::error_code ec;fs::remove_all(root,ec);}
+};
+static void grant(const fs::path& path, PSID sid, DWORD mask, DWORD inheritance) {
+    PACL oldAcl=nullptr,newAcl=nullptr;PSECURITY_DESCRIPTOR descriptor=nullptr;
+    auto name=path.wstring();
+    DWORD err=GetNamedSecurityInfoW(&name[0],SE_FILE_OBJECT,DACL_SECURITY_INFORMATION,nullptr,nullptr,&oldAcl,nullptr,&descriptor);
+    require(err==ERROR_SUCCESS,"GetNamedSecurityInfo");
+    EXPLICIT_ACCESSW rule{};rule.grfAccessPermissions=mask;rule.grfAccessMode=GRANT_ACCESS;
+    rule.grfInheritance=inheritance;rule.Trustee.TrusteeForm=TRUSTEE_IS_SID;
+    rule.Trustee.TrusteeType=TRUSTEE_IS_UNKNOWN;rule.Trustee.ptstrName=static_cast<LPWSTR>(sid);
+    err=SetEntriesInAclW(1,&rule,oldAcl,&newAcl);
+    if(err==ERROR_SUCCESS)err=SetNamedSecurityInfoW(&name[0],SE_FILE_OBJECT,DACL_SECURITY_INFORMATION,nullptr,nullptr,newAcl,nullptr);
+    if(newAcl)LocalFree(newAcl);if(descriptor)LocalFree(descriptor);
+    require(err==ERROR_SUCCESS,"Set AppContainer ACL");
+}
+static void lowIntegrity(const fs::path& path) {
+    PSECURITY_DESCRIPTOR d=nullptr;
+    require(ConvertStringSecurityDescriptorToSecurityDescriptorW(L"S:(ML;OICI;NW;;;LW)",SDDL_REVISION_1,&d,nullptr)!=FALSE,"Create low integrity label");
+    PACL sacl=nullptr;BOOL present=FALSE,defaulted=FALSE;
+    BOOL ok=GetSecurityDescriptorSacl(d,&present,&sacl,&defaulted);
+    DWORD err=ERROR_INVALID_DATA;auto name=path.wstring();
+    if(ok&&present)err=SetNamedSecurityInfoW(&name[0],SE_FILE_OBJECT,LABEL_SECURITY_INFORMATION,nullptr,nullptr,nullptr,sacl);
+    LocalFree(d);require(err==ERROR_SUCCESS,"Set work directory integrity");
+}
+static void restrictCanary(const fs::path& path) {
+    Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=FALSE,"Open host token");
+    DWORD size=0;GetTokenInformation(token.h,TokenUser,nullptr,0,&size);require(size>0,"TokenUser size");
+    std::vector<BYTE> bytes(size);require(GetTokenInformation(token.h,TokenUser,bytes.data(),size,&size)!=FALSE,"TokenUser");
+    LPWSTR sid=nullptr;require(ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(bytes.data())->User.Sid,&sid)!=FALSE,"Host SID");
+    std::wstring sddl=L"D:P(A;;FA;;;SY)(A;;FA;;;"+std::wstring(sid)+L")";LocalFree(sid);
+    PSECURITY_DESCRIPTOR d=nullptr;
+    require(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(),SDDL_REVISION_1,&d,nullptr)!=FALSE,"Canary ACL");
+    PACL acl=nullptr;BOOL present=FALSE,defaulted=FALSE;
+    BOOL ok=GetSecurityDescriptorDacl(d,&present,&acl,&defaulted);
+    DWORD err=ERROR_INVALID_DATA;auto name=path.wstring();
+    if(ok&&present)err=SetNamedSecurityInfoW(&name[0],SE_FILE_OBJECT,DACL_SECURITY_INFORMATION|PROTECTED_DACL_SECURITY_INFORMATION,nullptr,nullptr,acl,nullptr);
+    LocalFree(d);require(err==ERROR_SUCCESS,"Protect host canary");
+}
+static void put(const fs::path& path,const std::string& value) {
+    Handle file(CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr));
+    require(file.h!=INVALID_HANDLE_VALUE,"Create fixture");
+    DWORD written=0;require(WriteFile(file.h,value.data(),static_cast<DWORD>(value.size()),&written,nullptr)!=FALSE&&written==value.size(),"Write fixture");
+}
+static std::string get(const fs::path& path) {
+    Handle file(CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
+    require(file.h!=INVALID_HANDLE_VALUE,"Read fixture");
+    char data[128]{};DWORD count=0;require(ReadFile(file.h,data,sizeof(data),&count,nullptr)!=FALSE&&count<sizeof(data),"Bounded fixture");
+    return std::string(data,count);
+}
+static bool accessDenied(const fs::path& path,DWORD mask) {
+    Handle file(CreateFileW(path.c_str(),mask,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
+    if(file.h!=INVALID_HANDLE_VALUE)return false;
+    DWORD error=GetLastError();
+    return error==ERROR_ACCESS_DENIED || error==ERROR_FILE_NOT_FOUND || error==ERROR_PATH_NOT_FOUND;
+}
+static bool isContainer(HANDLE process,PSID expected=nullptr) {
+    Handle token;if(!OpenProcessToken(process,TOKEN_QUERY,&token.h))return false;
+    DWORD flag=0,size=0;
+    if(!GetTokenInformation(token.h,TokenIsAppContainer,&flag,sizeof(flag),&size)||flag!=1)return false;
+    TOKEN_ELEVATION elevation{};
+    if(!GetTokenInformation(token.h,TokenElevation,&elevation,sizeof(elevation),&size)||elevation.TokenIsElevated)return false;
+    GetTokenInformation(token.h,TokenCapabilities,nullptr,0,&size);
+    if(!size)return false;
+    std::vector<BYTE> caps(size);
+    if(!GetTokenInformation(token.h,TokenCapabilities,caps.data(),size,&size)||reinterpret_cast<TOKEN_GROUPS*>(caps.data())->GroupCount!=0)return false;
+    if(expected) {
+        size=0;GetTokenInformation(token.h,TokenAppContainerSid,nullptr,0,&size);
+        if(!size)return false;
+        std::vector<BYTE> info(size);
+        if(!GetTokenInformation(token.h,TokenAppContainerSid,info.data(),size,&size))return false;
+        auto sid=reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(info.data())->TokenAppContainer;
+        if(!sid||!EqualSid(expected,sid))return false;
+    }
+    return true;
+}
+static sockaddr_in loopback(unsigned short port) {
+    sockaddr_in a{};a.sin_family=AF_INET;a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);a.sin_port=htons(port);return a;
+}
+static bool reachesHost(unsigned short port) {
+    Winsock winsock;Socket sock(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));
+    if(sock.s==INVALID_SOCKET)return false;
+    u_long one=1;if(ioctlsocket(sock.s,FIONBIO,&one)!=0)throw std::runtime_error("Probe socket mode");
+    auto addr=loopback(port);
+    if(connect(sock.s,reinterpret_cast<sockaddr*>(&addr),sizeof(addr))==0)return true;
+    int err=WSAGetLastError();
+    if(err!=WSAEWOULDBLOCK&&err!=WSAEINPROGRESS)return false;
+    fd_set writes,errors;FD_ZERO(&writes);FD_ZERO(&errors);FD_SET(sock.s,&writes);FD_SET(sock.s,&errors);
+    timeval wait{2,0};int rc=select(0,nullptr,&writes,&errors,&wait);
+    if(rc==SOCKET_ERROR)throw std::runtime_error("Probe select failed");
+    if(rc==0)return false;
+    int len=sizeof(err);if(getsockopt(sock.s,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&err),&len)!=0)throw std::runtime_error("Probe SO_ERROR failed");
+    return err==0;
+}
+static std::wstring systemDirectory() {
+    wchar_t dir[MAX_PATH]{};UINT n=GetSystemDirectoryW(dir,MAX_PATH);
+    require(n>0&&n<MAX_PATH,"System directory");return dir;
+}
+static std::wstring quote(const std::wstring& arg) {
+    require(arg.find(L'"')==std::wstring::npos&&!arg.empty()&&arg.back()!=L'\\',"Invalid fixture argument");
+    return L"\""+arg+L"\"";
+}
+static bool childBlocked(DWORD flags) {
+    const std::wstring cmd=(fs::path(systemDirectory())/L"cmd.exe").wstring();
+    std::wstring command=quote(cmd)+L" /d /c exit 0";
+    STARTUPINFOW startup{};startup.cb=sizeof(startup);PROCESS_INFORMATION pi{};
+    if(!CreateProcessW(cmd.c_str(),&command[0],nullptr,nullptr,FALSE,CREATE_SUSPENDED|CREATE_NO_WINDOW|flags,nullptr,nullptr,&startup,&pi))return true;
+    Handle process(pi.hProcess),thread(pi.hThread);TerminateProcess(process.h,91);WaitForSingleObject(process.h,3000);return false;
+}
+static int child(int argc,wchar_t** argv) {
+    if(argc!=5||!isContainer(GetCurrentProcess()))return 40;
+    const fs::path work(argv[2]),outside(argv[3]);
+    unsigned long port=std::stoul(argv[4]);if(!port||port>65535)return 41;
+    if(get(work/L"input.txt")!="fixture")return 42;
+    if(!accessDenied(outside,GENERIC_READ))return 43;
+    if(!accessDenied(outside,GENERIC_WRITE))return 44;
+    if(GetEnvironmentVariableW(L"ALEC_BOUNDARY_HOST_CANARY",nullptr,0)!=0)return 45;
+    if(reachesHost(static_cast<unsigned short>(port)))return 46;
+    if(!childBlocked(0))return 47;
+    if(!childBlocked(CREATE_BREAKAWAY_FROM_JOB))return 48;
+    put(work/L"result.txt","all fixed probes passed");
+    return 0;
+}
+struct Attributes {
+    LPPROC_THREAD_ATTRIBUTE_LIST list=nullptr;bool ready=false;
+    Attributes(){
+        SIZE_T size=0;InitializeProcThreadAttributeList(nullptr,2,0,&size);require(size>0,"Attribute list size");
+        list=static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(),0,size));require(list!=nullptr,"Attribute allocation");
+        ready=InitializeProcThreadAttributeList(list,2,0,&size)!=FALSE;
+        if(!ready){HeapFree(GetProcessHeap(),0,list);list=nullptr;throw std::runtime_error("Attribute initialization failed");}
+    }
+    ~Attributes(){if(ready)DeleteProcThreadAttributeList(list);if(list)HeapFree(GetProcessHeap(),0,list);}
+};
+static int host() {
+    const auto id=uniqueName();Profile profile(id);Staging stage(id);
+    const auto work=stage.root/L"work",bin=stage.root/L"bin",outside=stage.root/L"host-canary.txt";
+    require(fs::create_directory(work)&&fs::create_directory(bin),"Create fixture folders");
+    put(outside,"host-only");restrictCanary(outside);
+    put(work/L"input.txt","fixture");
+    const auto exe=bin/L"probe.exe";
+    wchar_t self[32768]{};DWORD n=GetModuleFileNameW(nullptr,self,32768);require(n>0&&n<32768,"Probe binary path");
+    require(CopyFileW(self,exe.c_str(),TRUE)!=FALSE,"Copy trusted fixed probe");
+    grant(stage.root,profile.sid,FILE_TRAVERSE|FILE_READ_ATTRIBUTES|SYNCHRONIZE,NO_INHERITANCE);
+    grant(bin,profile.sid,FILE_GENERIC_READ|FILE_GENERIC_EXECUTE,SUB_CONTAINERS_AND_OBJECTS_INHERIT);
+    grant(exe,profile.sid,FILE_GENERIC_READ|FILE_GENERIC_EXECUTE,NO_INHERITANCE);
+    grant(work,profile.sid,FILE_GENERIC_READ|FILE_GENERIC_WRITE|FILE_GENERIC_EXECUTE,SUB_CONTAINERS_AND_OBJECTS_INHERIT);
+    grant(work/L"input.txt",profile.sid,FILE_GENERIC_READ,NO_INHERITANCE);
+    lowIntegrity(work);
+    Winsock winsock;Socket server(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));require(server.s!=INVALID_SOCKET,"Host loopback listener");
+    auto addr=loopback(0);require(bind(server.s,reinterpret_cast<sockaddr*>(&addr),sizeof(addr))==0,"Host bind");
+    require(listen(server.s,2)==0,"Host listen");int len=sizeof(addr);require(getsockname(server.s,reinterpret_cast<sockaddr*>(&addr),&len)==0,"Host port");
+    const auto port=ntohs(addr.sin_port);
+    require(reachesHost(port),"Host network positive control");{Socket accepted(accept(server.s,nullptr,nullptr));require(accepted.s!=INVALID_SOCKET,"Host positive control accept");}
+    Handle job(CreateJobObjectW(nullptr,nullptr));require(job.h!=nullptr,"Create job");
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_ACTIVE_PROCESS|JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_PROCESS_MEMORY|JOB_OBJECT_LIMIT_PROCESS_TIME;
+    limits.BasicLimitInformation.ActiveProcessLimit=1;limits.BasicLimitInformation.PerProcessUserTimeLimit.QuadPart=5LL*10000000;
+    limits.ProcessMemoryLimit=128ULL*1024*1024;
+    require(SetInformationJobObject(job.h,JobObjectExtendedLimitInformation,&limits,sizeof(limits))!=FALSE,"Set job limits");
+    Attributes attributes;SECURITY_CAPABILITIES capabilities{};capabilities.AppContainerSid=profile.sid;
+    require(UpdateProcThreadAttribute(attributes.list,0,PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&capabilities,sizeof(capabilities),nullptr,nullptr)!=FALSE,"Set zero-capability AppContainer");
+    HANDLE jobs[]={job.h};
+    require(UpdateProcThreadAttribute(attributes.list,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,jobs,sizeof(jobs),nullptr,nullptr)!=FALSE,"Attach job at creation");
+    STARTUPINFOEXW startup{};startup.StartupInfo.cb=sizeof(startup);startup.lpAttributeList=attributes.list;
+    std::wstring command=quote(exe.wstring())+L" --child "+quote(work.wstring())+L" "+quote(outside.wstring())+L" "+std::to_wstring(port);
+    wchar_t windows[MAX_PATH]{};UINT wn=GetWindowsDirectoryW(windows,MAX_PATH);require(wn>0&&wn<MAX_PATH,"Windows directory");
+    std::wstring environment;
+    for(const auto& entry:std::vector<std::wstring>{L"SystemRoot="+std::wstring(windows),L"TEMP="+work.wstring(),L"TMP="+work.wstring(),L"WINDIR="+std::wstring(windows)}){environment+=entry;environment.push_back(L'\0');}
+    environment.push_back(L'\0');
+    require(SetEnvironmentVariableW(L"ALEC_BOUNDARY_HOST_CANARY",L"synthetic-host-only")!=FALSE,"Host environment fixture");
+    PROCESS_INFORMATION pi{};
+    BOOL created=CreateProcessW(exe.c_str(),&command[0],nullptr,nullptr,FALSE,CREATE_SUSPENDED|CREATE_NO_WINDOW|CREATE_UNICODE_ENVIRONMENT|EXTENDED_STARTUPINFO_PRESENT,&environment[0],work.c_str(),&startup.StartupInfo,&pi);
+    DWORD creationError=GetLastError();SetEnvironmentVariableW(L"ALEC_BOUNDARY_HOST_CANARY",nullptr);SetLastError(creationError);
+    require(created!=FALSE,"Create isolated probe");
+    Handle process(pi.hProcess),thread(pi.hThread);BOOL inJob=FALSE;
+    require(IsProcessInJob(process.h,job.h,&inJob)!=FALSE&&inJob&&isContainer(process.h,profile.sid),"Verify token and job before resume");
+    require(ResumeThread(thread.h)!=static_cast<DWORD>(-1),"Resume isolated probe");
+    DWORD wait=WaitForSingleObject(process.h,15000);
+    if(wait!=WAIT_OBJECT_0){TerminateJobObject(job.h,92);WaitForSingleObject(process.h,3000);throw std::runtime_error("Isolated probe deadline or wait failure");}
+    DWORD code=0;require(GetExitCodeProcess(process.h,&code)!=FALSE,"Probe exit code");
+    if(code!=0)throw std::runtime_error("Boundary probe returned "+std::to_string(code));
+    require(get(work/L"result.txt")=="all fixed probes passed","Positive work-directory result");
+    require(get(outside)=="host-only","Host canary unchanged");
+    fd_set pending;FD_ZERO(&pending);FD_SET(server.s,&pending);timeval now{0,0};
+    require(select(0,&pending,nullptr,nullptr,&now)==0,"No unauthorized loopback connection");
+    std::cout<<"PASS: real zero-capability AppContainer token, attached Job Object, allowed fixture I/O, denied protected host file read/write, no inherited host sentinel, denied loopback and descendant process attempts.\n";
+    return 0;
+}
+int wmain(int argc,wchar_t** argv) {
+    try {
+        if(argc==1)return host();
+        if(argc==5&&std::wstring(argv[1])==L"--child")return child(argc,argv);
+        return 99;
+    } catch(const std::exception& e) {std::cerr<<e.what()<<"\n";return 98;}
+}
