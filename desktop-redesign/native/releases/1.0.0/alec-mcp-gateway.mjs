@@ -116,6 +116,9 @@ export function createMcpGateway({ file, startupProfile, getBearer, credentialSt
     discover(id, signal) {
       return invoke(id, 'discover', signal, (client, combined) => client.discover(combined));
     },
+    githubFileReceipt(id, input, signal) {
+      return invoke(id, 'github_file', signal, (client, combined) => client.githubFileReceipt(input, combined));
+    },
     readReceipt(id, tool, signal) {
       return invoke(id, 'read_receipt', signal, (client, combined) => client.readReceipt(tool, combined));
     },

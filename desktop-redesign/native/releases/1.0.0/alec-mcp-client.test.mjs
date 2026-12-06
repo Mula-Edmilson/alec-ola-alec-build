@@ -212,3 +212,30 @@ test('Windows MCP credentials persist as DPAPI ciphertext and stay bound to the 
     assert.equal(await reopened.load('other', endpoint), undefined);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('official GitHub MCP file calls reject malformed references and repositories outside the profile before obtaining credentials', () => {
+  let credentials = 0;
+  const client = createApprovedMcpClient({ id: 'github', transport: 'http',
+    url: 'https://api.githubcopilot.com/mcp/', requiresBearer: true,
+    githubRepos: ['owner/approved'], readTools: ['get_file_contents'],
+  }, { getBearer: async () => { credentials++; return randomUUID(); } });
+  const commit = 'a'.repeat(40);
+  assert.throws(() => client.githubFileReceipt({ repository: 'owner/other', path: 'README.md', commit }), /github_repository_not_approved/);
+  assert.throws(() => client.githubFileReceipt({ repository: 'owner/approved', path: '../README.md', commit }), /invalid_github_file_reference/);
+  assert.throws(() => client.githubFileReceipt({ repository: 'owner/approved', path: 'README.md', commit: 'main' }), /invalid_github_file_reference/);
+  assert.equal(credentials, 0);
+});
+
+test('configured official GitHub MCP returns the exact file receipt', {
+  skip: process.env.ALEC_GITHUB_MCP_ACCEPTANCE !== '1',
+}, async () => {
+  const repository = process.env.GITHUB_REPOSITORY;
+  const commit = process.env.GITHUB_SHA;
+  const client = createApprovedMcpClient({ id: 'github', transport: 'http',
+    url: 'https://api.githubcopilot.com/mcp/', requiresBearer: true,
+    githubRepos: [repository], readTools: ['get_file_contents'],
+  }, { getBearer: async () => process.env.ALEC_GITHUB_MCP_TEST_TOKEN });
+  const expected = createHash('sha256').update(await readFile('docs/MASTER_MISSION.md')).digest('hex');
+  const receipt = await client.githubFileReceipt({ repository, path: 'docs/MASTER_MISSION.md', commit });
+  assert.equal(receipt.sha256, expected);
+});

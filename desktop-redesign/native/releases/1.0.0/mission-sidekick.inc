@@ -180,7 +180,7 @@ function alecCognitiveToolList() {
   if (alecCognitiveTools) return alecCognitiveTools;
   const step = z.object({
     id: z.string().max(40),
-    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file', 'locate_pdf', 'analyze_pdf', 'locate_office', 'analyze_office', 'verify_mcp_read', 'verify_github_workflow', 'create_word_summary', 'open_word_review']),
+    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file', 'locate_pdf', 'analyze_pdf', 'locate_office', 'analyze_office', 'verify_mcp_read', 'verify_github_mcp_file', 'verify_github_workflow', 'create_word_summary', 'open_word_review']),
     args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional(), folder: z.string().max(1024).optional(), name: z.string().max(120).optional(), server: z.string().max(96).optional(), tool: z.string().max(96).optional(), repository: z.string().max(140).optional(), runId: z.number().int().positive().optional(), sha: z.string().max(40).optional(), from: z.string().max(40).optional() }),
     dependsOn: z.array(z.string().max(40)).max(16),
   });
@@ -200,7 +200,7 @@ function alecCognitiveToolList() {
     },
   }, {
     name: 'alec_mission',
-    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Verify an approved MCP tool receipt with verify_mcp_read (args.server, args.tool, args.sha256 of the JSON array of text parts) and an exact successful CI run with verify_github_workflow (args.repository, args.runId and args.sha). Never invent paths, run IDs or hashes. Use locate_pdf({folder,name}) then analyze_pdf({from:locate step id}) for PDF, or locate_office and analyze_office with the same arguments for DOCX, XLSX and PPTX. Create an extractive summary with create_word_summary({from:analyze step id,path:new absolute DOCX}) and verify it opened with open_word_review({from:create step id}). Include each from in dependsOn. Local analysis is limited to 6 pages, paragraph blocks, worksheets or slides. Start queues work; only verified steps prove success. Check status when asked. Pause and cancel only on user request. Pause lets an in-flight step finish and verify before stopping; start resumes a paused mission; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
+    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Verify an approved MCP tool receipt with verify_mcp_read (args.server, args.tool, args.sha256 of the JSON array of text parts) and the exact SHA-256 of a file at a full commit with verify_github_mcp_file (args.repository, args.path, args.commit, args.sha256), or a successful CI run with verify_github_workflow (args.repository, args.runId and args.sha). Never invent paths, run IDs or hashes. Use locate_pdf({folder,name}) then analyze_pdf({from:locate step id}) for PDF, or locate_office and analyze_office with the same arguments for DOCX, XLSX and PPTX. Create an extractive summary with create_word_summary({from:analyze step id,path:new absolute DOCX}) and verify it opened with open_word_review({from:create step id}). Include each from in dependsOn. Local analysis is limited to 6 pages, paragraph blocks, worksheets or slides. Start queues work; only verified steps prove success. Check status when asked. Pause and cancel only on user request. Pause lets an in-flight step finish and verify before stopping; start resumes a paused mission; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
     parameters: z.object({
       action: z.enum(['create', 'start', 'status', 'list', 'pause', 'cancel', 'replan', 'forget']),
       id: z.string().max(36).optional(), goal: z.string().max(240).optional(),
@@ -308,6 +308,17 @@ function alecCognitiveToolList() {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
       logLine('alec_playwright_mcp',{status:'observed',sha256});
       return {status:'observed',server,sha256};
+    },
+  });
+  alecCognitiveTools.push({
+    name: 'alec_github_mcp_file',
+    description: 'Verify an exact file at a full commit SHA via the official GitHub MCP server. The repository must be approved in the local GitHub profile. Returns a digest and byte count without external text.',
+    parameters: z.object({repository:z.string().max(140),path:z.string().max(512),commit:z.string().length(40)}).strict(),
+    execute: async (args, ctx) => {
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      const receipt=await alecMcpGateway().githubFileReceipt('github',args,ctx?.signal);
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      return {status:'observed',...receipt};
     },
   });
   if (alecGitHubReposAtStartup) alecCognitiveTools.push({

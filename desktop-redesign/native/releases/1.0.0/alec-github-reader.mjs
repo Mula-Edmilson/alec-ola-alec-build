@@ -34,19 +34,32 @@ async function boundedJson(response) {
   }
 }
 
-export function createApprovedGitHubReader(repositories, { request = fetch, bearer } = {}) {
+export function createGitHubRepositoryScope(repositories) {
   if (!Array.isArray(repositories) || repositories.length < 1 || repositories.length > 32) {
     throw Error('invalid_github_allowlist');
   }
   const allowed = new Set(repositories.map(repositoryName));
-  if (bearer !== undefined && (typeof bearer !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/u.test(bearer))) {
-    throw Error('invalid_github_credential');
-  }
-
-  function approved(repository) {
+  return repository => {
     const name = repositoryName(repository);
     if (!allowed.has(name)) throw Error('github_repository_not_approved');
     return name;
+  };
+}
+
+export function normalizeGitHubFileReceipt({ repository, path, commit } = {}) {
+  if (typeof commit !== 'string' || !SHA.test(commit.toLowerCase()) ||
+      typeof path !== 'string' || path.length > 512 ||
+      path.split('/').some(part => !/^[A-Za-z0-9_.-][A-Za-z0-9_. -]{0,127}$/u.test(part) ||
+        part === '.' || part === '..' || part.endsWith(' '))) {
+    throw Error('invalid_github_file_reference');
+  }
+  return { repository: repositoryName(repository), path, commit: commit.toLowerCase() };
+}
+
+export function createApprovedGitHubReader(repositories, { request = fetch, bearer } = {}) {
+  const approved = createGitHubRepositoryScope(repositories);
+  if (bearer !== undefined && (typeof bearer !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/u.test(bearer))) {
+    throw Error('invalid_github_credential');
   }
 
   async function read(repository, suffix, signal) {
