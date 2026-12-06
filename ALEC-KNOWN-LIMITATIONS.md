@@ -28,3 +28,5 @@
 - As memórias antigas podem ter origem desconhecida. A proveniência das novas entradas abrange o painel e pedidos explícitos do modo normal. A memória dos eventos de missão e a resolução automática de contradições continuam pendentes.
 
 - O resumo de Office é extractivo e limitado a seis unidades por documento. A pesquisa é por nome numa única pasta. Os resumos de folhas usam os valores disponíveis no ficheiro, incluindo os valores em cache das fórmulas. A revisão nativa continua a exigir Word instalado.
+
+- A medição Win32 foi verificada num processo de ensaio no Latitude 5420. Os resultados dessa execução verificam o colector. A campanha comparável de CPU, RAM e latência do ALEC nas duas versões continua pendente.
