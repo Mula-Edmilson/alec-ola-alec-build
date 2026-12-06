@@ -46,12 +46,12 @@ jobs:
         working-directory: upstream/showcase/tauri/sidecar
         run: npm ci
       - name: Verify shared operational precision
-        run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs upstream/showcase/tauri/sidecar/test/alec-mission-native.test.mjs upstream/showcase/tauri/sidecar/test/alec-windows-launch.test.mjs upstream/showcase/tauri/sidecar/test/alec-vision-capture.test.mjs upstream/showcase/tauri/sidecar/test/alec-mcp-client.test.mjs
+        run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs upstream/showcase/tauri/sidecar/test/alec-mission-native.test.mjs upstream/showcase/tauri/sidecar/test/alec-windows-launch.test.mjs upstream/showcase/tauri/sidecar/test/alec-vision-capture.test.mjs
       - name: Verify authorized GitHub REST reads against this repository
         env:
           ALEC_GITHUB_REST_ACCEPTANCE: '1'
           GITHUB_TOKEN: ${{ github.token }}
-        run: node --test upstream/showcase/tauri/sidecar/test/alec-github-reader.test.mjs
+        run: node --test upstream/showcase/tauri/sidecar/test/alec-github-reader.test.mjs upstream/showcase/tauri/sidecar/test/alec-mcp-client.test.mjs
       - name: Verify actual PDF and DOCX mission
         shell: bash
         run: |

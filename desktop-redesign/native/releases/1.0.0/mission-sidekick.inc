@@ -123,8 +123,8 @@ function alecCognitiveToolList() {
   if (alecCognitiveTools) return alecCognitiveTools;
   const step = z.object({
     id: z.string().max(40),
-    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file', 'locate_pdf', 'analyze_pdf', 'locate_office', 'analyze_office', 'create_word_summary', 'open_word_review']),
-    args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional(), folder: z.string().max(1024).optional(), name: z.string().max(120).optional(), from: z.string().max(40).optional() }),
+    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file', 'locate_pdf', 'analyze_pdf', 'locate_office', 'analyze_office', 'verify_mcp_read', 'verify_github_workflow', 'create_word_summary', 'open_word_review']),
+    args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional(), folder: z.string().max(1024).optional(), name: z.string().max(120).optional(), server: z.string().max(96).optional(), tool: z.string().max(96).optional(), repository: z.string().max(140).optional(), runId: z.number().int().positive().optional(), sha: z.string().max(40).optional(), from: z.string().max(40).optional() }),
     dependsOn: z.array(z.string().max(40)).max(16),
   });
   alecCognitiveTools = [{
@@ -143,7 +143,7 @@ function alecCognitiveToolList() {
     },
   }, {
     name: 'alec_mission',
-    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. Use locate_pdf({folder,name}) then analyze_pdf({from:locate step id}) for PDF, or locate_office and analyze_office with the same arguments for DOCX, XLSX and PPTX. Create an extractive summary with create_word_summary({from:analyze step id,path:new absolute DOCX}) and verify it opened with open_word_review({from:create step id}). Include each from in dependsOn. Local analysis is limited to 6 pages, paragraph blocks, worksheets or slides. Start queues work; only verified steps prove success. Check status when asked. Pause and cancel only on user request. Pause lets an in-flight step finish and verify before stopping; start resumes a paused mission; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
+    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Verify an approved MCP tool receipt with verify_mcp_read (args.server, args.tool, args.sha256 of the JSON array of text parts) and an exact successful CI run with verify_github_workflow (args.repository, args.runId and args.sha). Never invent paths, run IDs or hashes. Use locate_pdf({folder,name}) then analyze_pdf({from:locate step id}) for PDF, or locate_office and analyze_office with the same arguments for DOCX, XLSX and PPTX. Create an extractive summary with create_word_summary({from:analyze step id,path:new absolute DOCX}) and verify it opened with open_word_review({from:create step id}). Include each from in dependsOn. Local analysis is limited to 6 pages, paragraph blocks, worksheets or slides. Start queues work; only verified steps prove success. Check status when asked. Pause and cancel only on user request. Pause lets an in-flight step finish and verify before stopping; start resumes a paused mission; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
     parameters: z.object({
       action: z.enum(['create', 'start', 'status', 'list', 'pause', 'cancel', 'replan', 'forget']),
       id: z.string().max(36).optional(), goal: z.string().max(240).optional(),
@@ -228,6 +228,18 @@ function alecCognitiveToolList() {
       return { status: 'observed', ...await alecMcpConnection.discover(ctx?.signal) };
     },
   });
+  if (alecMcpProfileAtStartup) alecCognitiveTools.push({
+    name: 'alec_mcp_read_receipt',
+    description: 'Call one explicitly approved read-only MCP tool without arguments and return a SHA-256 of its text parts. Requires the exact expected server and never returns remote text to the planner.',
+    parameters: z.object({ server: z.string().max(96), tool: z.string().max(96) }),
+    execute: async ({ server, tool }, ctx) => {
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      const profile = readApprovedMcpProfile(alecMcpProfileAtStartup);
+      if (profile?.id !== server) throw Error('mcp_server_not_approved');
+      alecMcpConnection ??= createApprovedMcpClient(profile);
+      return { status: 'observed', ...await alecMcpConnection.readReceipt(tool, ctx?.signal) };
+    },
+  });
   if (alecGitHubReposAtStartup) alecCognitiveTools.push({
     name: 'alec_github_inspect',
     description: 'Read repository, branch or workflow run metadata from a GitHub repository approved locally. The tool reads public metadata and does not modify GitHub.',
@@ -240,7 +252,9 @@ function alecCognitiveToolList() {
       const result = action === 'branch' ? await alecGitHubReader.branch(repository, branch, ctx?.signal)
         : action === 'workflow' ? await alecGitHubReader.workflowRun(repository, runId, ctx?.signal)
           : await alecGitHubReader.repository(repository, ctx?.signal);
-      return { status: 'observed', ...result };
+      if (action !== 'workflow') return { status: 'observed', ...result };
+      const { status: runStatus, ...workflow } = result;
+      return { status: 'observed', runStatus, ...workflow };
     },
   });
   return alecCognitiveTools;

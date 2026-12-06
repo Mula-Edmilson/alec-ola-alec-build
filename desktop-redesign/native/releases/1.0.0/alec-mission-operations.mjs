@@ -76,8 +76,36 @@ export function createMissionOperations({ registry, evidence, authorize }) {
         typeof args.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(args.sha256)) throw Error('invalid_mission_file');
     return { path: args.path, sha256: args.sha256.toLowerCase() };
   }
+  const connectorId = /^[a-zA-Z0-9_.:-]{1,96}$/u;
   return Object.freeze({
     ...createDocumentMissionOperations(invoke),
+    verify_mcp_read: {
+      effect: false, timeout: 12_000,
+      normalize(args) {
+        if (typeof args?.server !== 'string' || !connectorId.test(args.server) ||
+            typeof args.tool !== 'string' || !connectorId.test(args.tool) ||
+            typeof args.sha256 !== 'string' || !/^[a-f0-9]{64}$/iu.test(args.sha256)) throw Error('invalid_mission_mcp_receipt');
+        return { server: args.server, tool: args.tool, sha256: args.sha256.toLowerCase() };
+      },
+      async verify({ server, tool, sha256 }, signal) {
+        const receipt = await invoke('alec_mcp_read_receipt', { server, tool }, signal);
+        return receipt?.status === 'observed' && receipt.server === server && receipt.tool === tool && receipt.sha256 === sha256;
+      },
+    },
+    verify_github_workflow: {
+      effect: false, timeout: 12_000,
+      normalize(args) {
+        if (typeof args?.repository !== 'string' || !/^[a-zA-Z0-9-]{1,39}\/[a-zA-Z0-9_.-]{1,100}$/u.test(args.repository) ||
+            !Number.isSafeInteger(args.runId) || args.runId < 1 ||
+            typeof args.sha !== 'string' || !/^[a-f0-9]{40}$/iu.test(args.sha)) throw Error('invalid_mission_github_workflow');
+        return { repository: args.repository.toLowerCase(), runId: args.runId, sha: args.sha.toLowerCase() };
+      },
+      async verify({ repository, runId, sha }, signal) {
+        const receipt = await invoke('alec_github_inspect', { action: 'workflow', repository, runId }, signal);
+        return receipt?.repository === repository && receipt.id === runId && receipt.sha === sha &&
+          receipt.status === 'observed' && receipt.runStatus === 'completed' && receipt.conclusion === 'success';
+      },
+    },
     open_application: {
       effect: true, normalize: application,
       async execute({ app }, signal) {

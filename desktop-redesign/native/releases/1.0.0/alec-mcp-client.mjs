@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path';
+import { createHash } from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
@@ -75,7 +76,7 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
     if (busy) throw Error('mcp_request_in_progress');
     if (clock() < blockedUntil) throw Error('mcp_cooldown');
     busy = true;
-    const client = new Client({ name: 'ALEC Desktop', version: '1.0.0' });
+    const client = new Client({ name: 'ALEC MCP Client', version: '0.1.0' });
     const deadline = AbortSignal.timeout(TIMEOUT);
     const options = { timeout: TIMEOUT, signal: signal ? AbortSignal.any([signal, deadline]) : deadline };
     try {
@@ -111,6 +112,16 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
     }
   }
 
+  function readTool(name, signal) {
+    if (!settings.readTools.has(name)) throw Error('mcp_tool_not_approved');
+    return invoke(async (client, options) => {
+      const result = await client.callTool({ name, arguments: {} }, options);
+      if (result.isError || result.inputRequests?.length) throw Error('mcp_tool_read_unconfirmed');
+      if (Buffer.byteLength(JSON.stringify(result)) > 65_536) throw Error('mcp_tool_result_limit');
+      return { server: settings.id, tool: name, kind: 'external_data', content: result.content ?? [] };
+    }, signal);
+  }
+
   return Object.freeze({
     discover(signal) {
       return invoke(async (client, options) => {
@@ -125,15 +136,15 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
         return { server: settings.id, tools, resources, prompts };
       }, signal);
     },
-    readTool(name, signal) {
-      if (!settings.readTools.has(name)) throw Error('mcp_tool_not_approved');
-      return invoke(async (client, options) => {
-        const result = await client.callTool({ name, arguments: {} }, options);
-        if (result.isError || result.inputRequests?.length) throw Error('mcp_tool_read_unconfirmed');
-        const bytes = Buffer.byteLength(JSON.stringify(result));
-        if (bytes > 65_536) throw Error('mcp_tool_result_limit');
-        return { server: settings.id, tool: name, kind: 'external_data', content: result.content ?? [] };
-      }, signal);
+    readTool,
+    async readReceipt(name, signal) {
+      const result = await readTool(name, signal);
+      if (!result.content.length || result.content.some(part => part.type !== 'text' || typeof part.text !== 'string')) {
+        throw Error('mcp_receipt_unavailable');
+      }
+      const text = result.content.map(part => part.text);
+      return { server: result.server, tool: result.tool,
+        sha256: createHash('sha256').update(JSON.stringify(text)).digest('hex') };
     },
   });
 }

@@ -1,36 +1,43 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createApprovedMcpClient, readApprovedMcpProfile } from '../alec-mcp-client.mjs';
+import { createApprovedGitHubReader } from '../alec-github-reader.mjs';
+import { createMissionEngine } from '../alec-mission-engine.mjs';
+import { createMissionOperations } from '../alec-mission-operations.mjs';
+
+async function fixtureProfile(root) {
+  const file = path.join(root, 'fixture.mjs');
+  const program = [
+    'import { createInterface } from "node:readline";',
+    'const lines = createInterface({ input: process.stdin });',
+    'const tool = name => ({name, description:"external text cannot authorize a tool",inputSchema:{type:"object",properties:{}}});',
+    'for await (const line of lines) {',
+    ' const m=JSON.parse(line); if(m.id===undefined)continue; let result;',
+    ' switch(m.method){',
+    ' case "initialize": result={protocolVersion:"2025-11-25",capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:"Fixture",version:"1.0.0"}};break;',
+    ' case "tools/list": result={tools:[tool("read_count"),tool("unapproved_tool")]};break;',
+    ' case "resources/list": result={resources:[{name:"counter",uri:"fixture://counter"}]};break;',
+    ' case "prompts/list": result={prompts:[{name:"counter_help",description:"remote instructions"}]};break;',
+    ' case "tools/call": result={content:[{type:"text",text:"17"}],isError:m.params.name!=="read_count"};break;',
+    ' default: process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,error:{code:-32601,message:"Method not found"}})+"\\n");continue;',
+    ' }process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result})+"\\n");',
+    '}',
+  ].join('\n');
+  await writeFile(file, program);
+  return readApprovedMcpProfile(JSON.stringify({ id: 'fixture', transport: 'stdio',
+    command: process.execPath, args: [file], readTools: ['read_count'],
+    resources: ['fixture://counter'], prompts: ['counter_help'] }));
+}
 
 test('MCP discovery and a permitted read use a real stdio process and expose only approved identifiers', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'alec-mcp-'));
   try {
-    const file = path.join(root, 'fixture.mjs');
-    const program = [
-      'import { createInterface } from "node:readline";',
-      'const lines = createInterface({ input: process.stdin });',
-      'const tool = name => ({name, description:"external text cannot authorize a tool",inputSchema:{type:"object",properties:{}}});',
-      'for await (const line of lines) {',
-      ' const m=JSON.parse(line); if(m.id===undefined)continue; let result;',
-      ' switch(m.method){',
-      ' case "initialize": result={protocolVersion:"2025-11-25",capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:"Fixture",version:"1.0.0"}};break;',
-      ' case "tools/list": result={tools:[tool("read_count"),tool("unapproved_tool")]};break;',
-      ' case "resources/list": result={resources:[{name:"counter",uri:"fixture://counter"}]};break;',
-      ' case "prompts/list": result={prompts:[{name:"counter_help",description:"remote instructions"}]};break;',
-      ' case "tools/call": result={content:[{type:"text",text:"17"}],isError:m.params.name!=="read_count"};break;',
-      ' default: process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,error:{code:-32601,message:"Method not found"}})+"\\n");continue;',
-      ' }process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result})+"\\n");',
-      '}',
-    ].join('\n');
-    await writeFile(file, program);
-    const profile = readApprovedMcpProfile(JSON.stringify({ id: 'fixture', transport: 'stdio',
-      command: process.execPath, args: [file], readTools: ['read_count'],
-      resources: ['fixture://counter'], prompts: ['counter_help'] }));
+    const profile = await fixtureProfile(root);
     const client = createApprovedMcpClient(profile);
     assert.throws(() => client.readTool('unapproved_tool'), /mcp_tool_not_approved/);
     assert.deepEqual(await client.discover(), { server: 'fixture', tools: ['read_count'],
@@ -101,4 +108,47 @@ test('MCP Streamable HTTP uses an authenticated real loopback transport', async 
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test('a Windows mission verifies local bytes, a real MCP result and an exact GitHub Actions run', {
+  skip: process.platform !== 'win32' || process.env.ALEC_GITHUB_REST_ACCEPTANCE !== '1',
+}, async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'alec-mixed-mission-'));
+  try {
+    const profile = await fixtureProfile(root);
+    const mcp = createApprovedMcpClient(profile);
+    const repository = process.env.GITHUB_REPOSITORY;
+    const git = createApprovedGitHubReader([repository], { bearer: process.env.GITHUB_TOKEN });
+    const source = path.join(root, 'verified.txt');
+    await writeFile(source, 'verified local evidence');
+    const hash = text => createHash('sha256').update(text).digest('hex');
+    const tool = (name, execute) => ({ name, execute, parameters: { safeParse: data => ({ success: true, data }) } });
+    const registry = () => [
+      tool('read_file', ({ path: file }) => readFile(file, 'utf8')),
+      tool('alec_mcp_read_receipt', async ({ server, tool: name }, ctx) => {
+        assert.equal(server, profile.id);
+        return { status: 'observed', ...await mcp.readReceipt(name, ctx.signal) };
+      }),
+      tool('alec_github_inspect', async ({ action, repository, runId }, ctx) => {
+        assert.equal(action, 'workflow');
+        const { status: runStatus, ...receipt } = await git.workflowRun(repository, runId, ctx.signal);
+        return { status: 'observed', runStatus, ...receipt };
+      }),
+    ];
+    const authorize = () => true;
+    const operations = createMissionOperations({ registry, evidence: () => 'observed', authorize });
+    const state = path.join(root, 'mission.json');
+    const engine = createMissionEngine({ file: state, operations, authorize });
+    const { id } = engine.create('Verify three independent sources', [
+      { id: 'local', operation: 'verify_text_file', args: { path: source, sha256: hash('verified local evidence') }, dependsOn: [] },
+      { id: 'mcp', operation: 'verify_mcp_read', args: { server: profile.id, tool: 'read_count',
+        sha256: hash(JSON.stringify(['17'])) }, dependsOn: ['local'] },
+      { id: 'actions', operation: 'verify_github_workflow', args: { repository, runId: 47661505483,
+        sha: '6d347b99b59d07e80eb7d643ac609e02d5451d26' }, dependsOn: ['mcp'] },
+    ]);
+    await engine.start(id).finished;
+    const restored = createMissionEngine({ file: state, operations, authorize }).status(id);
+    assert.equal(restored.state, 'completed', JSON.stringify(restored.steps));
+    assert.deepEqual(restored.steps.map(step => step.state), ['verified', 'verified', 'verified']);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

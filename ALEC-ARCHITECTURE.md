@@ -65,3 +65,5 @@ O processo de desenvolvimento verifica a ligação por stdio e por HTTP loopback
 ### Leitura do GitHub
 
 `ALEC_APPROVED_GITHUB_REPOS` é a lista JSON de repositórios que o operador aprovou antes de arrancar o Desktop. O registo comum publica `alec_github_inspect` quando a lista existe. A ferramenta devolve metadados públicos por operações GET com destino fixado à API do GitHub, prazo e validação de âmbito. A leitura de projectos privados depende do adaptador de credenciais da plataforma. O token de leitura usado pelo teste da CI pertence ao runner e não é distribuído com a aplicação.
+
+As etapas de missão de leitura podem verificar o recibo de uma ferramenta MCP previamente aprovada e a conclusão de um run específico do GitHub. O recibo MCP inclui o SHA-256 da representação JSON da lista de partes textuais. O recibo GitHub distingue a observação do estado real do run. O planeador recebe a prova e o resultado de verificação. O texto do servidor MCP fica fora desse contexto.

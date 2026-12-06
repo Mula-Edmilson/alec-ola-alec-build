@@ -72,7 +72,7 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 08 | Não iniciado · rollback automático da activação |
 | 09 | Parcial · cliente stdio e HTTP, descoberta ligada ao registo comum, falta servidor autorizado do utilizador e aceitação no Desktop |
 | 10 | Parcial · leitura partilhada de repositório, branch e Actions. Faltam branch de trabalho, commit, testes e PR pelo ALEC |
-| 11 | Bloqueado · depende de 09 e 10 |
+| 11 | Parcial · composição de leitura no motor partilhado com verificação local, MCP e GitHub; falta aceitação no Desktop e a integração de escrita autorizada |
 | 12 | Parcial · execução partilhada e Live controlado |
 | 13 | Bloqueado · dois fornecedores reais e estado verificável |
 | 14 | Parcial · proactividade existente, prova da manutenção pendente |
