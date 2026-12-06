@@ -1,0 +1,117 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { createServer } from 'node:http';
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { toNodeHandler } from '@modelcontextprotocol/node';
+
+const HOST = '127.0.0.1';
+const TOOL = /^[a-z][a-z0-9_]{0,47}$/u;
+const SECRET = /^[A-Za-z0-9_-]{43,128}$/u;
+const MAX_BODY = 24_576;
+const deny = { isError: true, content: [{ type: 'text', text: 'Operation unavailable or unauthorized.' }] };
+
+export function createNativeMcpEndpoint({ tools, authorize, audit = () => {} }) {
+  const names = new Set();
+  for (const tool of tools) {
+    if (!TOOL.test(tool.name) || names.has(tool.name)) throw Error('invalid_native_mcp_tool');
+    names.add(tool.name);
+  }
+  function createServerForTransport() {
+    const server = new McpServer({ name: 'ALEC Native MCP', version: '0.1.0' });
+    const registered = new Map();
+    function refresh() {
+      for (const tool of tools) {
+        const existing = registered.get(tool.name);
+        if (!authorize(tool.name)) {
+          if (existing) { existing.remove(); registered.delete(tool.name); }
+          continue;
+        }
+        if (existing) continue;
+        registered.set(tool.name, server.registerTool(tool.name, {
+          description: tool.description, inputSchema: tool.schema, annotations: { readOnlyHint: true },
+        }, async (args, context) => {
+          if (!authorize(tool.name) || context.signal?.aborted) {
+            audit({ tool: tool.name, outcome: 'denied' });
+            return deny;
+          }
+          try {
+            const value = await tool.execute(args, context.signal);
+            if (!authorize(tool.name) || context.signal?.aborted) {
+              audit({ tool: tool.name, outcome: 'denied' });
+              return deny;
+            }
+            const text = JSON.stringify(value);
+            if (typeof text !== 'string' || Buffer.byteLength(text) > 32_768) throw Error('native_mcp_result_limit');
+            audit({ tool: tool.name, outcome: 'observed' });
+            return { content: [{ type: 'text', text }] };
+          } catch {
+            audit({ tool: tool.name, outcome: 'failed' });
+            return deny;
+          }
+        }));
+      }
+    }
+    refresh();
+    return { server, refresh };
+  }
+
+  return Object.freeze({
+    async connectStdio({ input, output, trustedHost }) {
+      if (trustedHost !== true || !input || !output) throw Error('native_mcp_stdio_not_authorized');
+      const { server, refresh } = createServerForTransport();
+      await server.connect(new StdioServerTransport(input, output, { maxBufferSize: MAX_BODY }));
+      return { refresh, close: () => server.close() };
+    },
+
+    async listen({ port, secret }) {
+      if (!Number.isInteger(port) || port < 0 || port > 65535 || typeof secret !== 'string' || !SECRET.test(secret)) {
+        throw Error('invalid_native_mcp_listener');
+      }
+      const digest = raw => createHash('sha256').update(raw).digest();
+      const expected = digest('Bearer ' + secret);
+      const nodeHandler = toNodeHandler(createMcpHandler(() => createServerForTransport().server));
+      const listener = createServer({ requestTimeout: 5000, headersTimeout: 5000, maxHeaderSize: 8192 }, (req, res) => {
+        if (req.url !== '/mcp' || req.headers.host !== HOST + ':' + listener.address()?.port) {
+          res.writeHead(404).end();
+          return;
+        }
+        if (req.headers.origin !== undefined || req.socket.remoteAddress !== HOST) {
+          res.writeHead(403).end();
+          return;
+        }
+        const credential = req.headers.authorization;
+        if (typeof credential !== 'string' || !timingSafeEqual(expected, digest(credential))) {
+          audit({ tool: 'connection', outcome: 'denied' });
+          res.writeHead(401, { 'WWW-Authenticate': 'Bearer' }).end();
+          return;
+        }
+        if (req.method === 'POST') {
+          const length = req.headers['content-length'];
+          if (typeof length !== 'string' || !/^\d{1,6}$/u.test(length) || req.headers['transfer-encoding']) {
+            res.writeHead(411).end();
+            return;
+          }
+          if (Number(length) > MAX_BODY) { res.writeHead(413).end(); return; }
+        }
+        Promise.resolve().then(() => nodeHandler(req, res)).catch(() => {
+          audit({ tool: 'connection', outcome: 'failed' });
+          if (!res.headersSent) res.writeHead(500);
+          res.end();
+        });
+      });
+      listener.maxConnections = 8;
+      await new Promise((resolve, reject) => {
+        listener.once('error', reject);
+        listener.listen(port, HOST, resolve);
+      });
+      listener.unref();
+      return {
+        url: 'http://' + HOST + ':' + listener.address().port + '/mcp',
+        close: () => new Promise((resolve, reject) => {
+          listener.close(error => error ? reject(error) : resolve());
+          listener.closeAllConnections();
+        }),
+      };
+    },
+  });
+}

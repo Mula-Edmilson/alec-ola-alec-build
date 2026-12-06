@@ -1,8 +1,10 @@
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { applyVisionCapture } from './apply-vision-capture.mjs';
+import { applyNativeMcpDependencies } from './apply-native-mcp-dependencies.mjs';
 
 const root = resolve(process.argv[2] ?? 'upstream', 'showcase/tauri/sidecar');
+applyNativeMcpDependencies(root);
 function replaceOnce(source, anchor, replacement) {
   if (source.split(anchor).length !== 2) throw Error('Unexpected ALEC mission integration point: ' + anchor);
   return source.replace(anchor, () => replacement);
@@ -22,6 +24,7 @@ const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'u
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
+  "import { createNativeMcpEndpoint } from './alec-native-mcp-server.mjs';\n" +
   "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
   "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +
   "import { createCapabilityGaps } from './alec-capability-gaps.mjs';\n" +
@@ -316,6 +319,8 @@ nativeUpdated = applyVisionCapture(nativeUpdated);
 copyFileSync(new URL('./alec-vision-capture.test.mjs', import.meta.url), resolve(root, 'test/alec-vision-capture.test.mjs'));
 copyFileSync(new URL('./alec-mcp-client.mjs', import.meta.url), resolve(root, 'alec-mcp-client.mjs'));
 copyFileSync(new URL('./alec-mcp-gateway.mjs', import.meta.url), resolve(root, 'alec-mcp-gateway.mjs'));
+copyFileSync(new URL('./alec-native-mcp-server.mjs', import.meta.url), resolve(root, 'alec-native-mcp-server.mjs'));
+copyFileSync(new URL('./alec-native-mcp-server.test.mjs', import.meta.url), resolve(root, 'test/alec-native-mcp-server.test.mjs'));
 copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(root, 'test/alec-mcp-client.test.mjs'));
 copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root, 'alec-github-reader.mjs'));
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));

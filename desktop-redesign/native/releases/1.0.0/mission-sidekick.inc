@@ -121,8 +121,48 @@ function alecPlanDocumentSummary(source, destination, review) {
   if (review === true) steps.push({ id: 'rever', operation: 'open_word_review', args: { from: 'guardar' }, dependsOn: ['guardar'] });
   return { goal: 'Resumo de ' + file.base, steps };
 }
+let alecNativeMcpStarted = false;
+function alecMaybeStartNativeMcp() {
+  if (alecNativeMcpStarted || !alecMissionAuthorized()) return;
+  const rawPort = process.env.ALEC_NATIVE_MCP_PORT;
+  const secret = process.env.ALEC_NATIVE_MCP_SESSION_SECRET;
+  if (!/^[1-9][0-9]{0,4}$/u.test(rawPort ?? '') || !secret) return;
+  alecNativeMcpStarted = true;
+  delete process.env.ALEC_NATIVE_MCP_SESSION_SECRET;
+  const allowed = new Set((process.env.ALEC_NATIVE_MCP_TOOLS ?? '').split(','));
+  const endpoint = createNativeMcpEndpoint({
+    authorize: name => allowed.has(name) && alecMissionAuthorized(),
+    audit: event => logLine('alec_native_mcp', event),
+    tools: [
+      {
+        name: 'mission_list', description: 'List mission identifiers and execution state.',
+        execute: () => alecMissions().list().slice(0, 32).map(({id,state}) => ({id,state})),
+      }, {
+        name: 'mission_state', description: 'Read the verified state of one existing mission.',
+        schema: z.object({ id: z.string().uuid() }),
+        execute: ({id}) => {
+          const mission=alecMissions().status(id);
+          return {id:mission.id,state:mission.state,steps:mission.steps.map(({id,state})=>({id,state}))};
+        },
+      }, {
+        name: 'skills_state', description: 'List active approved skill identifiers.',
+        execute: () => alecMissionSkills().list().filter(skill=>skill.status==='active').map(({id,status})=>({id,status})),
+      }, {
+        name: 'evolution_state', description: 'Count quarantined capability proposals.',
+        execute: () => ({quarantined:alecCapabilityGaps().list().length}),
+      }, {
+        name: 'runtime_state', description: 'Read the verified dispatch and active mission state.',
+        execute: () => ({dispatch:alecMissions().dispatchStatus(),active:alecMissions().active ?? null}),
+      },
+    ],
+  });
+  void endpoint.listen({port:Number(rawPort),secret}).then(
+    () => logLine('alec_native_mcp',{tool:'listener',outcome:'available'}),
+    () => logLine('alec_native_mcp',{tool:'listener',outcome:'failed'}));
+}
 function alecMissionPanelData() {
   if (process.platform !== 'win32') return null;
+  alecMaybeStartNativeMcp();
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
