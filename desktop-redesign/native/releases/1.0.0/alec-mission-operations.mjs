@@ -28,14 +28,38 @@ export function createMissionOperations({ registry, evidence, authorize }) {
     };
     return new Set([app, stem, ...(labels[stem] ?? [])]);
   }
-  async function observeWindow({ app }, signal) {
+  async function windowsFor({ app }, signal) {
     const result = await invoke('list_windows', {}, signal);
-    if (typeof result !== 'string' || result.length > 100_000) return false;
+    if (typeof result !== 'string' || result.length > 100_000) return [];
     const names = targetNames(app);
-    return result.split('\n').some(line => {
-      const match = /^\s*window:[1-9]\d*\s{2,}(.+?)(?=\s+—\s+|\s{2,}\(|$)/.exec(line);
-      return !!match && names.has(match[1].trim().toLowerCase());
-    });
+    const windows = new Set();
+    for (const line of result.split('\n')) {
+      const match = /^\s*window:([1-9]\d*)\s{2,}(.+?)(?=\s+—\s+|\s{2,}\(|$)/.exec(line);
+      const id = Number(match?.[1]);
+      if (match && Number.isSafeInteger(id) && names.has(match[2].trim().toLowerCase())) windows.add(id);
+    }
+    return [...windows];
+  }
+  async function observeWindow(args, signal) {
+    return (await windowsFor(args, signal)).length > 0;
+  }
+  function windowOperation(action, property) {
+    async function observe(args, signal) {
+      const ids = await windowsFor(args, signal);
+      if (ids.length !== 1) return null;
+      const [id] = ids;
+      const result = await invoke('window_control', { action: 'status', window: id }, signal);
+      return result?.state?.id === id && result.state.visible === true ? result.state : null;
+    }
+    return {
+      effect: true, normalize: application,
+      async execute(args, signal) {
+        const state = await observe(args, signal);
+        if (!state) throw Error('mission_window_missing_or_ambiguous');
+        if (state[property] !== true) await invoke('window_control', { action, window: state.id }, signal);
+      },
+      async verify(args, signal) { return (await observe(args, signal))?.[property] === true; },
+    };
   }
   function textFile(args) {
     if (typeof args?.path !== 'string' || args.path.length > 1024 ||
@@ -52,6 +76,8 @@ export function createMissionOperations({ registry, evidence, authorize }) {
       verify: observeWindow,
     },
     verify_application: { effect: false, normalize: application, verify: observeWindow },
+    focus_application: windowOperation('focus', 'foreground'),
+    maximize_application: windowOperation('maximize', 'maximized'),
     verify_text_file: {
       effect: false, normalize: textFile,
       async verify({ path, sha256 }, signal) {

@@ -47,3 +47,5 @@ O despacho distingue um reflexo inequívoco de um pedido delegado ao planeamento
 A componente de aprendizagem a partir de uma missão gere versões de competências declarativas no perfil. O laboratório do ALEC executa um grafo observacional correspondente e exige a validação dos passos. A versão pode ser desactivada ou substituída por outra já validada. Este isolamento de capacidades não equivale a isolar código arbitrário do utilizador.
 
 A aprendizagem de nomes no ALEC nasce de uma abertura verificada e de aprovação explícita no painel local. A referência contextual expira, e o despacho conserva o planeamento semântico para frases que a regra não consegue resolver inequivocamente.
+
+O identificador HWND e o estado reportado pelo Windows constituem a prova operacional para foco e maximização. Um retorno da ferramenta, por si só, não é registado como conclusão.

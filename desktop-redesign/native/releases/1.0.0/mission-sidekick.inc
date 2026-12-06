@@ -53,7 +53,7 @@ function alecCognitiveToolList() {
   if (alecCognitiveTools) return alecCognitiveTools;
   const step = z.object({
     id: z.string().max(40),
-    operation: z.enum(['open_application', 'verify_application', 'verify_text_file']),
+    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file']),
     args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional() }),
     dependsOn: z.array(z.string().max(40)).max(16),
   });
@@ -73,7 +73,7 @@ function alecCognitiveToolList() {
     },
   }, {
     name: 'alec_mission',
-    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application and verify_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. Start queues work; only verified steps prove success. Check status when asked. Cancel only on user request; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
+    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. Start queues work; only verified steps prove success. Check status when asked. Cancel only on user request; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
     parameters: z.object({
       action: z.enum(['create', 'start', 'status', 'list', 'cancel', 'replan', 'forget']),
       id: z.string().max(36).optional(), goal: z.string().max(240).optional(),

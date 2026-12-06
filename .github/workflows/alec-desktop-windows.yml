@@ -342,6 +342,18 @@ jobs:
           if ($missing) { throw "Missing native files: $($missing -join ', ')" }
           & (Join-Path $dir 'roamies-hands.exe') --self-test
           if ($LASTEXITCODE) { throw 'Hands self-test failed' }
+          if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+            $qaOut = Join-Path $env:GITHUB_WORKSPACE 'candidate'
+            New-Item -ItemType Directory -Force $qaOut | Out-Null
+            $windowReport = Join-Path $qaOut 'ALEC-native-window-operation.json'
+            try {
+              & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/test-native-window-operation.ps1') -Hands (Join-Path $dir 'roamies-hands.exe') -Destination $windowReport
+            } catch {
+              Write-Warning $_.Exception.Message
+              @{ state='not_verified'; reason=$_.Exception.Message } | ConvertTo-Json |
+                Set-Content -LiteralPath $windowReport -Encoding utf8NoBOM
+            }
+          }
           & (Join-Path $dir 'roamies-voice.exe') --test-ort
           if ($LASTEXITCODE) { throw 'Voice ONNX runtime failed' }
           $perms = & (Join-Path $dir 'roamies-voice.exe') --perms

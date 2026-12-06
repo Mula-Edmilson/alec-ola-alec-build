@@ -255,3 +255,29 @@ test('a real process exit leaves a durable checkpoint that another process can c
     if (worker.exitCode === null && worker.signalCode === null) worker.kill();
   }
 });
+
+test('focused and maximized receipts use an exact unambiguous window and a fresh state read', async () => {
+  let duplicates = false;
+  let focused = false;
+  const calls = [];
+  const registry = () => [
+    { name: 'list_windows', parameters: { safeParse: data => ({ success: true, data }) },
+      execute: async () => 'Workspace 1:\n  window:10  VLC — Movie' + (duplicates ? '\n  window:22  VLC — Other' : '') },
+    { name: 'window_control', parameters: { safeParse: data => ({ success: true, data }) },
+      execute: async ({ action, window }) => {
+        calls.push([action, window]);
+        if (action === 'focus') focused = true;
+        return { state: { id: window, visible: true, foreground: focused } };
+      } },
+  ];
+  const { focus_application: op } = createMissionOperations({ registry, evidence: () => 'observed', authorize: () => true });
+  const args = op.normalize({ app: 'VLC' });
+  const signal = new AbortController().signal;
+  await op.execute(args, signal);
+  assert.equal(await op.verify(args, signal), true);
+  assert.deepEqual(calls, [['status',10],['focus',10],['status',10]]);
+  duplicates = true;
+  await assert.rejects(op.execute(args, signal), /ambiguous/);
+  assert.equal(await op.verify(args, signal), false);
+  assert.equal(calls.length, 3);
+});

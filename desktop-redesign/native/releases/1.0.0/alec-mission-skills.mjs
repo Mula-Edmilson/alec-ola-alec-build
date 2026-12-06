@@ -67,7 +67,7 @@ export function createMissionSkills({ file, operations, missions }) {
   }
   function labPlan(recipe) {
     const steps = recipe.plan.steps.map(step => ({
-      ...step, operation: step.operation === 'open_application' ? 'verify_application' : step.operation,
+      ...step, operation: ['open_application','focus_application','maximize_application'].includes(step.operation) ? 'verify_application' : step.operation,
     }));
     for (const step of steps) {
       if (!Object.hasOwn(operations, step.operation) || operations[step.operation].effect) throw Error('mission_skill_lab_unsafe');

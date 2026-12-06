@@ -26,6 +26,8 @@ const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...tools,...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
 source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'");
+const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
+source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = replaceOnce(source, nativePermission, glue + nativePermission);
 const agents = 'alecAgents:alecNativeAgents.snapshot(),';
@@ -69,6 +71,11 @@ source += "\nfunction alecLiveLocalReply(response){\n" +
   " try { const output=JSON.parse(response.result?.output??''); if(typeof output.message==='string')return output.message; } catch {}\n" +
   " return 'O resultado da operação local ficou por confirmar.';\n}\n";
 
+const livePing = "alecLivePlayback=m.playing===true;alecNativeEvent({type:'pong'});";
+source = replaceOnce(source, livePing, "alecLivePlayback=m.playing===true;" +
+  "if(!alecLivePlayback&&alecLiveMode==='talk'&&Date.now()-alecLiveLastAudio>8000){" +
+  "alecLiveMode='listen';menu();}" +
+  "alecNativeEvent({type:'pong'});");
 const renderer = '  function alecRecipeCard(){';
 dashboard = replaceOnce(dashboard, renderer, [
   "  function alecIntentAliasesCard(){",

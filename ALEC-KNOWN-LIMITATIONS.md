@@ -14,3 +14,6 @@
 
 - A resolução contextual é limitada a uma referência explícita à última aplicação confirmada e a nomes aprovados. A compreensão de referências visuais ou contextuais mais amplas continua no planeamento existente.
 - As medições automatizadas no runner Windows usam painel ocioso com voz e Remote desligados. Sessões Live e missões sob carga continuam por medir no Latitude 5420.
+
+- Foco e maximização em missões exigem uma única janela identificável da aplicação. Com múltiplas janelas, o motor deixa a etapa por confirmar.
+- A bateria de áudio automatizada usa frames PCM e socket de teste. A captação, reprodução e o barge-in acústico no hardware real continuam por ensaiar.

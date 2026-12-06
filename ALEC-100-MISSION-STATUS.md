@@ -8,7 +8,7 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 | I — Cognitive Core | IN_PROGRESS | Primeiro reflexo local para pedidos explícitos de abertura do Bloco de Notas, Explorador e VLC no modo normal. Frases ambíguas, compostas e caminhos ficam com o planeamento existente. Cinco testes unitários aprovados. Falta a validação funcional, a expansão do catálogo e o encaminhamento de voz Live. |
 | II — Operational Precision | IN_PROGRESS | O reflexo usa o catálogo, a autorização e a leitura de efeito nativos. Estados sem verificação, bloqueios e falhas são devolvidos explicitamente. O registo comum deduplica aliases de aplicações conhecidas dentro do mesmo objectivo. Falta validar casos reais em Windows. |
 | III — Evolution | IN_PROGRESS | Receitas declarativas aprendidas a partir de missões verificadas, catálogo local, laboratório observacional, activação e rollback de versão. Aprendizagem de acções humanas fora do ALEC e sandbox de código arbitrário continuam pendentes. |
-| IV — Perception | NOT_STARTED | DPI, monitores e validação de visão. |
+| IV — Perception | IN_PROGRESS | Resolução de janelas por HWND para foco e maximização com segunda observação. Visão multimodal, desenho e validação em múltiplos monitores pendentes. |
 | V — Memory | IN_PROGRESS | Correcção de memórias no painel, persistência do ID e suspensão de contexto até aprovação. Quatro testes do armazenamento passaram. Exportação, retenção e testes visuais do fluxo ficam pendentes. |
 | VI — Live | IN_PROGRESS | Reflexos partilhados, execução de missões em segundo plano, classificação de erros e descoberta limitada a uma alternativa Gemini Live anunciada pelo catálogo. Ensaios acústicos e teste com fornecedor real pendentes. |
 | VII — Missions | IN_PROGRESS | Grafo validado, observação independente, checkpoints, retoma, replaneamento de passos pendentes e cancelamento. Portas Normal/Live e painel ligados. |
@@ -41,3 +41,5 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 
 - [Missões e competências](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47613597785) · 24/24 testes de núcleo e 15/15 da integração Windows, incluindo o laboratório e replay sobre ficheiro local. A troca Live foi ensaiada com transporte controlado.
 - Expressões ensinadas no painel local apontam para a última aplicação cuja abertura foi confirmada. O modo normal e Live partilham resolução, estado recente e deduplicação.
+
+- Missões incluem foco e maximização quando existe uma única janela da aplicação. A bateria Live acrescenta áudio durante uma ferramenta pendente e descarte de frames interrompidos com socket de teste. Existe ensaio separado da interface Windows com duas janelas reais.

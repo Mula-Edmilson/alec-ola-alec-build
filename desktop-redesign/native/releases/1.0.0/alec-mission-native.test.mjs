@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { createTools } from '../tools.mjs';
-import { createDirectLiveActions, createLiveCore, createReliableRegistry, createResilientLiveSession, operationEvidence } from '../alec-live-transport.mjs';
+import { createDirectLiveActions, createLiveCore, createReliableRegistry, createResilientLiveSession, createLiveSession, operationEvidence } from '../alec-live-transport.mjs';
 import { createIntentContext } from '../alec-intent-context.mjs';
 import { createMissionSkills } from '../alec-mission-skills.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
@@ -129,4 +129,46 @@ test('Live transport switches once to a discovered model after a structured unav
     assert.equal(discoveries, 1);
     assert.deepEqual(closed, ['provider_model_unavailable']);
   } finally { session.close(); }
+});
+
+test('Live audio keeps flowing during a pending tool and drops interrupted output frames', async () => {
+  const sent = [];
+  const events = [];
+  let release, entered;
+  const pending = new Promise(resolve => { release = resolve; });
+  const started = new Promise(resolve => { entered = resolve; });
+  const socket = new EventTarget();
+  socket.readyState = 1;
+  socket.bufferedAmount = 0;
+  socket.close = () => {};
+  socket.send = payload => sent.push(JSON.parse(payload));
+  const send = message => socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
+  const core = {
+    catalog: name => name ? { schema: { type: 'object' }, description: 'fixture' } : { tools: [{ name: 'list_windows' }] },
+    execute: async () => { entered(); await pending; return { status: 'observed', output: 'fixture windows' }; },
+  };
+  const actions = createDirectLiveActions({ core, authorize: () => true });
+  const session = createLiveSession({ apiKey: 'fixture', model: 'gemini-test-live', actions,
+    socket: () => socket, emit: event => events.push(event) });
+  try {
+    socket.dispatchEvent(new Event('open'));
+    send({ setupComplete: {} });
+    send({ toolCall: { functionCalls: [{ id: 'work', name: 'list_windows', args: {} }] } });
+    await Promise.race([started, new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(Error('live tool did not start')), 1000);
+      timer.unref();
+    })]);
+    assert.equal(session.audio(Buffer.alloc(160)), true);
+    assert.ok(sent.some(packet => packet.realtimeInput?.audio));
+    assert.equal(actions.pending, 1);
+    const pcm = Buffer.alloc(160).toString('base64');
+    send({ serverContent: { interrupted: true, modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm', data: pcm } }] } } });
+    for (let i = 0; i < 20 && !events.some(event => event.type === 'interrupt'); i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.ok(events.some(event => event.type === 'interrupt'));
+    assert.equal(events.filter(event => event.type === 'audio').length, 0);
+    assert.equal(session.audio(Buffer.alloc(160)), true);
+    release();
+    for (let i = 0; i < 20 && !sent.some(packet => packet.toolResponse); i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.ok(sent.some(packet => packet.toolResponse?.functionResponses?.[0]?.id === 'work'));
+  } finally { release(); session.close(); actions.close(); }
 });
