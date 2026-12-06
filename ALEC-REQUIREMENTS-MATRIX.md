@@ -55,3 +55,29 @@ A pausa do motor gravou em disco a etapa verificada e retomou apenas o passo seg
 | QA, migração e release | Aprovação dos critérios originais; migração a partir do binário 0.8.5 assinado; chave original no ambiente de assinatura. | Regressão e aceitação completas; instalador 1.0.0, manifesto, assinatura e SHA-256 conferidos; draft sujeito a aprovação antes de publicar. |
 
 [Protocolo de aceitação física no Latitude](ALEC-LATITUDE-ACCEPTANCE.md).
+
+## Aceitação da directiva consolidada
+
+Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptance/SCENARIOS.md). Estes estados complementam os critérios anteriores.
+
+| ID | Estado e dependência |
+| --- | --- |
+| 01 | Parcial · detecção de operações desconhecidas |
+| 02 | Não iniciado · geração autónoma |
+| 03 | Bloqueado · sandbox com isolamento efectivo pendente |
+| 04 | Parcial · gate de receitas declarativas |
+| 05 | Parcial · replay de capacidades pré-existentes |
+| 06 | Parcial · receitas persistidas, falta competência gerada |
+| 07 | Não iniciado · auto-heal de código |
+| 08 | Não iniciado · rollback automático da activação |
+| 09 | Não iniciado · cliente MCP |
+| 10 | Não iniciado · integração GitHub dentro do ALEC |
+| 11 | Bloqueado · depende de 09 e 10 |
+| 12 | Parcial · execução partilhada e Live controlado |
+| 13 | Bloqueado · dois fornecedores reais e estado verificável |
+| 14 | Parcial · proactividade existente, prova da manutenção pendente |
+| 15 | Não iniciado · servidor MCP autenticado |
+| 16 | Parcial · observação de foco UIA |
+| 17 | Bloqueado · migração e recuperação de versões evolutivas |
+| 18 | Parcial · testes Windows e roteiro físico já disponíveis |
+| 19 | Bloqueado · gates funcionais e autorização de assinatura |
