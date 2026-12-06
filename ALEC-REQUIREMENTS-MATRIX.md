@@ -78,7 +78,7 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 14 | Parcial · manutenção opt-in de competências restritas com temporizador e rollback em ficheiros reais; falta provar o ciclo no Desktop instalado e proactividade geral. |
 | 15 | Parcial · servidor autenticado, exposição de competências restritas e revogação persistente implementadas; ensaio MCP na nova CI e aceitação Desktop pendentes. |
 | 16 | Parcial · observação de foco UIA |
-| 17 | Bloqueado · teste novo de instalação sobre 0.8.5 oficial com perfil sintético no caminho normal, hash e reabertura do Desktop submetido à CI. Migração final 1.0.0 e recuperação instalada de missão/activação interrompida ainda pendentes. |
+| 17 | Parcial · instalação sobre a 0.8.5 oficial com perfil sintético, preservação byte-a-byte dos três ficheiros após instalação, arranque e reinício do Desktop com identidade persistente confirmados em Windows na [CI de 99689b4](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47708791091/job/146269735690). Migração final 1.0.0 assinada e recuperação instalada de missão/activação interrompida ainda pendentes. |
 | 18 | Parcial · testes Windows e roteiro físico já disponíveis |
 | 19 | Bloqueado · gates funcionais e autorização de assinatura |
 
@@ -131,3 +131,11 @@ Base 8bd4ca7: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-buil
 ### QA — reconciliação e migração
 
 Base dc857f3: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47702527489) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47702527339) aprovadas. O teste de instalação anterior condicionado à chave do updater não cobria esta branch. A nova prova usa o instalador oficial 0.8.5 verificado pelo SHA-256 já fixado; cria perfil sintético representativo no caminho normal do utilizador descartável do runner, sem sobrescrever dados, instala a integração, compara bytes de settings, memória e skill, abre o Desktop e reinicia com recibo visual novo, verifica memória/skill e identidade cognitiva. A nova CI está pendente. Não altera o limiar de aceitação nem substitui migração final e testes físicos. A versão interna permanece 0.8.5, sem assinatura ou publicação.
+
+
+### QA — resultado verificado de 99689b4 (7 de Dezembro de 2026)
+
+- [Integração Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47708791093/job/146269373083): concluída com sucesso. O teste positivo do GitHub MCP oficial foi explicitamente ignorado; não equivale à aprovação dessa integração real.
+- [Compilação e instalação Windows x64](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47708791091/job/146269735690): concluída com sucesso. Os logs de 6 de Dezembro, 22:25:42–22:27:55 UTC, confirmam quatro recibos PASS: criação de perfil legado sintético sem sobrescrever ficheiros, preservação byte-a-byte dos três ficheiros após instalação sobre 0.8.5, arranque e reinício preservando memória, competência, preferência de voz e identidade cognitiva.
+- [Artefacto interno](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47708791091/artifacts/16011919065): disponível. A versão interna permanece 0.8.5. Os passos condicionados à assinatura foram ignorados; a publicação e a migração assinada 1.0.0 não estão certificadas.
+- Cenário 17 actualizado para parcial, sem reduzir critérios. Cenário 19 continua bloqueado. Continuam obrigatórios recuperação de missão/activação interrompida no Desktop, aceitação acústica e operacional no Latitude, fornecedores reais e GitHub autorizado, Remote e integração física, e restantes requisitos da matriz. Não alterar limiares, não publicar nem promover o candidato como 1.0.0 final.
