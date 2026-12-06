@@ -39,3 +39,7 @@ A licença Brahma consultada é a Source-Available Personal Use License v2.0. O 
 | [`alec-orb-evolution`](https://github.com/Mula-Edmilson/alec-ola-alec-build/tree/8b255c32eccd92006df0669815e5def5568bd50b) | 0 | Ancestral da base |
 
 No Brahma foram lidos os módulos seleccionados do planeador, executor, tratamento de erros, fila, despacho, reflexão, laboratório de Skills, memória, janela e voz. Os contratos do ALEC continuam a ser derivados dos seus próprios módulos e testes.
+
+## Implementação independente nesta continuação
+
+O despacho distingue um reflexo inequívoco de um pedido delegado ao planeamento existente. A fila persistente é implementada no ALEC como grafo de ferramentas declaradas, com checkpoint antes do efeito e observação posterior. Para retoma, o ALEC privilegia a confirmação do estado exterior em vez de reenviar uma operação incerta. A equivalência comportamental com o Brahma ainda requer as tarefas de aprendizagem, percepção e recuperação de fornecedor descritas na missão.

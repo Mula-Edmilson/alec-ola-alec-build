@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 24
       - name: Validate the intent core, memory and Sigma DPAPI
-        run: node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/releases/1.0.0/alec-mission-engine.test.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
       - name: Verify the generated Windows source against the pinned 0.8.5 base
         shell: bash
         run: |
@@ -37,6 +37,7 @@ jobs:
           node desktop-redesign/native/verificar-paridade.mjs upstream
           node desktop-redesign/native/releases/0.8.5/apply-0.8.5.mjs upstream
           node desktop-redesign/native/releases/1.0.0/apply-cognitive-core.mjs upstream
+          node desktop-redesign/native/releases/1.0.0/apply-mission-engine.mjs upstream
           node --check upstream/showcase/tauri/sidecar/sidekick.mjs
           node --check upstream/showcase/tauri/sidecar/alec-live-transport.mjs
           node --check upstream/showcase/panel/panel.js
@@ -44,4 +45,4 @@ jobs:
         working-directory: upstream/showcase/tauri/sidecar
         run: npm ci
       - name: Verify shared operational precision
-        run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs
+        run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs upstream/showcase/tauri/sidecar/test/alec-mission-native.test.mjs

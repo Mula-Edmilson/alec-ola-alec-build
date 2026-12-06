@@ -1,0 +1,76 @@
+let alecMissionStore, alecCognitiveTools;
+function alecMissionAuthorized() {
+  return process.platform === 'win32' && !alecContext.getStore() && !!config.allowActions && !update.installing;
+}
+function alecMissions() {
+  return alecMissionStore ??= createMissionEngine({
+    file: alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-missions-v1.json'),
+    operations: createMissionOperations({ registry: alecSharedTools, evidence: operationEvidence, authorize: alecMissionAuthorized }),
+    authorize: alecMissionAuthorized, changed: () => panel(),
+  });
+}
+function alecMissionPanelData() {
+  if (process.platform !== 'win32') return null;
+  try { return { items: alecMissions().list() }; }
+  catch { return { items: [], unavailable: true }; }
+}
+function alecCognitiveToolList() {
+  if (process.platform !== 'win32' || alecContext.getStore()) return [];
+  if (alecCognitiveTools) return alecCognitiveTools;
+  const step = z.object({
+    id: z.string().max(40),
+    operation: z.enum(['open_application', 'verify_application', 'verify_text_file']),
+    args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional() }),
+    dependsOn: z.array(z.string().max(40)).max(16),
+  });
+  alecCognitiveTools = [{
+    name: 'alec_local_reflex',
+    description: 'Run a single explicit user request to open a supported Windows app, verbatim. Use only for standalone requests, never for hypothetical questions or compound instructions. Status UNVERIFIED is not success.',
+    parameters: z.object({ request: z.string().max(160) }),
+    execute: async ({ request }, ctx) => {
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      const intent = localIntent(request);
+      if (!intent) throw Error('no_local_intent');
+      const result = await runLocalIntent(intent, alecSharedTools, operationEvidence, ctx.signal);
+      if (!result) throw Error('reflex_unavailable');
+      return { status: result.state === 'COMPLETED' ? 'verified' : 'effect_unknown',
+        state: result.state, message: localIntentMessage(intent.label, result.state) };
+    },
+  }, {
+    name: 'alec_mission',
+    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application and verify_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. Start queues work; only verified steps prove success. Check status when asked. Cancel only on user request; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
+    parameters: z.object({
+      action: z.enum(['create', 'start', 'status', 'list', 'cancel', 'replan', 'forget']),
+      id: z.string().max(36).optional(), goal: z.string().max(240).optional(),
+      steps: z.array(step).max(16).optional(),
+    }),
+    execute: async ({ action, id, goal, steps }, ctx) => {
+      const missions = alecMissions();
+      if (action === 'list') return { status: 'observed', missions: missions.list() };
+      if (action === 'status') return { status: 'observed', mission: missions.status(id) };
+      if (action === 'cancel') return { status: 'observed', mission: missions.cancel(id) };
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      if (action === 'create') return { status: 'observed', mission: missions.create(goal, steps) };
+      if (action === 'replan') {
+        await alecExtensionPermission('Rever plano de missão', { id, steps }, ctx.signal);
+        return { status: 'observed', mission: missions.replan(id, steps) };
+      }
+      if (action === 'forget') {
+        await alecExtensionPermission('Eliminar histórico da missão', { id }, ctx.signal);
+        return { status: 'observed', removed: missions.forget(id) };
+      }
+      const mission = missions.status(id);
+      await alecExtensionPermission('Autorizar execução da missão', { id, goal: mission.goal }, ctx.signal);
+      if (ctx.signal?.aborted) throw Error('cancelled');
+      const { receipt, finished } = missions.start(id);
+      void finished.then(() => {
+        const current = missions.status(id);
+        const labels = { completed:'Verificada', failed:'Falhou', paused:'Requer revisão', cancelled:'Cancelada' };
+        panelNote((labels[current.state] || current.state) + ' · ' + current.goal, current.state !== 'completed');
+      }).catch(() => panelNote('Falhou a gravação do estado da missão. O efeito pode estar por confirmar.', true));
+      return { status: 'observed', mission: receipt };
+    },
+  }];
+  return alecCognitiveTools;
+}
+

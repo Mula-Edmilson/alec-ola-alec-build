@@ -15,3 +15,9 @@ O registo partilhado oferece o mesmo limite de tentativas por objectivo para ali
 A memória corrigida conserva o identificador e a categoria, valida o novo texto e deixa de ser injectada no contexto até à aprovação. O caminho de escrita mantém a substituição atómica do ficheiro de memória.
 
 A credencial Sigma passa por stdin. A invocação contém apenas o script PowerShell estático codificado em UTF-16LE. O teste usa uma credencial sintética e valida reabertura sem expor o valor.
+
+## Núcleo de missões
+
+Normal e Live publicam as mesmas ferramentas `alec_local_reflex` e `alec_mission` pelo registo nativo. O plano de missão é um DAG limitado, normalizado contra operações explícitas. Executa em segundo plano após a autorização local. O painel lê progresso do checkpoint e pode solicitar cancelamento. O motor persiste o pedido e o estado de cada passo no perfil, sem guardar conteúdo de ficheiros nem resultados brutos.
+
+Antes de uma operação externa escreve um checkpoint. A conclusão exige uma segunda observação através das ferramentas nativas. Um passo interrompido que possa ter alterado o sistema é verificado ao retomar. O replaneamento conserva os passos verificados e substitui apenas o restante grafo quando não há efeitos incertos. A autorização é novamente verificada no início e antes de confirmar os resultados.

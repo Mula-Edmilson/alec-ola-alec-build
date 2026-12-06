@@ -9,6 +9,11 @@ const apps = new Map([
   ['explorer.exe', { target: 'explorer.exe', label: 'Explorador de Ficheiros' }],
   ['vlc', { target: 'vlc.exe', label: 'VLC' }],
   ['vlc.exe', { target: 'vlc.exe', label: 'VLC' }],
+  ['paint', { target: 'mspaint.exe', label: 'Paint' }],
+  ['mspaint.exe', { target: 'mspaint.exe', label: 'Paint' }],
+  ['gestor de tarefas', { target: 'taskmgr.exe', label: 'Gestor de Tarefas' }],
+  ['gerenciador de tarefas', { target: 'taskmgr.exe', label: 'Gestor de Tarefas' }],
+  ['taskmgr.exe', { target: 'taskmgr.exe', label: 'Gestor de Tarefas' }],
 ]);
 
 export function windowsOpenOperation(args) {

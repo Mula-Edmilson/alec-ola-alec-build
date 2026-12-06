@@ -91,9 +91,10 @@ jobs:
           fi
           if [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
             node desktop-redesign/native/releases/1.0.0/apply-cognitive-core.mjs upstream
+            node desktop-redesign/native/releases/1.0.0/apply-mission-engine.mjs upstream
             node --check upstream/showcase/tauri/sidecar/sidekick.mjs
             node --check upstream/showcase/panel/panel.js
-            node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
+            node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/releases/1.0.0/alec-mission-engine.test.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
           fi
           node --test desktop-redesign/native/test-alec-orb-evolution.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-universal.mjs desktop-redesign/native/test-alec-agent-plans.mjs desktop-redesign/native/test-alec-developer-adapter.mjs desktop-redesign/native/test-alec-native-agents.mjs
           node --test desktop-redesign/native/test-alec-conversation.mjs desktop-redesign/native/test-alec-native-live.mjs
@@ -384,8 +385,17 @@ jobs:
             # The embedded native WebView report is mandatory. CDP capture remains a separate evidence check.
             & node (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/verificar-visual-instalado.mjs') (Join-Path $visualOut 'ALEC-installed-dashboard.png')
             if ($LASTEXITCODE) {
-              Write-Warning 'Installed canvas passed native validation, but screenshot capture via CDP was unavailable.'
-              Set-Content (Join-Path $visualOut 'SCREENSHOT-UNAVAILABLE.txt') 'Actual native dashboard pixel and controls validation passed. CDP screenshot unavailable; visual fidelity requires interactive review.'
+              $capture = Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/capture-installed-window.ps1'
+              if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+                try {
+                  & $capture -AppProcessId $run.Id -OutputPath (Join-Path $visualOut 'ALEC-installed-dashboard.png') -ExpectedWidth $report.windowWidth -ExpectedHeight $report.windowHeight
+                } catch {
+                  Write-Warning "Installed dashboard capture unavailable: $($_.Exception.Message)"
+                }
+              }
+              if (-not (Test-Path (Join-Path $visualOut 'ALEC-installed-dashboard.png'))) {
+                Set-Content (Join-Path $visualOut 'SCREENSHOT-UNAVAILABLE.txt') 'Native controls validation passed. Installed window screenshot remains unverified.'
+              }
             }
           } finally {
             if (-not $run.HasExited) { taskkill /PID $run.Id /T /F | Out-Null }
@@ -497,7 +507,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ] || [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
             git -C upstream ls-files --others --exclude-standard | while IFS= read -r f; do
               case "$f" in
-                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs)
+                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs)
                   mkdir -p "candidate/new-source/$(dirname "$f")"
                   cp "upstream/$f" "candidate/new-source/$f"
                   ;;

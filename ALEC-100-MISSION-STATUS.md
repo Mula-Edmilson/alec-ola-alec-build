@@ -11,7 +11,7 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 | IV — Perception | NOT_STARTED | DPI, monitores e validação de visão. |
 | V — Memory | IN_PROGRESS | Correcção de memórias no painel, persistência do ID e suspensão de contexto até aprovação. Quatro testes do armazenamento passaram. Exportação, retenção e testes visuais do fluxo ficam pendentes. |
 | VI — Live | NOT_STARTED | Validação acústica, áudio prolongado e resiliência de fornecedores. |
-| VII — Missions | NOT_STARTED | Dependências, checkpoints, retoma e cancelamento. |
+| VII — Missions | IN_PROGRESS | Grafo validado, observação independente, checkpoints, retoma, replaneamento de passos pendentes e cancelamento. Portas Normal/Live e painel ligados. |
 | VIII — Resources | NOT_STARTED | Baseline medida da 0.8.5 e comparação no equipamento de referência. |
 | IX — Trust | IN_PROGRESS | Recuperada do ramo Vision a correcção de passagem do script DPAPI. O teste Windows detectou uma resolução incorrecta do módulo Security quando o processo era iniciado a partir de PowerShell 7. O processo carrega agora o módulo da própria instalação PowerShell 5.1; o ciclo DPAPI sintético passou localmente e no Windows CI. |
 | X — Interface | NOT_STARTED | Painéis de missão, competências e memória. |
@@ -29,3 +29,10 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 
 - [Instalador interno Windows x64 e SHA256.txt](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47576559156/artifacts/15957411507) · artefacto gerado do commit `8f633398b1847206844c4b06f8bf8915f4610010`. O executável mantém a versão interna 0.8.5 e integra as alterações já verificadas desta missão.
 - A validação incluiu instalação num runner alojado; os testes acústicos, benchmarks no Dell de referência, migração e assinatura da futura 1.0.0 continuam pendentes.
+
+## Continuação P0
+
+- Cinco aplicações Windows no reflexo local. Live escrito usa a mesma operação nas sessões prontas, e a voz Live tem acesso ao reflexo pelo catálogo comum.
+- Missões persistentes apoiam abertura e verificação de aplicações e verificação de ficheiros de texto por digest. A confirmação inicial usa a política local. Ao retomar, uma acção incerta é verificada e fica em revisão se o efeito continuar indefinido.
+- O transporte Live distingue rejeição, falha de autorização, quota, modelo indisponível e sobrecarga transitória. As falhas transitórias seguem a reconexão limitada existente.
+- A captura instalada tem alternativa Win32 com verificação de processo, geometria e conteúdo; o runner deve produzir PNG antes de considerar esta evidência disponível.
