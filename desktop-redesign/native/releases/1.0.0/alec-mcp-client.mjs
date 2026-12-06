@@ -1,3 +1,4 @@
+import { createGitHubRepositoryScope, normalizeGitHubFileReceipt } from './alec-github-reader.mjs';
 import { isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -40,7 +41,13 @@ function normalize(profile) {
   const local = endpoint.hostname === '127.0.0.1' || endpoint.hostname === '[::1]';
   if ((endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && local)) ||
       endpoint.username || endpoint.password || endpoint.hash || endpoint.search) throw Error('invalid_mcp_endpoint');
-  return { id: profile.id, transport: 'http', url: endpoint.href, requiresBearer: profile.requiresBearer, readTools, resources, prompts };
+  const githubRepos = profile.githubRepos;
+  if (githubRepos !== undefined) {
+    if (endpoint.href !== GITHUB_MCP_ENDPOINT) throw Error('invalid_github_mcp_endpoint');
+    createGitHubRepositoryScope(githubRepos);
+  }
+  return { id: profile.id, transport: 'http', url: endpoint.href, requiresBearer: profile.requiresBearer, readTools, resources, prompts,
+    ...(githubRepos === undefined ? {} : { githubRepos: [...githubRepos] }) };
 }
 
 async function listApproved(client, method, itemsKey, identifierKey, allowed, options) {
@@ -84,7 +91,7 @@ async function resolveBearer(getBearer, id, signal) {
 export function validateApprovedMcpProfile(profile) {
   const settings = normalize(profile);
   const keys = ['id', 'transport', 'readTools', 'resources', 'prompts',
-    ...(settings.transport === 'stdio' ? ['command', 'args'] : ['url', 'requiresBearer'])];
+    ...(settings.transport === 'stdio' ? ['command', 'args'] : ['url', 'requiresBearer', 'githubRepos'])];
   if (Object.keys(profile).some(key => !keys.includes(key))) throw Error('invalid_mcp_profile_fields');
   return { ...settings, readTools: [...settings.readTools], resources: [...settings.resources], prompts: [...settings.prompts] };
 }
@@ -169,6 +176,31 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
         const prompts = supported.prompts && settings.prompts.size
           ? await listApproved(client, 'prompts/list', 'prompts', 'name', settings.prompts, options) : [];
         return { server: settings.id, tools, resources, prompts };
+      }, signal);
+    },
+    githubFileReceipt(input, signal) {
+      if (settings.url !== GITHUB_MCP_ENDPOINT || !settings.requiresBearer || !settings.readTools.has('get_file_contents')) {
+        throw Error('mcp_tool_not_approved');
+      }
+      const { repository, path, commit } = normalizeGitHubFileReceipt(input);
+      if (!settings.githubRepos) throw Error('github_repository_not_approved');
+      createGitHubRepositoryScope(settings.githubRepos)(repository);
+      const [owner, repo] = repository.split('/');
+      const resourceUri = 'repo://' + owner + '/' + repo + '/sha/' + commit + '/contents/' +
+        path.split('/').map(encodeURIComponent).join('/');
+      return invoke(async (client, options) => {
+        const result = await client.callTool({
+          name: 'get_file_contents', arguments: { owner, repo, path, sha: commit },
+        }, options);
+        if (result.isError || result.inputRequests?.length || !Array.isArray(result.content)) {
+          throw Error('github_mcp_file_unverified');
+        }
+        const resources = result.content.filter(item => item.type === 'resource');
+        const resource = resources[0]?.resource;
+        if (resources.length !== 1 || resource?.uri !== resourceUri || typeof resource.text !== 'string' ||
+            Buffer.byteLength(resource.text) > 65_536) throw Error('github_mcp_file_unverified');
+        return { server: settings.id, repository, path, commit, bytes: Buffer.byteLength(resource.text),
+          sha256: createHash('sha256').update(resource.text).digest('hex') };
       }, signal);
     },
     observePlaywrightPage(url, signal) {

@@ -1,3 +1,4 @@
+import { normalizeGitHubFileReceipt } from './alec-github-reader.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createDocumentMissionOperations } from './alec-document-mission.mjs';
 import { localIntent } from './alec-local-intent.mjs';
@@ -90,6 +91,18 @@ export function createMissionOperations({ registry, evidence, authorize }) {
       async verify({ server, tool, sha256 }, signal) {
         const receipt = await invoke('alec_mcp_read_receipt', { server, tool }, signal);
         return receipt?.status === 'observed' && receipt.server === server && receipt.tool === tool && receipt.sha256 === sha256;
+      },
+    },
+    verify_github_mcp_file: {
+      effect: false, timeout: 12_000,
+      normalize(args) {
+        if (typeof args?.sha256 !== 'string' || !/^[a-f0-9]{64}$/iu.test(args.sha256)) throw Error('invalid_mission_github_file');
+        return { ...normalizeGitHubFileReceipt(args), sha256: args.sha256.toLowerCase() };
+      },
+      async verify({repository,path,commit,sha256}, signal) {
+        const receipt = await invoke('alec_github_mcp_file',{repository,path,commit},signal);
+        return receipt?.status === 'observed' && receipt.repository === repository && receipt.path === path &&
+          receipt.commit === commit && receipt.sha256 === sha256;
       },
     },
     verify_github_workflow: {

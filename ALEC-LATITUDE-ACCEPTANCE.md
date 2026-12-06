@@ -1,6 +1,6 @@
 # Aceitação física no Latitude 5420
 
-Usa um perfil Windows de teste e ficheiros sem dados pessoais. Identifica cada ensaio pelo commit do candidato e pelo SHA-256 do instalador. O candidato disponível para começar a recolha é `c67a2d1`; repete os testes críticos no candidato final antes de fechar a aceitação. [Pacote de ensaio e SHA256.txt](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47635540533/artifacts/15982098012)
+Usa um perfil Windows de teste e ficheiros sem dados pessoais. Identifica cada ensaio pelo commit do candidato e pelo SHA-256 do instalador. O candidato disponível para começar a recolha é `039abd9`; repete os testes críticos no candidato final antes de fechar a aceitação. [Pacote de ensaio e SHA256.txt](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47662011072/artifacts/15992753921)
 
 ## Preparação
 
@@ -14,7 +14,7 @@ Usa um perfil Windows de teste e ficheiros sem dados pessoais. Identifica cada e
 2. Com o Live desligado, diz uma vez `Ok ALEC`. Regista a hora, se o Live abriu e a latência até ao estado de escuta. Com a sessão ligada e em escuta, diz `Tchau ALEC`. Regista se a sessão terminou. Se tiveres de repor o estado com o botão, regista primeiro a tentativa falhada. Faz 20 tentativas por expressão, distribuídas entre silêncio e ruído habitual.
 3. No estado inactivo, lê «Ok, vamos» e «Liga a luz» e conversa normalmente. Com o Live ligado, lê «Até logo» e «Continua». Regista cada falso positivo. Calcula a taxa de reconhecimento por expressão a partir dos positivos válidos e conserva a contagem de falhas. O critério da missão é pelo menos 95% de reconhecimento.
 4. Durante uma resposta falada do Live, diz «Pára, quero fazer outra pergunta» e regista se a reprodução parou e o tempo até parar. Repete durante uma missão e confirma no painel se a missão continuou ou foi cancelada de acordo com o pedido.
-5. Repete em modo Normal e em Live «Abre o Explorador de Ficheiros», «Abre o VLC», «Traz o Explorador para a frente» e a missão documental abaixo. Confirma pelo Gestor de Tarefas e pela janela real o efeito, a reutilização e o estado final. Guarda falhas, duplicações e confirmações falsas. Este roteiro contribui para a aceitação de comandos comuns; a matriz conserva o limiar de 99% para a bateria representativa completa.
+5. Repete em modo Normal e em Live «Abre o Explorador de Ficheiros», «Abre o VLC», «Traz o Explorador para a frente» e a missão documental abaixo. Confirma pelo Gestor de Tarefas e pela janela real o efeito, a reutilização e o estado final. Guarda falhas, duplicações e confirmações falsas. Usa a [bateria fixada de 100 pedidos por modo](docs/acceptance/PRECISION-CORPUS.md) para medir o limiar de 99%.
 
 ## Word, reinício e execução no Desktop
 
