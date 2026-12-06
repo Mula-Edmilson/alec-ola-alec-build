@@ -1,0 +1,20 @@
+# ALEC — relatório de testes da continuação
+
+Revisão do código testado `6fcb8824777ea8652c44c8e9d882b0afbf62a63b`. [Validação no Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614397102).
+
+| Área pedida | Evidência desta revisão | Estado |
+| --- | --- | --- |
+| Mesma tarefa Normal e Live | Os dois adaptadores do registo executam a mesma verificação de um ficheiro real em disco num runner Windows. O teste conduz o adaptador Live directamente. | Verificado nesta integração |
+| Conversação em simultâneo | Um socket de teste aceita PCM enquanto uma ferramenta está pendente. No frame marcado como interrompido o áudio antigo é descartado. | Transporte verificado; ensaio acústico pendente |
+| Falha de ferramenta | Divergência real de conteúdo no ficheiro bloqueia a verificação. A bateria de persistência confirma falha, replaneamento e novo resultado. | Verificado para as operações testadas |
+| Indisponibilidade do fornecedor | O transporte recebe erro 404 estruturado de um socket de teste, consulta um catálogo controlado e abre uma única nova sessão. | Transporte verificado; serviço real pendente |
+| Retoma após reinício | Um processo Node gravou o checkpoint e foi terminado. Outro processo leu o ficheiro de prova e concluiu a missão. O caso de efeito incerto confirma que a acção não é repetida. | Verificado no motor; reinício completo do Desktop pendente |
+| Criação e execução de competência | A partir de uma missão verificada, o teste cria receita, ensaia verificação de ficheiro real, activa e reproduz. Outra prova rejeita um plano de laboratório modificado. | Verificado para receitas declarativas; sandbox de código arbitrário pendente |
+| Demonstração e reprodução | O gravador rejeita recibos sem prova, paths e ferramentas fora do contrato. A prova de replay de competências usa uma missão demonstrada. | Automatizado; percurso interactivo completo no Desktop pendente |
+| Memória | Correcção de memória persiste e exige nova aprovação. Aliases só são associados após abertura confirmada e persistem após reabrir o armazenamento. | Verificado para os armazenamentos testados |
+| Aplicações e janelas | Teste de contrato exige HWND único e segunda leitura. O build executa o auxiliar instalado com duas janelas WinForms reais. | Verificar o resultado do build |
+| Duplicação e sucesso falso | A suíte bloqueia aliases equivalentes na mesma operação, estado de janela sem confirmação, e replay de um efeito interrompido. | Verificado nos cenários exercitados |
+
+O workflow registou 28/28 testes de núcleo e 16/16 de integração Windows. A parte de transporte usa PCM sintético, e as concessões de teste usam um adaptador controlado. A sequência não certifica a conversa com credenciais reais do utilizador, voz captada fisicamente nem a saliência visual no Dell Latitude 5420.
+
+[Compilação e evidência nativa](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614397096) · [Verificação do pacote e medições](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614490952).
