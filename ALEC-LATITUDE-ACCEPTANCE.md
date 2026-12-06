@@ -1,6 +1,6 @@
 # Aceitação física no Latitude 5420
 
-Usa um perfil Windows de teste e ficheiros sem dados pessoais. Identifica cada ensaio pelo commit do candidato e pelo SHA-256 do instalador. O candidato disponível para começar a recolha é `039abd9`; repete os testes críticos no candidato final antes de fechar a aceitação. [Pacote de ensaio e SHA256.txt](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47662011072/artifacts/15992753921)
+Usa um perfil Windows de teste e ficheiros sem dados pessoais. Identifica cada ensaio pelo commit do candidato e pelo SHA-256 do instalador. O candidato disponível para começar a recolha é `4012b6d`; repete os testes críticos no candidato final antes de fechar a aceitação. [Pacote de ensaio e SHA256.txt](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47667046621/artifacts/15995299686)
 
 ## Preparação
 
