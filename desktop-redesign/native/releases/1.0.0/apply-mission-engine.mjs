@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { applyVisionCapture } from './apply-vision-capture.mjs';
 import { applyNativeMcpDependencies } from './apply-native-mcp-dependencies.mjs';
@@ -343,7 +343,8 @@ copyFileSync(new URL('./alec-mcp-credential.mjs', import.meta.url), resolve(root
 copyFileSync(new URL('./alec-native-mcp-server.mjs', import.meta.url), resolve(root, 'alec-native-mcp-server.mjs'));
 copyFileSync(new URL('./alec-native-mcp-server.test.mjs', import.meta.url), resolve(root, 'test/alec-native-mcp-server.test.mjs'));
 copyFileSync(new URL('./alec-playwright-mcp.mjs', import.meta.url), resolve(root, 'alec-playwright-mcp.mjs'));
-copyFileSync(new URL('./alec-playwright-mcp.test.mjs', import.meta.url), resolve(root, 'test/alec-playwright-mcp.test.mjs'));
+mkdirSync(resolve(root, 'acceptance'), { recursive: true });
+copyFileSync(new URL('./alec-playwright-mcp.test.mjs', import.meta.url), resolve(root, 'acceptance/alec-playwright-mcp.test.mjs'));
 copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(root, 'test/alec-mcp-client.test.mjs'));
 copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root, 'alec-github-reader.mjs'));
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));

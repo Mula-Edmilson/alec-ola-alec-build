@@ -69,7 +69,7 @@ jobs:
           $env:ALEC_PLAYWRIGHT_MCP_BROWSER = $edgeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           if (!$env:ALEC_PLAYWRIGHT_MCP_BROWSER) { throw 'Microsoft Edge is required for the real Windows browser test' }
           $env:ALEC_PLAYWRIGHT_MCP_CLI = Join-Path $root 'cli.js'
-          node --test upstream/showcase/tauri/sidecar/test/alec-playwright-mcp.test.mjs
+          node --test upstream/showcase/tauri/sidecar/acceptance/alec-playwright-mcp.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Microsoft Playwright MCP integration failed' }
           $localRuntime = Join-Path $env:RUNNER_TEMP 'alec-playwright-agent-runtime'
           New-Item -ItemType Directory -Path $localRuntime -Force | Out-Null
@@ -78,7 +78,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not install the Playwright runtime bundled by ALEC' }
           $env:ALEC_PLAYWRIGHT_MCP_CLI = Join-Path $localRuntime 'node_modules/playwright-core/cli.js'
           $env:ALEC_PLAYWRIGHT_MCP_BUNDLED = '1'
-          node --test upstream/showcase/tauri/sidecar/test/alec-playwright-mcp.test.mjs
+          node --test upstream/showcase/tauri/sidecar/acceptance/alec-playwright-mcp.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Bundled Playwright MCP integration failed' }
       - name: Verify actual PDF and DOCX mission
         shell: bash

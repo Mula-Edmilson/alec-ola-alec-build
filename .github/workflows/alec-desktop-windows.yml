@@ -162,7 +162,7 @@ jobs:
           cp desktop-redesign/native/agent-runtime-package.json upstream/showcase/tauri/agent-runtime/package.json
           npm install --prefix upstream/showcase/tauri/agent-runtime --omit=dev --ignore-scripts --no-audit --no-fund
           node -e "for(const n of ['playwright','playwright-core'])if(require('./upstream/showcase/tauri/agent-runtime/node_modules/'+n+'/package.json').version!=='1.65.1')process.exit(1)"
-      - name: Bind the browser regression to the same Playwright runtime included in the installer
+      - name: Verify the bundled Playwright MCP using the Windows browser profile with an isolated browser context
         if: github.ref_name == 'alec-100-cognitive-intelligence'
         shell: pwsh
         run: |
@@ -172,9 +172,11 @@ jobs:
             (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
           ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           if (!$edge) { throw 'Microsoft Edge is required for the real Windows browser test' }
-          Add-Content $env:GITHUB_ENV "ALEC_PLAYWRIGHT_MCP_BROWSER=$edge"
-          Add-Content $env:GITHUB_ENV "ALEC_PLAYWRIGHT_MCP_CLI=$cli"
-          Add-Content $env:GITHUB_ENV "ALEC_PLAYWRIGHT_MCP_BUNDLED=1"
+          $env:ALEC_PLAYWRIGHT_MCP_BROWSER = $edge
+          $env:ALEC_PLAYWRIGHT_MCP_CLI = $cli
+          $env:ALEC_PLAYWRIGHT_MCP_BUNDLED = '1'
+          node --test upstream/showcase/tauri/sidecar/acceptance/alec-playwright-mcp.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled Playwright MCP integration failed' }
       - name: Run every sidecar regression test and report all failures
         shell: bash
         run: node desktop-redesign/native/executar-testes.mjs upstream/showcase/tauri/sidecar/test
