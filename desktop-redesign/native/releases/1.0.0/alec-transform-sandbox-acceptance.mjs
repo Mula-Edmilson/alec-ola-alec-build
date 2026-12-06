@@ -46,7 +46,7 @@ assert.equal(faulty.previous.digest,activated.digest);
 await assert.rejects(broken.maintain('clean'),/sandbox_unavailable_or_failed/);
 assert.deepEqual(restarted.inspect('clean'),faulty);
 let maintenanceEnabled=false;const events=[];
-const monitor=createTransformMaintenance({store:restarted,enabled:()=>maintenanceEnabled,canRun:()=>allowed,audit:e=>events.push(e),intervalMs:20});
+const monitor=createTransformMaintenance({store:restarted,enabled:()=>maintenanceEnabled,canRun:()=>allowed,audit:e=>{events.push(e);monitor.stop();},intervalMs:20});
 assert.equal(monitor.start(),false);
 assert.equal(monitor.tick().status,'disabled_or_busy');
 assert.deepEqual(restarted.inspect('clean'),faulty);
