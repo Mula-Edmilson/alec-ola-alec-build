@@ -20,7 +20,12 @@ export function normalizeMission(goal, plan, operations) {
         step.dependsOn.some(id => typeof id !== 'string' || !ID.test(id)) ||
         new Set(step.dependsOn).size !== step.dependsOn.length) throw Error('invalid_mission_step');
     ids.add(step.id);
-    return { id: step.id, operation: step.operation, args: operations[step.operation].normalize(step.args), dependsOn: [...step.dependsOn] };
+    const operation = operations[step.operation];
+    const args = operation.normalize(step.args);
+    if (operation.inputs && operation.inputs(args).some(id => !step.dependsOn.includes(id))) {
+      throw Error('invalid_mission_input_reference');
+    }
+    return { id: step.id, operation: step.operation, args, dependsOn: [...step.dependsOn] };
   });
   const remaining = new Map(steps.map(step => [step.id, step]));
   const sorted = [];
@@ -29,6 +34,14 @@ export function normalizeMission(goal, plan, operations) {
     if (!next) throw Error('invalid_mission_dependencies');
     remaining.delete(next.id);
     sorted.push(next);
+  }
+  for (const step of sorted) {
+    const operation = operations[step.operation];
+    for (const input of operation.inputs?.(step.args) ?? []) {
+      if (sorted.find(parent => parent.id === input)?.operation !== operation.inputOperation) {
+        throw Error('invalid_mission_input_type');
+      }
+    }
   }
   return { goal: goal.trim(), steps: sorted };
 }
@@ -62,8 +75,15 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
           !Array.isArray(item.steps) || item.steps.some(step => !STEP_STATES.has(step.state))) throw Error('invalid_mission_checkpoint');
       seen.add(item.id);
       const plan = normalizeMission(item.goal, item.steps, operations);
+      const saved = new Map(item.steps.map(step => [step.id, step]));
       const states = new Map(item.steps.map(step => [step.id, step.state]));
-      const steps = plan.steps.map(step => ({ ...step, state: states.get(step.id) }));
+      const steps = plan.steps.map(step => {
+        const record = saved.get(step.id);
+        const operation = operations[step.operation];
+        const checkpoint = record.state === 'verified' && operation.checkpoint
+          ? operation.checkpoint(record.checkpoint) : undefined;
+        return { ...step, state: record.state, ...(checkpoint ? { checkpoint } : {}) };
+      });
       for (const step of steps) {
         if (step.state !== 'pending' && step.dependsOn.some(id => states.get(id) !== 'verified')) throw Error('invalid_checkpoint_dependency');
         if (step.state === 'running') step.state = operations[step.operation].effect ? 'uncertain' : 'pending';
@@ -95,12 +115,14 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     return put({ id, goal: normalized.goal, revision: 1, state: 'ready',
       steps: normalized.steps.map(step => ({ ...step, state: 'pending' })) });
   }
-  function stepState(item, id, state) {
-    return { ...item, steps: item.steps.map(step => step.id === id ? { ...step, state } : step) };
+  function stepState(item, id, state, checkpoint) {
+    return { ...item, steps: item.steps.map(step => step.id === id
+      ? { ...step, state, ...(checkpoint ? { checkpoint } : {}) } : step) };
   }
   async function work(id, signal) {
-    while (!signal.aborted) {
+    while (true) {
       let item = get(id);
+      if (signal.aborted) return put({ ...item, state: 'cancelled' });
       const step = item.steps.find(candidate => candidate.state !== 'verified');
       if (!step) return put({ ...item, state: 'completed' });
       const operation = operations[step.operation];
@@ -111,24 +133,32 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
         item = get(id);
       }
       let verified = false;
+      let checkpoint;
       let uncertain = recovering;
-      const bounded = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
+      const bounded = AbortSignal.any([signal, AbortSignal.timeout(operation.timeout ?? 25_000)]);
+      const previous = Object.fromEntries(item.steps
+        .filter(parent => step.dependsOn.includes(parent.id) && parent.state === 'verified' && parent.checkpoint)
+        .map(parent => [parent.id, structuredClone(parent.checkpoint)]));
       try {
         bounded.throwIfAborted();
         if (authorize() !== true) throw Error('mission_not_authorized');
         if (!recovering) {
           uncertain = operation.effect;
-          if (operation.execute) await operation.execute(step.args, bounded);
+          if (operation.execute) await operation.execute(step.args, bounded, previous);
         }
         bounded.throwIfAborted();
         if (authorize() !== true) throw Error('mission_not_authorized');
-        verified = await operation.verify(step.args, bounded) === true;
+        const result = await operation.verify(step.args, bounded, previous);
+        if (operation.checkpoint) {
+          if (result) checkpoint = operation.checkpoint(result);
+          verified = !!checkpoint;
+        } else verified = result === true;
         bounded.throwIfAborted();
         if (authorize() !== true) verified = false;
       } catch { verified = false; }
       const next = verified ? 'verified' : uncertain ? 'uncertain' : signal.aborted ? 'pending' : 'failed';
       const state = signal.aborted ? 'cancelled' : verified ? 'running' : uncertain ? 'paused' : 'failed';
-      put({ ...stepState(get(id), step.id, next), state });
+      put({ ...stepState(get(id), step.id, next, verified ? checkpoint : undefined), state });
       if (!verified || signal.aborted) return;
     }
   }
@@ -162,9 +192,9 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     const completed = item.steps.filter(step => step.state === 'verified');
     if (completed.some(step => plan.some(candidate => candidate.id === step.id))) throw Error('mission_verified_step_is_immutable');
     const normalized = normalizeMission(item.goal, [...completed, ...plan], operations);
-    const ids = new Set(completed.map(step => step.id));
+    const byId = new Map(completed.map(step => [step.id, step]));
     return put({ ...item, state: 'ready', revision: item.revision + 1,
-      steps: normalized.steps.map(step => ({ ...step, state: ids.has(step.id) ? 'verified' : 'pending' })) });
+      steps: normalized.steps.map(step => byId.get(step.id) ?? { ...step, state: 'pending' }) });
   }
   function forget(id) {
     const item = get(id);

@@ -1,4 +1,5 @@
 let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;
+const alecInstalledApps=createApplicationCatalog();
 const alecDemonstration=createDemonstrationRecorder();
 const alecMissionAnnouncements=new Map();
 const alecMissionOperations=()=>createMissionOperations({registry:alecSharedTools,evidence:operationEvidence,authorize:alecMissionAuthorized});
@@ -6,8 +7,11 @@ function alecIntentContext() {
   return alecIntentStore ??= createIntentContext(alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-intents-v1.json'));
 }
 function alecResolveIntent(text) {
-  try { return alecIntentContext().resolve(text); }
-  catch { return localIntent(text); }
+  try { return alecIntentContext().resolve(text) ?? alecInstalledApps.lookup(text); }
+  catch { return localIntent(text) ?? alecInstalledApps.lookup(text); }
+}
+async function alecResolveIntentAsync(text,signal){
+  return alecResolveIntent(text) ?? await alecInstalledApps.resolve(text,signal);
 }
 function alecRecordVerifiedIntent(intent) {
   try { alecIntentContext().verified(intent); } catch {}
@@ -59,8 +63,8 @@ function alecCognitiveToolList() {
   if (alecCognitiveTools) return alecCognitiveTools;
   const step = z.object({
     id: z.string().max(40),
-    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file']),
-    args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional() }),
+    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file', 'locate_pdf', 'analyze_pdf', 'create_word_summary', 'open_word_review']),
+    args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional(), folder: z.string().max(1024).optional(), name: z.string().max(120).optional(), from: z.string().max(40).optional() }),
     dependsOn: z.array(z.string().max(40)).max(16),
   });
   alecCognitiveTools = [{
@@ -69,7 +73,7 @@ function alecCognitiveToolList() {
     parameters: z.object({ request: z.string().max(160) }),
     execute: async ({ request }, ctx) => {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
-      const intent = alecResolveIntent(request);
+      const intent = await alecResolveIntentAsync(request,ctx.signal);
       if (!intent) throw Error('no_local_intent');
       const result = await runLocalIntent(intent, alecSharedTools, operationEvidence, ctx.signal);
       if (!result) throw Error('reflex_unavailable');
@@ -79,7 +83,7 @@ function alecCognitiveToolList() {
     },
   }, {
     name: 'alec_mission',
-    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. Start queues work; only verified steps prove success. Check status when asked. Cancel only on user request; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
+    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. For a PDF workflow, locate_pdf({folder,name}), analyze_pdf({from:locate step id}), create_word_summary({from:analyze step id,path:new absolute DOCX}) and open_word_review({from:create step id}); each from must appear in dependsOn. The analysis is local and extractive, limited to 6 pages. Start queues work; only verified steps prove success. Check status when asked. Cancel only on user request; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
     parameters: z.object({
       action: z.enum(['create', 'start', 'status', 'list', 'cancel', 'replan', 'forget']),
       id: z.string().max(36).optional(), goal: z.string().max(240).optional(),

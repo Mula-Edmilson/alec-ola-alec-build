@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { createApplicationCatalog } from './alec-installed-apps.mjs';
 import { createMissionEngine, normalizeMission } from './alec-mission-engine.mjs';
 import { createDemonstrationRecorder } from './alec-demonstration.mjs';
 import { createIntentContext } from './alec-intent-context.mjs';
@@ -306,4 +307,54 @@ test('a locally started demonstration retains only verified allowed app openings
   recorder.start('Expiry');
   now += 5 * 60_000;
   assert.equal(recorder.snapshot().recording, false);
+});
+
+test('application discovery accepts exact unique machine registrations and does not treat paths as aliases', async () => {
+  let runs = 0;
+  const catalog = createApplicationCatalog({
+    inventory: async () => (++runs, [
+      { name:'Editor.exe', path:'C:\\Apps\\Editor.exe' },
+      { name:'Player.exe', path:'C:\\Apps\\Player.exe' },
+      { name:'Player.exe', path:'C:\\Other\\Player.exe' },
+      { name:'Ignored.exe', path:'C:\\Apps\\Ignored.exe --flag' },
+    ]),
+    canonical: async value => value, inspect: async () => ({ isFile: () => true }),
+  });
+  assert.equal((await catalog.resolve('abre o Editor')).args.target, 'C:\\Apps\\Editor.exe');
+  assert.equal(await catalog.resolve('abre o Player'), null);
+  assert.equal(await catalog.resolve('abre C:\\Apps\\Editor.exe'), null);
+  assert.equal(await catalog.resolve('abre Editor e fecha o VLC'), null);
+  assert.equal(runs, 1);
+});
+
+test('a mission cancelled before dispatch persists cancelled without running a tool', async t => {
+  const file = path.join(workspace(t), 'state.json');
+  const engine = createMissionEngine({ file, authorize: () => true, operations: {
+    inspect: { effect:false, normalize:()=>({}), verify:async()=>assert.fail('tool dispatched after cancel') },
+  }});
+  const {id}=engine.create('Cancel before start',[fixture()]);
+  const {finished}=engine.start(id);
+  engine.cancel(id);
+  await finished;
+  assert.equal(engine.status(id).state,'cancelled');
+});
+
+test('only typed explicit dependencies can supply checkpoint results and replanning preserves them', async t => {
+  const file=path.join(workspace(t),'typed.json');
+  const operations={
+    inspect:{ effect:false,normalize:()=>({}),checkpoint:data=>{
+      if(data?.key!==123)throw Error('bad proof');return {key:123};
+    }, verify:async()=>({key:123}) },
+    verify:{effect:false,normalize:args=>args,inputs:args=>[args.from],inputOperation:'inspect',
+      verify:async(args,signal,previous)=>previous[args.from]?.key===123 && args.matches},
+  };
+  let engine=createMissionEngine({file,authorize:()=>true,operations});
+  assert.throws(()=>engine.create('Invalid',[fixture(),fixture('second','verify',{from:'first'})]),/invalid_mission_input_reference/);
+  const {id}=engine.create('Verify',[fixture(),fixture('second','verify',{from:'first'},['first'])]);
+  await engine.start(id).finished;
+  assert.equal(engine.status(id).state,'failed');
+  engine=createMissionEngine({file,authorize:()=>true,operations});
+  engine.replan(id,[fixture('second','verify',{from:'first',matches:true},['first'])]);
+  await engine.start(id).finished;
+  assert.equal(engine.status(id).state,'completed');
 });

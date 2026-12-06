@@ -138,6 +138,9 @@ jobs:
           cp upstream/showcase/tauri/document-runtime/node_modules/@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz upstream/showcase/tauri/document-runtime/lang/
           cp upstream/showcase/tauri/document-runtime/node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz upstream/showcase/tauri/document-runtime/lang/
           node desktop-redesign/native/testar-documentos.mjs upstream/showcase/tauri
+          if [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
+            node --test upstream/showcase/tauri/sidecar/test/alec-document-mission.test.mjs
+          fi
       - name: Verify actual esbuild bundle before Windows compilation
         working-directory: upstream/showcase/tauri/sidecar
         shell: bash
@@ -571,7 +574,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ] || [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
             git -C upstream ls-files --others --exclude-standard | while IFS= read -r f; do
               case "$f" in
-                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-mission-skills.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs|*/alec-intent-context.mjs|*/alec-demonstration.mjs)
+                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-mission-skills.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs|*/alec-intent-context.mjs|*/alec-demonstration.mjs|*/alec-installed-apps.mjs|*/alec-document-mission.mjs|*/alec-document-mission.test.mjs)
                   mkdir -p "candidate/new-source/$(dirname "$f")"
                   cp "upstream/$f" "candidate/new-source/$f"
                   ;;

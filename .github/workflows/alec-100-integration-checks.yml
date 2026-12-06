@@ -46,3 +46,12 @@ jobs:
         run: npm ci
       - name: Verify shared operational precision
         run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs upstream/showcase/tauri/sidecar/test/alec-mission-native.test.mjs
+      - name: Verify actual PDF and DOCX mission
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p upstream/showcase/tauri/document-runtime
+          cp desktop-redesign/native/document-runtime-package.json upstream/showcase/tauri/document-runtime/package.json
+          cp desktop-redesign/native/alec-document-worker.mjs upstream/showcase/tauri/document-runtime/
+          npm install --prefix upstream/showcase/tauri/document-runtime --omit=dev --ignore-scripts --no-audit --no-fund
+          node --test upstream/showcase/tauri/sidecar/test/alec-document-mission.test.mjs

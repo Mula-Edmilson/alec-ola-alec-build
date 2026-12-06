@@ -28,7 +28,7 @@ export function createDesktopFileAccess({local}){
   if(!write&&!fs.statSync(file).isFile())throw Error('O caminho nao corresponde a um ficheiro.');
   return file;
  }
- async function writeFile(value,bytes,{signal}={}){
+ async function writeFile(value,bytes,{signal,exclusive=false}={}){
   const file=documentPath(value,{write:true,signal});
   available(signal);
   if(destination(value)!==file)throw Error('O destino mudou durante a operaçao.');
@@ -39,7 +39,8 @@ export function createDesktopFileAccess({local}){
    await fs.promises.writeFile(tmp,bytes,{flag:'wx',mode:0o600,signal});
    available(signal);
    if(destination(value)!==file)throw Error('O destino mudou durante a operaçao.');
-   await fs.promises.rename(tmp,file);
+   if(exclusive)await fs.promises.link(tmp,file);
+   else await fs.promises.rename(tmp,file);
    return {path:file,bytes:bytes.length,verified:(await fs.promises.readFile(file)).equals(bytes)};
   }finally{await fs.promises.unlink(tmp).catch(()=>{});}
  }

@@ -20,6 +20,7 @@ const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
   "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +
+  "import { createApplicationCatalog } from './alec-installed-apps.mjs';\n" +
   "import { createIntentContext } from './alec-intent-context.mjs';\n" +
   "import { createMissionSkills } from './alec-mission-skills.mjs';\n" +
   "import { createMissionOperations } from './alec-mission-operations.mjs';\n" + source;
@@ -60,7 +61,7 @@ source = replaceOnce(source, ipc, [
 const localMark = 't.starts_with("alec_adaptive_")';
 shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
-source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = alecResolveIntent(turnWords);');
+source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
 const direct = 'createDirectLiveActions({core,context,authorize:authorized,requireUserInput:true,';
 source = replaceOnce(source, direct, direct + 'resolveIntent:alecResolveIntent,');
@@ -192,9 +193,10 @@ const retry = "  state='connecting';current=null;attempts++;emit(";
 transport = replaceOnce(transport, retry, "  ++epoch;state='connecting';current=null;attempts++;emit(");
 transport = replaceOnce(transport, "És ALEC. Fala português natural e mantém a conversa fluida. Tens ferramentas nativas reais:", "És ALEC. Fala português natural e mantém a conversa fluida. Usa alec_local_reflex para pedidos explícitos de abertura simples, sem repetir com open. Usa alec_mission para missões locais solicitadas e continua a conversar enquanto correm. Só confirma passos verificados. Ao receber ALEC_INTERNAL_MISSION_EVENT, consulta o estado pelo ID e comunica-o sem reexecutar a missão. Tens ferramentas nativas reais:");
 
-for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs']) {
+for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs','alec-installed-apps.mjs','alec-document-mission.mjs']) {
   copyFileSync(new URL('./'+file, import.meta.url), resolve(root, file));
 }
+copyFileSync(new URL('./alec-document-mission.test.mjs', import.meta.url), resolve(root, 'test/alec-document-mission.test.mjs'));
 copyFileSync(new URL('./alec-mission-native.test.mjs', import.meta.url), resolve(root, 'test/alec-mission-native.test.mjs'));
 const windowsList = "execute: async () => formatWindows(await hands('windows')),";
 const nativeUpdated = replaceOnce(nativeSource, windowsList,

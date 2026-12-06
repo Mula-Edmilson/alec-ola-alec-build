@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { createDocumentMissionOperations } from './alec-document-mission.mjs';
 import { localIntent } from './alec-local-intent.mjs';
 
 export function createMissionOperations({ registry, evidence, authorize }) {
@@ -68,6 +69,7 @@ export function createMissionOperations({ registry, evidence, authorize }) {
     return { path: args.path, sha256: args.sha256.toLowerCase() };
   }
   return Object.freeze({
+    ...createDocumentMissionOperations(invoke),
     open_application: {
       effect: true, normalize: application,
       async execute({ app }, signal) {
