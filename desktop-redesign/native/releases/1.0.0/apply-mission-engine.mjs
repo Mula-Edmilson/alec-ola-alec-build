@@ -244,7 +244,30 @@ for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','ale
 }
 copyFileSync(new URL('./alec-document-mission.test.mjs', import.meta.url), resolve(root, 'test/alec-document-mission.test.mjs'));
 copyFileSync(new URL('./alec-mission-native.test.mjs', import.meta.url), resolve(root, 'test/alec-mission-native.test.mjs'));
-const windowsList = "execute: async () => formatWindows(await hands('windows')),";
-const nativeUpdated = replaceOnce(nativeSource, windowsList,
-  "execute: async (_,ctx) => formatWindows(await handsWithSignal(ctx?.signal,'windows')),");
+const windowsList = "        parameters: z.object({}),\n        execute: async () => formatWindows(await hands('windows')),";
+let nativeUpdated = replaceOnce(nativeSource, windowsList, [
+  "        parameters: z.object({ structured: z.boolean().optional() }),",
+  "        execute: async (args,ctx) => {",
+  "          const result = await handsWithSignal(ctx?.signal, 'windows');",
+  "          if (!args?.structured) return formatWindows(result);",
+  "          if (!Array.isArray(result?.windows)) throw Error('Could not verify available windows.');",
+  "          return { windows: result.windows.map(({ id, app, exe }) => ({ id, app, exe })) };",
+  "        },",
+].join('\n'));
+const windowsLaunchSource = /^const WIN_OPEN = "[^\r\n]*";\r?\nlet windowsLaunchTail = Promise\.resolve\(\);\r?\nexport function winOpen[\s\S]*?\r?\n}\r?\n(?=\/\/ run_command's shell)/m;
+const legacyLaunch = nativeUpdated.match(windowsLaunchSource)?.[0];
+if (!legacyLaunch) throw Error('Expected Windows launch adapter');
+nativeUpdated = "import { createWindowsLauncher } from './alec-windows-launch.mjs';\n" +
+  replaceOnce(nativeUpdated, legacyLaunch, 'export const winOpen = createWindowsLauncher(run);\n');
+nativeUpdated = replaceOnce(nativeUpdated,
+  '  if (r.err) return false;\n  for (let i = 0; i < 30; i++) {',
+  "  if (r.err && process.platform === 'win32') throw new Error(r.stderr.trim() || 'Windows could not verify the application launch.');\n" +
+  '  if (r.err) return false;\n  for (let i = 0; i < 30; i++) {');
+nativeUpdated = replaceOnce(nativeUpdated, 'async function launchApp(name, hands) {', 'async function launchApp(name, hands, signal) {');
+nativeUpdated = replaceOnce(nativeUpdated, "await winOpen(n, '', undefined, 'app')", "await winOpen(n, '', signal, 'app')");
+nativeUpdated = replaceOnce(nativeUpdated, '  for (let i = 0; i < 30; i++) {\n    await new Promise((r) => setTimeout(r, 200));',
+  '  for (let i = 0; i < 30; i++) {\n    signal?.throwIfAborted();\n    await new Promise((r) => setTimeout(r, 200));\n    signal?.throwIfAborted();');
+nativeUpdated = replaceOnce(nativeUpdated, 'await launchApp(plan.app, scopedHands))', 'await launchApp(plan.app, scopedHands, ctx?.signal))');
+copyFileSync(new URL('./alec-windows-launch.mjs', import.meta.url), resolve(root, 'alec-windows-launch.mjs'));
+copyFileSync(new URL('./alec-windows-launch.test.mjs', import.meta.url), resolve(root, 'test/alec-windows-launch.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);

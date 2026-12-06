@@ -30,12 +30,20 @@ export function createMissionOperations({ registry, evidence, authorize }) {
     return new Set([app, stem, ...(labels[stem] ?? [])]);
   }
   async function windowsFor({ app }, signal) {
-    const result = await invoke('list_windows', {}, signal);
-    if (typeof result !== 'string' || result.length > 100_000) return [];
+    const result = await invoke('list_windows', { structured: true }, signal);
     const names = targetNames(app);
     const windows = new Set();
+    if (Array.isArray(result?.windows)) {
+      for (const window of result.windows.slice(0, 256)) {
+        const identity = window?.exe || window?.app;
+        if (Number.isSafeInteger(window?.id) && window.id > 0 &&
+            typeof identity === 'string' && names.has(identity.trim().toLowerCase())) windows.add(window.id);
+      }
+      return [...windows];
+    }
+    if (typeof result !== 'string' || result.length > 100_000) return [];
     for (const line of result.split('\n')) {
-      const match = /^\s*window:([1-9]\d*)\s{2,}(.+?)(?=\s+—\s+|\s{2,}\(|$)/.exec(line);
+      const match = /^\s*window:([1-9]\d*)\s{2,}(.+?)(?=\s+(?:—|-)\s+|\s{2,}\(|$)/.exec(line);
       const id = Number(match?.[1]);
       if (match && Number.isSafeInteger(id) && names.has(match[2].trim().toLowerCase())) windows.add(id);
     }

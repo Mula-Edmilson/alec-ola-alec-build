@@ -5,7 +5,7 @@ A revisão `c67a2d16e3ff587766a09986e402aa956a14119e` passou a [integração Win
 | Critério | Implementação e teste | Estado e limitação |
 | --- | --- | --- |
 | 1. Missão com várias ferramentas | `alec-document-mission.mjs`, `alec-mission-engine.mjs`, `alec-document-mission.test.mjs`. Enumeração de ficheiros, leitura do PDF, gravação exclusiva e releitura do DOCX no Windows. | Verificado até ao DOCX. A pesquisa é por nome numa pasta especificada; faltam abertura real no Word e expansão a visão, web e integrações. A extensão extractiva a DOCX, XLSX e PPTX tem ensaio com ficheiros reais no runner e validação local da alteração do conteúdo por adaptador. |
-| 2. Retoma após encerramento completo | `alec-mission-engine.mjs`. Checkpoint em disco e teste anterior com dois processos. | Verificado no motor. Falta fechar e reiniciar todo o Desktop durante uma missão. |
+| 2. Retoma após encerramento completo | `alec-mission-engine.mjs`. Checkpoint em disco e teste anterior com dois processos. | O motor retoma checkpoints e conserva em disco pedidos de cancelamento recebidos durante efeitos. Falta fechar e reiniciar todo o Desktop durante uma missão. |
 | 3. Aprendizagem manual | `alec-manual-focus.mjs` e sonda UIA para janelas WinForms reais. | Observação de foco introduzida. Falta aprender passos de uma tarefa através de elementos semânticos. |
 | 4. Reprodução de competência aprendida | Receitas versionadas, laboratório observacional e replay no motor de missões. | Validada para receitas declarativas/assistidas. Falta ensaio de reprodução de um procedimento observado manualmente no Desktop. |
 | 5. Detecção de lacuna | `alec-capability-gaps.mjs`. Teste de comparação contra o registo de operações. | Verificada para operação não registada. Falta reconhecimento de lacunas em objectivos abertos. |
@@ -13,7 +13,7 @@ A revisão `c67a2d16e3ff587766a09986e402aa956a14119e` passou a [integração Win
 | 7. Recuperação após falha | Motor de missões, testes de replaneamento e confirmação de efeitos incertos. | Exercitado no motor. Pausa, falha parcial e cancelamento de verificações independentes em pares têm testes dirigidos. Faltam estratégias alternativas semânticas para as novas ferramentas e validação do lote no Desktop instalado. |
 | 8. Paridade Normal/Live | `alec-installed-apps.mjs`, `alec-local-intent.mjs` e registo de execução; teste dos adaptadores com ficheiro Windows real. | Caminho partilhado de execução e resolução. O catálogo nativo resolveu Chrome e VLC no Dell após a correcção de caminhos de registo. O painel local pode preparar e iniciar o mesmo fluxo documental. Falta o ensaio integrado da missão completa no Desktop instalado e pela voz. |
 | 9. Conversação durante missão | Sessão de voz nativa, teste PCM/socket e notificações do motor em paralelo. | Transporte controlado verificado na revisão anterior. Faltam conversação acústica, barge-in e fornecedor alternativo com capacidades verificadas. |
-| 10. Cancelamento efectivo | Checkpoint e sinal de cancelamento de missões, incluindo corrida antes de despachar. | Testado no motor. Faltam testes nos pontos de entrada do painel e Live instalado e casos de efeito em curso. |
+| 10. Cancelamento efectivo | Checkpoint e sinal de cancelamento de missões, incluindo corrida antes de despachar. | O motor mantém o cancelamento após morte abrupta do processo durante um efeito exercitado em ficheiro real. Faltam ensaios de aceitação nos pontos de entrada do painel e Live instalado. |
 | 11. Verificação visual | Captura Win32 do painel instalado, janela por HWND e sonda UIA de foco. | Foco, maximização, evento UIA e painel instalado verificados no runner da revisão corrigida. Faltam DPI, múltiplos monitores, coordenadas de desenho, OCR e percepção multimodal integrada. |
 | 12. Persistência de memória | Correcção de preferências, aliases aprovados, receitas e resultados tipados no perfil. | Persistência testada para esses dados. A memória adaptativa permite correcção, eliminação e retenção opcional. A exportação JSON passou no painel gerado em Chromium. A origem de novas propostas e a aprovação persistem em disco. Faltam a verificação no WebView instalado, a memória episódica e o tratamento automático de contradições. |
 | Recursos | `measure-alec-runtime.ps1`. [Protocolo do Latitude](ALEC-RESOURCE-PROTOCOL.md). | Medição anterior num runner e colector alternativo Win32 verificado no Latitude 5420 com processos de ensaio. Falta a comparação sob carga das duas versões no Latitude. |
@@ -38,3 +38,20 @@ Revisão com teste de registo Windows `f5490f8ad686c90d1069f3592e50f2a8fb3e80f8`
 [PNG, relatórios nativos e SHA-256](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619305028/artifacts/15975128718).
 
 A pausa do motor gravou em disco a etapa verificada e retomou apenas o passo seguinte depois de reabrir o estado. A validação deste percurso pelo painel do Desktop instalado, incluindo encerramento do processo completo, continua pendente.
+
+## Dependências de encerramento
+
+| Requisitos abertos | Dependência de implementação | Evidência de encerramento |
+| --- | --- | --- |
+| 1, 7 e 10 | Integração percepcional e web com recibos; recuperação sem repetir efeitos; propagação de cancelamento até às operações e interfaces. | Word instalado para confirmar a abertura real; execução e cancelamento observados no Desktop e em Live. |
+| 2 | Recuperação e persistência do Desktop inteiro, incluindo sidecar e estado dos passos. | Encerrar e relançar o Desktop instalado durante uma missão e verificar a retoma ou preservação do cancelamento. |
+| 3 e 4 | Observação semântica de controlos, procedimentos parametrizados e replay verificável. | Procedimento manual real observado e repetido no Desktop. |
+| 5 e 6 | Detecção de lacunas em objectivos abertos e isolamento verificado para código gerado. | Validação da lacuna e de uma capacidade nova com limites de ficheiros, rede e processos. |
+| 8 e 9 | Caminhos equivalentes Normal/Live; interrupção e reconexão; capacidades verificadas dos fornecedores. | Bateria equivalente nos dois modos, conversação acústica e medição dos limiares de voz e precisão. |
+| 11 | Coordenadas, OCR e composição do overlay em múltiplos monitores e escalas. | Captura física do alvo e do traçado em diferentes configurações DPI. |
+| 12 | Proveniência no WebView instalado, memória episódica e resolução de contradições. | Exportação e recuperação no Desktop com evidência antes e depois do reinício. |
+| Recursos | Recolha idêntica com a 0.8.5 assinada e o candidato. | Séries comparáveis de latência, CPU e RAM por cenário no Latitude 5420. |
+| Ecossistema | Ensaios das interacções reais do Bridge, Remote, Sigma e integrações autorizadas. | Sessões com telefone, webcam e contas próprias de ensaio. |
+| QA, migração e release | Aprovação dos critérios originais; migração a partir do binário 0.8.5 assinado; chave original no ambiente de assinatura. | Regressão e aceitação completas; instalador 1.0.0, manifesto, assinatura e SHA-256 conferidos; draft sujeito a aprovação antes de publicar. |
+
+[Protocolo de aceitação física no Latitude](ALEC-LATITUDE-ACCEPTANCE.md).

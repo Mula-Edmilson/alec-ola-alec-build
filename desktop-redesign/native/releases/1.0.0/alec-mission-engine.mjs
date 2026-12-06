@@ -75,6 +75,8 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       if (!UUID.test(item.id) || seen.has(item.id) || !MISSION_STATES.has(item.state) ||
           !Number.isSafeInteger(item.updated) || !Number.isSafeInteger(item.revision) || item.revision < 1 ||
           !Array.isArray(item.steps) || item.steps.some(step => !STEP_STATES.has(step.state))) throw Error('invalid_mission_checkpoint');
+      if (item.cancellationRequested !== undefined &&
+          (item.cancellationRequested !== true || item.state !== 'running')) throw Error('invalid_mission_cancellation');
       seen.add(item.id);
       const plan = normalizeMission(item.goal, item.steps, operations);
       const saved = new Map(item.steps.map(step => [step.id, step]));
@@ -91,7 +93,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
         if (step.state === 'running') step.state = operations[step.operation].effect ? 'uncertain' : 'pending';
       }
       return { id: item.id, goal: plan.goal, revision: item.revision, updated: item.updated,
-        state: item.state === 'running' ? 'paused' : item.state, steps };
+        state: item.cancellationRequested ? 'cancelled' : item.state === 'running' ? 'paused' : item.state, steps };
     });
   } catch (error) {
     if (error.code !== 'ENOENT') throw Error('mission_store_unavailable', { cause: error });
@@ -101,12 +103,14 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     if (!item) throw Error('mission_not_found');
     return item;
   };
-  const view = ({ id, goal, state, revision, updated, steps }) => ({
+  const view = ({ id, goal, state, revision, updated, steps, cancellationRequested }) => ({
     id, goal, state, revision, updated,
+    ...(cancellationRequested ? { cancellationRequested: true } : {}),
     steps: steps.map(({ id, operation, state, dependsOn }) => ({ id, operation, state, dependsOn: [...dependsOn] })),
   });
   function put(item) {
     const next = { ...item, updated: clock() };
+    if (next.state !== 'running') delete next.cancellationRequested;
     save([next, ...missions.filter(entry => entry.id !== item.id)]);
     return view(next);
   }
@@ -234,8 +238,10 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
   function cancel(id) {
     const item = get(id);
     if (active?.id === id) {
+      if (item.state !== 'running' || item.cancellationRequested) return view(item);
+      const receipt = put({ ...item, cancellationRequested: true });
       active.controller.abort();
-      return { ...view(item), cancellationRequested: true };
+      return receipt;
     }
     if (!['ready', 'paused', 'failed'].includes(item.state)) throw Error('mission_not_cancellable');
     return put({ ...item, state: 'cancelled' });

@@ -605,3 +605,71 @@ test('Office summary reads Excel units and refuses to write after the analysed c
   await operations.create_word_summary.execute(summaryArgs, signal, { analysed: proof });
   assert.ok(saved.includes('Forecast — A1: Original figure'));
 });
+
+test('a cancellation received before abrupt process exit is durable', async t => {
+  const root = workspace(t);
+  const state = path.join(root, 'missions.json');
+  const evidence = path.join(root, 'effect.txt');
+  const moduleURL = new URL('./alec-mission-engine.mjs', import.meta.url).href;
+  const original = [
+    'import { appendFileSync } from "node:fs";',
+    'import { createMissionEngine } from ' + JSON.stringify(moduleURL),
+    'const [file,evidence]=process.argv.slice(1);',
+    'const operations={write:{effect:true,normalize:()=>({}),execute:async()=>{',
+    'appendFileSync(evidence,"written\\n");engine.cancel(id);process.stdout.write("cancelled\\n");',
+    'await new Promise(()=>{});},verify:async()=>true}};',
+    'const engine=createMissionEngine({file,operations,authorize:()=>true});',
+    'const {id}=engine.create("Write once",[{id:"write",operation:"write",args:{},dependsOn:[]}]);',
+    'engine.start(id);setInterval(()=>{},1000);',
+  ].join('\n');
+  const worker = spawn(process.execPath, ['--input-type=module', '--eval', original, state, evidence], {
+    stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+  });
+  try {
+    const deadline = AbortSignal.timeout(5000);
+    const notification = await Promise.race([
+      once(worker.stdout, 'data', { signal: deadline }).then(([data]) => String(data)),
+      once(worker, 'exit', { signal: deadline }).then(() => { throw Error('Worker exited before cancellation checkpoint'); }),
+    ]);
+    assert.match(notification, /cancelled/);
+    const pending = JSON.parse(readFileSync(state, 'utf8')).missions[0];
+    assert.equal(pending.cancellationRequested, true);
+    assert.equal(pending.steps[0].state, 'running');
+    const exit = once(worker, 'exit');
+    worker.kill();
+    await exit;
+    const reopened = createMissionEngine({ file: state, authorize: () => true,
+      operations: { write: { effect: true, normalize: () => ({}), verify: async () => true } } });
+    assert.equal(reopened.status(pending.id).state, 'cancelled');
+    assert.equal(reopened.status(pending.id).steps[0].state, 'uncertain');
+    assert.throws(() => reopened.start(pending.id), /mission_not_authorized/);
+    assert.equal(readFileSync(evidence, 'utf8'), 'written\n');
+  } finally {
+    if (worker.exitCode === null && worker.signalCode === null) worker.kill();
+  }
+});
+
+test('window receipts use the executable identity and support legacy hyphen-separated titles', async () => {
+  const signal = new AbortController().signal;
+  let inventory = { windows: [
+    { id: 1, app: 'VLC', exe: 'other.exe' },
+    { id: 2, app: 'Reprodutor multimédia', exe: 'vlc.exe' },
+  ] };
+  let touched;
+  const registry = () => [
+    { name: 'list_windows', parameters: { safeParse: data => ({ success: true, data }) },
+      execute: async args => { assert.equal(args.structured, true); return inventory; } },
+    { name: 'window_control', parameters: { safeParse: data => ({ success: true, data }) },
+      execute: async ({ action, window }) => {
+        if (action === 'focus') touched = window;
+        return { state: { id: window, visible: true, foreground: touched === window } };
+      } },
+  ];
+  const operation = createMissionOperations({ registry, evidence: () => 'observed', authorize: () => true }).focus_application;
+  const args = operation.normalize({ app: 'VLC' });
+  await operation.execute(args, signal);
+  assert.equal(touched, 2);
+  assert.equal(await operation.verify(args, signal), true);
+  inventory = 'Workspace 1:\n  window:2  VLC - A title with - punctuation';
+  assert.equal(await operation.verify(args, signal), true);
+});
