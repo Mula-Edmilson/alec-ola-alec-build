@@ -11,17 +11,20 @@ const side = resolve(root, 'sidekick.mjs');
 const live = resolve(root, 'alec-live-transport.mjs');
 const panel = resolve(root, '../../panel/panel.js');
 const rust = resolve(root, '../src-tauri/src/main.rs');
+const native = resolve(root, 'tools.mjs');
 let source = readFileSync(side, 'utf8');
 let transport = readFileSync(live, 'utf8');
 let dashboard = readFileSync(panel, 'utf8');
 let shell = readFileSync(rust, 'utf8');
+const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
+  "import { createMissionSkills } from './alec-mission-skills.mjs';\n" +
   "import { createMissionOperations } from './alec-mission-operations.mjs';\n" + source;
 const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...tools,...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
-source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'");
+source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = replaceOnce(source, nativePermission, glue + nativePermission);
 const agents = 'alecAgents:alecNativeAgents.snapshot(),';
@@ -64,9 +67,11 @@ dashboard = replaceOnce(dashboard, renderer, [
   "    const labels={ready:'Pronta',running:'Em execução',paused:'Em revisão',failed:'Falhou',completed:'Verificada',cancelled:'Cancelada'};",
   "    return el('div',{className:'group'},el('h2',{textContent:'Missões'}),",
   "      data.unavailable?el('p',{textContent:'Histórico indisponível.'}):null,",
+  "      ...(data.skills||[]).map(skill=>el('small',{textContent:skill.name+' · v'+skill.version+' · '+({draft:'Em validação',active:'Activa',disabled:'Desactivada'}[skill.status])})),",
   "      ...data.items.map(item=>el('div',{className:'alec-memory-entry'},",
   "        el('p',{textContent:item.goal}),",
   "        el('small',{textContent:labels[item.state]+' · '+item.steps.filter(s=>s.state==='verified').length+'/'+item.steps.length+' verificadas'}),",
+  "        el('ul',{},...item.steps.map(step=>el('li',{textContent:step.id+' · '+({pending:'Por iniciar',running:'Em execução',verified:'Verificado',failed:'Falhou',uncertain:'Por confirmar'}[step.state])}))),",
   "        ['ready','running','paused','failed'].includes(item.state)?btn('Cancelar missão',()=>send({type:'alec_mission_cancel',id:item.id})):null)));",
   "  }",
   renderer,
@@ -80,16 +85,44 @@ transport = replaceOnce(transport, '  if(m.setupComplete!==undefined', [
   "  }",
   "  if(m.setupComplete!==undefined",
 ].join('\n'));
-transport = "import { classifyLiveProviderError } from './alec-live-provider-error.mjs';\n" + transport;
+transport = "import { classifyLiveProviderError, discoverCompatibleLiveModel } from './alec-live-provider-error.mjs';\n" + transport;
 const operationKey = 'function operationKey(name,args={}){';
 transport = replaceOnce(transport, operationKey, operationKey + "\n if(name==='alec_local_reflex'){const intent=localIntent(args.request);if(intent){name=intent.tool;args=intent.args;}}");
 transport = replaceOnce(transport, 'import { windowsOpenOperation }', 'import { localIntent, windowsOpenOperation }');
+const recoveryState = " function retry(reason){";
+transport = replaceOnce(transport, recoveryState, [
+  " let selectedModel=opts.model,fallbackRequested=false;",
+  " const fallbackAbort=new AbortController();",
+  recoveryState,
+].join('\n'));
+transport = replaceOnce(transport, "function finish(reason='stopped'){if(closed)return;", "function finish(reason='stopped'){if(closed)return;fallbackAbort.abort();");
+transport = replaceOnce(transport, "  clearTimers();\n  if(!['connection_error'", [
+  "  clearTimers();",
+  "  if(reason==='provider_model_unavailable'&&!fallbackRequested){",
+  "   fallbackRequested=true;",
+  "   const selection=++epoch;",
+  "   state='connecting';current=null;handle=null;",
+  "   emit({type:'reconnecting',reason:'provider_model_discovery',attempt:1});",
+  "   const discover=opts.resolveFallback??discoverCompatibleLiveModel;",
+  "   Promise.resolve().then(()=>discover({apiKey:opts.apiKey,current:selectedModel,signal:fallbackAbort.signal})).then(model=>{",
+  "    if(closed||epoch!==selection)return;",
+  "    if(typeof model!=='string'||model===selectedModel||!/^gemini-[a-z0-9.-]+$/.test(model)){finish(reason);return;}",
+  "    selectedModel=model;open();",
+  "   }).catch(()=>{if(!closed&&epoch===selection)finish(reason);});",
+  "   return;",
+  "  }",
+  "  if(!['connection_error'",
+].join('\n'));
+transport = replaceOnce(transport, "current=createLiveSession({...opts,resume:true", "current=createLiveSession({...opts,model:selectedModel,resume:true");
 const retry = "  state='connecting';current=null;attempts++;emit(";
 transport = replaceOnce(transport, retry, "  ++epoch;state='connecting';current=null;attempts++;emit(");
 transport = replaceOnce(transport, "És ALEC. Fala português natural e mantém a conversa fluida. Tens ferramentas nativas reais:", "És ALEC. Fala português natural e mantém a conversa fluida. Usa alec_local_reflex para pedidos explícitos de abertura simples, sem repetir com open. Usa alec_mission para missões locais solicitadas e continua a conversar enquanto correm. Só confirma passos verificados. Tens ferramentas nativas reais:");
 
-for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs']) {
+for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs']) {
   copyFileSync(new URL('./'+file, import.meta.url), resolve(root, file));
 }
 copyFileSync(new URL('./alec-mission-native.test.mjs', import.meta.url), resolve(root, 'test/alec-mission-native.test.mjs'));
-for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell]]) writeFileSync(file,content);
+const windowsList = "execute: async () => formatWindows(await hands('windows')),";
+const nativeUpdated = replaceOnce(nativeSource, windowsList,
+  "execute: async (_,ctx) => formatWindows(await handsWithSignal(ctx?.signal,'windows')),");
+for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);

@@ -172,6 +172,11 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     save(missions.filter(entry => entry.id !== id));
     return true;
   }
-  return Object.freeze({ create, start, cancel, replan, forget,
+  function demonstration(id) {
+    const item = get(id);
+    if (item.state !== 'completed' || item.steps.some(step => step.state !== 'verified')) throw Error('mission_demonstration_unverified');
+    return normalizeMission(item.goal, item.steps, operations);
+  }
+  return Object.freeze({ create, start, cancel, replan, forget, demonstration,
     list: () => missions.map(view), status: id => view(get(id)), get active() { return active?.id ?? null; } });
 }

@@ -8,4 +8,6 @@
 - A versão 1.0.0 requer os testes de aceitação da missão antes de alterar a versão, validar a migração, assinar e preparar a release. A 0.8.5 Preview assinada permanece disponível.
 
 - O motor persistente inicial suporta um conjunto limitado de operações Windows. A retoma requer pedido de reabertura da missão. Um efeito incerto permanece em revisão e não é repetido automaticamente. Não há ainda passos arbitrários, compensação de efeitos externos ou retoma automática.
-- Recuperação Live usa a ligação existente para falhas transitórias. Uma mudança segura de fornecedor/modelo e a medição real de fluidez continuam pendentes.
+- Live recupera falhas transitórias e pode tentar uma alternativa anunciada pelo mesmo fornecedor quando o modelo é indicado como indisponível. A mudança entre fornecedores e a fluidez com áudio real continuam por validar.
+
+- A aprendizagem por demonstração cobre missões executadas e verificadas pelo próprio ALEC. O laboratório permite apenas observações de capacidades declaradas. A captura de acções manuais e um sandbox para código arbitrário continuam fora desta implementação.

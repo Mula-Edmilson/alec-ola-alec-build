@@ -1,18 +1,38 @@
-let alecMissionStore, alecCognitiveTools;
+let alecMissionStore, alecCognitiveTools, alecMissionSkillStore;
+const alecMissionOperations=()=>createMissionOperations({registry:alecSharedTools,evidence:operationEvidence,authorize:alecMissionAuthorized});
 function alecMissionAuthorized() {
   return process.platform === 'win32' && !alecContext.getStore() && !!config.allowActions && !update.installing;
 }
 function alecMissions() {
   return alecMissionStore ??= createMissionEngine({
     file: alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-missions-v1.json'),
-    operations: createMissionOperations({ registry: alecSharedTools, evidence: operationEvidence, authorize: alecMissionAuthorized }),
+    operations: alecMissionOperations(),
     authorize: alecMissionAuthorized, changed: () => panel(),
   });
 }
+function alecMissionSkills(){
+  return alecMissionSkillStore ??= createMissionSkills({
+    file: alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-mission-skills-v1.json'),
+    operations: alecMissionOperations(), missions: alecMissions(),
+  });
+}
+function alecStartMission(id){
+  const missions=alecMissions();
+  const {receipt,finished}=missions.start(id);
+  void finished.then(()=>{
+    const current=missions.status(id);
+    const labels={completed:'Verificada',failed:'Falhou',paused:'Requer revisão',cancelled:'Cancelada'};
+    panelNote((labels[current.state]||current.state)+' · '+current.goal,current.state!=='completed');
+  }).catch(()=>panelNote('Falhou a gravação do estado da missão. O efeito pode estar por confirmar.',true));
+  return receipt;
+}
 function alecMissionPanelData() {
   if (process.platform !== 'win32') return null;
-  try { return { items: alecMissions().list() }; }
+  let items;
+  try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
+  try { return { items, skills: alecMissionSkills().list() }; }
+  catch { return { items, skillsUnavailable: true }; }
 }
 function alecCognitiveToolList() {
   if (process.platform !== 'win32' || alecContext.getStore()) return [];
@@ -62,13 +82,31 @@ function alecCognitiveToolList() {
       const mission = missions.status(id);
       await alecExtensionPermission('Autorizar execução da missão', { id, goal: mission.goal }, ctx.signal);
       if (ctx.signal?.aborted) throw Error('cancelled');
-      const { receipt, finished } = missions.start(id);
-      void finished.then(() => {
-        const current = missions.status(id);
-        const labels = { completed:'Verificada', failed:'Falhou', paused:'Requer revisão', cancelled:'Cancelada' };
-        panelNote((labels[current.state] || current.state) + ' · ' + current.goal, current.state !== 'completed');
-      }).catch(() => panelNote('Falhou a gravação do estado da missão. O efeito pode estar por confirmar.', true));
-      return { status: 'observed', mission: receipt };
+      return { status: 'observed', mission: alecStartMission(id) };
+    },
+  }, {
+    name: 'alec_mission_skill',
+    description: 'Discover, learn, rehearse, activate, disable, restore or replay declarative skills from verified Windows missions. The laboratory is read-only. Activation needs a completed matching rehearsal. Restore selects a previously validated version. Replay runs the mission under local policy. Never claim a queued mission succeeded.',
+    parameters: z.object({
+      action: z.enum(['list','learn','rehearse','activate','disable','restore','replay']),
+      id: z.string().max(36).optional(), name: z.string().max(80).optional(),
+    }),
+    execute: async ({action,id,name},ctx)=>{
+      const skills=alecMissionSkills();
+      if(action==='list')return {status:'observed',skills:skills.list()};
+      await alecExtensionPermission('Autorizar operação de competência',{action,id,name},ctx.signal);
+      if(ctx.signal?.aborted||!alecMissionAuthorized())throw Error('cancelled_or_revoked');
+      let result;
+      if(action==='learn')result=skills.learn(name,id);
+      if(action==='disable')result=skills.disable(id);
+      if(action==='activate'||action==='restore')result=skills.activate(id);
+      if(action==='rehearse'||action==='replay'){
+        if(alecMissions().active)throw Error('mission_busy');
+        const prepared=action==='rehearse'?skills.laboratory(id):skills.replay(id);
+        result=alecStartMission(prepared.id);
+      }
+      panel();
+      return {status:'observed',result};
     },
   }];
   return alecCognitiveTools;

@@ -7,7 +7,8 @@ import vm from 'node:vm';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { createTools } from '../tools.mjs';
-import { createDirectLiveActions, createLiveCore, createReliableRegistry, operationEvidence } from '../alec-live-transport.mjs';
+import { createDirectLiveActions, createLiveCore, createReliableRegistry, createResilientLiveSession, operationEvidence } from '../alec-live-transport.mjs';
+import { createMissionSkills } from '../alec-mission-skills.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createMissionOperations } from '../alec-mission-operations.mjs';
 import { localIntent, localIntentMessage, runLocalIntent } from '../alec-local-intent.mjs';
@@ -20,20 +21,20 @@ test('same mission verifies a real local file through the Normal and Live native
     await writeFile(file, text);
     const sha256 = createHash('sha256').update(text).digest('hex');
     const generated = await readFile(new URL('../sidekick.mjs', import.meta.url), 'utf8');
-    const begin = generated.indexOf('let alecMissionStore, alecCognitiveTools;');
+    const begin = generated.indexOf('let alecMissionStore, alecCognitiveTools, alecMissionSkillStore;');
     const end = generated.indexOf('async function alecExtensionPermission', begin);
     assert.ok(begin >= 0 && end > begin);
     const { tools } = createTools({ allowActions: () => true, skipAllow: () => true,
       workdir: root, userName: 'fixture', ui: () => {}, ask: async () => 'Allow', openUrl: () => {},
       onCommitments: () => {}, showList: () => {}, fmtWhen: () => '', commitmentsText: () => '' });
-    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
-      generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions }; }');
+    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
+      generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills }; }');
     const scope = { process, alecContext: { getStore: () => undefined }, config: { allowActions: true },
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
-      createMissionEngine, createMissionOperations, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
+      createMissionEngine, createMissionOperations, createMissionSkills, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
       panel: () => {}, panelNote: () => {}, alecExtensionPermission: async () => {},
       alecSharedTools: () => wrapped.tools() };
-    const { alecCognitiveToolList, alecMissions } = expose(scope);
+    const { alecCognitiveToolList, alecMissions, alecMissionSkills } = expose(scope);
     const wrapped = createReliableRegistry({ registry: () => [...tools, ...alecCognitiveToolList()] });
     const normal = wrapped.tools().find(tool => tool.name === 'alec_mission');
     const ctx = { signal: new AbortController().signal, toolCallId: 'normal-1' };
@@ -63,6 +64,14 @@ test('same mission verifies a real local file through the Normal and Live native
       const started = await live.call({ id: 'live-start', name: 'alec_mission', args: { action: 'start', id: mission.id } });
       assert.equal(started.status, 'native_result');
       assert.equal((await complete(mission.id)).steps[0].state, 'verified');
+      const recipe = alecMissionSkills().learn('Verified local document', mission.id);
+      const lab = alecMissionSkills().laboratory(recipe.id);
+      await alecMissions().start(lab.id).finished;
+      assert.equal((await complete(lab.id)).steps[0].state, 'verified');
+      alecMissionSkills().activate(recipe.id);
+      const replay = alecMissionSkills().replay(recipe.id);
+      await alecMissions().start(replay.id).finished;
+      assert.equal((await complete(replay.id)).steps[0].state, 'verified');
       await writeFile(file, 'changed');
       const nextCtx = { signal: new AbortController().signal, toolCallId: 'normal-2' };
       const changed = await normal.execute(missionArgs, nextCtx);
@@ -70,4 +79,53 @@ test('same mission verifies a real local file through the Normal and Live native
       await assert.rejects(complete(changed.mission.id), /did not verify/);
     } finally { live.close(); }
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('Live transport switches once to a discovered model after a structured unavailable-model error', async () => {
+  const sockets = [];
+  const events = [];
+  const closed = [];
+  let discoveries = 0;
+  class FixtureSocket extends EventTarget {
+    readyState = 1;
+    bufferedAmount = 0;
+    sent = [];
+    send(value) { this.sent.push(JSON.parse(value)); }
+    close() {}
+    receive(value) {
+      this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(value) }));
+    }
+  }
+  const session = createResilientLiveSession({
+    apiKey: 'fixture', model: 'gemini-current',
+    socket: () => { const socket = new FixtureSocket(); sockets.push(socket); return socket; },
+    resolveFallback: async ({ current }) => {
+      assert.equal(current, 'gemini-current');
+      discoveries++;
+      return 'gemini-alternative';
+    },
+    emit: event => events.push(event), onClose: reason => closed.push(reason),
+  });
+  try {
+    sockets[0].dispatchEvent(new Event('open'));
+    sockets[0].receive({ error: { code: 404, status: 'NOT_FOUND', message: 'unavailable' } });
+    for (let i = 0; i < 25 && sockets.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(sockets.length, 2);
+    assert.equal(discoveries, 1);
+    assert.equal(events.some(event => event.reason === 'provider_model_discovery'), true);
+    sockets[1].dispatchEvent(new Event('open'));
+    const setup = sockets[1].sent[0].setup;
+    assert.equal(setup.model, 'models/gemini-alternative');
+    assert.equal('handle' in setup.sessionResumption, false);
+    sockets[1].receive({ setupComplete: {} });
+    for (let i = 0; i < 25 && session.state !== 'ready'; i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(session.state, 'ready');
+    assert.equal(session.audio(Buffer.alloc(160)), true);
+    assert.ok(sockets[1].sent.some(message => message.realtimeInput?.audio));
+    sockets[1].receive({ error: { code: 404 } });
+    for (let i = 0; i < 25 && session.state !== 'closed'; i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(session.state, 'closed');
+    assert.equal(discoveries, 1);
+    assert.deepEqual(closed, ['provider_model_unavailable']);
+  } finally { session.close(); }
 });
