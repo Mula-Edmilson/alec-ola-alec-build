@@ -1,4 +1,6 @@
 let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;
+const alecMcpProfileAtStartup=process.env.ALEC_APPROVED_MCP_PROFILE;
+let alecMcpConnection;
 const alecInstalledApps=createApplicationCatalog();
 const alecDemonstration=createDemonstrationRecorder();
 const alecFocusDemonstration=createDemonstrationRecorder({operation:'focus'});
@@ -214,6 +216,16 @@ function alecCognitiveToolList() {
       return {status:'observed',result};
     },
   }];
+  if (alecMcpProfileAtStartup) alecCognitiveTools.push({
+    name: 'alec_mcp_catalog',
+    description: 'Discover only the tools, resources and prompts explicitly approved in the local MCP profile. This reports available identifiers and performs no remote tool action.',
+    parameters: z.object({}),
+    execute: async (_, ctx) => {
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      alecMcpConnection ??= createApprovedMcpClient(readApprovedMcpProfile(alecMcpProfileAtStartup));
+      return { status: 'observed', ...await alecMcpConnection.discover(ctx?.signal) };
+    },
+  });
   return alecCognitiveTools;
 }
 

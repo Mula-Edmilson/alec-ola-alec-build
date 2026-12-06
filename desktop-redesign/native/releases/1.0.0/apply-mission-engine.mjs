@@ -19,7 +19,8 @@ let dashboard = readFileSync(panel, 'utf8');
 let shell = readFileSync(rust, 'utf8');
 const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
-source = "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
+source = "import { createApprovedMcpClient, readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
+  "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
   "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +
   "import { createCapabilityGaps } from './alec-capability-gaps.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
@@ -30,7 +31,7 @@ source = "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
 const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...tools,...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
-source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'");
+source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_mcp_catalog'");
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
@@ -282,4 +283,6 @@ copyFileSync(new URL('./alec-windows-launch.mjs', import.meta.url), resolve(root
 copyFileSync(new URL('./alec-windows-launch.test.mjs', import.meta.url), resolve(root, 'test/alec-windows-launch.test.mjs'));
 nativeUpdated = applyVisionCapture(nativeUpdated);
 copyFileSync(new URL('./alec-vision-capture.test.mjs', import.meta.url), resolve(root, 'test/alec-vision-capture.test.mjs'));
+copyFileSync(new URL('./alec-mcp-client.mjs', import.meta.url), resolve(root, 'alec-mcp-client.mjs'));
+copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(root, 'test/alec-mcp-client.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);

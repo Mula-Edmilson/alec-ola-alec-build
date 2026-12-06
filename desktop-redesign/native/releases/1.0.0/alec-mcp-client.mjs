@@ -1,0 +1,139 @@
+import { isAbsolute } from 'node:path';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+
+const TIMEOUT = 5_000;
+const MAX_LIST = 128;
+const SAFE_NAME = /^[a-zA-Z0-9_.:-]{1,96}$/u;
+const SAFE_URI = /^[a-zA-Z][a-zA-Z0-9+.-]{0,24}:[^\p{C}\s]{1,400}$/u;
+
+function allowlist(items, pattern) {
+  if (!Array.isArray(items) || items.length > 32 ||
+      items.some(item => typeof item !== 'string' || !pattern.test(item)) ||
+      new Set(items).size !== items.length) throw Error('invalid_mcp_allowlist');
+  return new Set(items);
+}
+
+function normalize(profile) {
+  if (!profile || !SAFE_NAME.test(profile.id ?? '') || typeof profile.id !== 'string' ||
+      !['stdio', 'http'].includes(profile.transport)) throw Error('invalid_mcp_profile');
+  const readTools = allowlist(profile.readTools ?? [], SAFE_NAME);
+  const resources = allowlist(profile.resources ?? [], SAFE_URI);
+  const prompts = allowlist(profile.prompts ?? [], SAFE_NAME);
+  if (profile.transport === 'stdio') {
+    if (typeof profile.command !== 'string' || !isAbsolute(profile.command) || profile.command.length > 1024 ||
+        /[\p{C}]/u.test(profile.command) || (process.platform === 'win32' && !/\.exe$/i.test(profile.command)) ||
+        !Array.isArray(profile.args) || profile.args.length > 16 ||
+        profile.args.some(arg => typeof arg !== 'string' || arg.length > 1024 || /[\p{C}]/u.test(arg))) {
+      throw Error('invalid_mcp_stdio');
+    }
+    return { id: profile.id, transport: 'stdio', command: profile.command, args: [...profile.args], readTools, resources, prompts };
+  }
+  if (typeof profile.url !== 'string' || profile.url.length > 1024 || typeof profile.requiresBearer !== 'boolean') {
+    throw Error('invalid_mcp_endpoint');
+  }
+  const endpoint = new URL(profile.url);
+  const local = endpoint.hostname === '127.0.0.1' || endpoint.hostname === '[::1]';
+  if ((endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && local)) ||
+      endpoint.username || endpoint.password || endpoint.hash || endpoint.search) throw Error('invalid_mcp_endpoint');
+  return { id: profile.id, transport: 'http', url: endpoint.href, requiresBearer: profile.requiresBearer, readTools, resources, prompts };
+}
+
+function filterList(entries, key, allowed) {
+  if (!Array.isArray(entries) || entries.length > MAX_LIST) throw Error('mcp_catalog_limit');
+  return [...new Set(entries.map(entry => entry?.[key]).filter(value => allowed.has(value)))].sort();
+}
+
+async function resolveBearer(getBearer, id, signal) {
+  signal.throwIfAborted();
+  let abort;
+  try {
+    const halted = new Promise((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+    });
+    return await Promise.race([halted, Promise.resolve().then(() => getBearer(id, signal))]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
+export function readApprovedMcpProfile(raw) {
+  if (raw == null || raw === '') return null;
+  if (typeof raw !== 'string' || Buffer.byteLength(raw) > 16_384) throw Error('invalid_mcp_profile');
+  return JSON.parse(raw);
+}
+
+// The profile is provided by the trusted host at startup. Remote catalogs cannot grant permissions.
+export function createApprovedMcpClient(profile, { getBearer = async () => undefined, clock = Date.now } = {}) {
+  const settings = normalize(profile);
+  let busy = false;
+  let failures = 0;
+  let blockedUntil = 0;
+  async function invoke(operation, signal) {
+    signal?.throwIfAborted();
+    if (busy) throw Error('mcp_request_in_progress');
+    if (clock() < blockedUntil) throw Error('mcp_cooldown');
+    busy = true;
+    const client = new Client({ name: 'ALEC Desktop', version: '1.0.0' });
+    const deadline = AbortSignal.timeout(TIMEOUT);
+    const options = { timeout: TIMEOUT, signal: signal ? AbortSignal.any([signal, deadline]) : deadline };
+    try {
+      let transport;
+      if (settings.transport === 'stdio') {
+        transport = new StdioClientTransport({ command: settings.command, args: settings.args, stderr: 'ignore' });
+      } else {
+        const bearer = settings.requiresBearer ? await resolveBearer(getBearer, settings.id, options.signal) : undefined;
+        options.signal.throwIfAborted();
+        if (settings.requiresBearer && (typeof bearer !== 'string' || !/^[A-Za-z0-9._~+/=-]{16,4096}$/u.test(bearer))) {
+          throw Error('mcp_credentials_unavailable');
+        }
+        transport = new StreamableHTTPClientTransport(new URL(settings.url), {
+          requestInit: { redirect: 'error', headers: bearer ? { Authorization: 'Bearer ' + bearer } : {} },
+        });
+      }
+      await client.connect(transport, options);
+      const result = await operation(client, options);
+      options.signal.throwIfAborted();
+      failures = 0;
+      blockedUntil = 0;
+      return result;
+    } catch (error) {
+      if (signal?.aborted) signal.throwIfAborted();
+      failures = Math.min(failures + 1, 5);
+      blockedUntil = clock() + 1000 * 2 ** (failures - 1);
+      if (error?.message === 'mcp_credentials_unavailable') throw Error('mcp_credentials_unavailable');
+      // Remote error bodies may contain credentials, URLs or instructions.
+      throw Error('mcp_request_failed');
+    } finally {
+      try { await client.close(); } catch {}
+      busy = false;
+    }
+  }
+
+  return Object.freeze({
+    discover(signal) {
+      return invoke(async (client, options) => {
+        const supported = client.getServerCapabilities() ?? {};
+        // Expose only identifiers approved in the profile, never remote instructions or descriptions.
+        const tools = supported.tools && settings.readTools.size
+          ? filterList((await client.listTools(undefined, options)).tools, 'name', settings.readTools) : [];
+        const resources = supported.resources && settings.resources.size
+          ? filterList((await client.listResources(undefined, options)).resources, 'uri', settings.resources) : [];
+        const prompts = supported.prompts && settings.prompts.size
+          ? filterList((await client.listPrompts(undefined, options)).prompts, 'name', settings.prompts) : [];
+        return { server: settings.id, tools, resources, prompts };
+      }, signal);
+    },
+    readTool(name, signal) {
+      if (!settings.readTools.has(name)) throw Error('mcp_tool_not_approved');
+      return invoke(async (client, options) => {
+        const result = await client.callTool({ name, arguments: {} }, options);
+        if (result.isError || result.inputRequests?.length) throw Error('mcp_tool_read_unconfirmed');
+        const bytes = Buffer.byteLength(JSON.stringify(result));
+        if (bytes > 65_536) throw Error('mcp_tool_result_limit');
+        return { server: settings.id, tool: name, kind: 'external_data', content: result.content ?? [] };
+      }, signal);
+    },
+  });
+}

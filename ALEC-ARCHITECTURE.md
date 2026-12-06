@@ -55,3 +55,9 @@ As missões de Office ligam `locate_office` a `analyze_office`. A pesquisa aceit
 ### Suspensão do despacho de missões
 
 O painel local autenticado é o ponto de controlo da suspensão persistente. O estado v1 fica em `alec-missions-v1.json.dispatch.json`, junto de `alec-missions-v1.json` no directório efectivo do perfil. Um perfil anterior sem esse ficheiro conserva o despacho activo. O motor lê o estado no arranque e recusa novos despachos quando o registo é inválido. A suspensão admite que o passo em curso termine e seja verificado, mantendo as etapas seguintes no checkpoint para retoma explícita. Normal e Live lêem o estado no registo comum. As autorizações de cada operação continuam a aplicar-se.
+
+### Descoberta MCP
+
+A integração carrega um perfil autorizado no arranque do processo, através de `ALEC_APPROVED_MCP_PROFILE`. A ferramenta partilhada `alec_mcp_catalog` devolve identificadores previamente incluídos na lista local de ferramentas de leitura, recursos e prompts. As descrições e instruções do servidor são omitidas. O adaptador aceita um executável stdio absoluto de confiança ou um endpoint Streamable HTTP explícito. HTTP sem TLS é limitado a loopback. As credenciais, quando necessárias, são fornecidas por callback do host. A interface do Desktop ainda precisa da integração desse callback com o cofre antes de aceitar servidores que exijam Bearer. Sem perfil, o Desktop não adiciona a ferramenta ao catálogo.
+
+O processo de desenvolvimento verifica a ligação por stdio e por HTTP loopback autenticado no workflow de integração. A contraparte de teste é separada do Desktop. A invocação de leitura do adaptador é exercitada pelo teste stdio. A ligação a serviços do utilizador, a política de efeitos e o servidor MCP próprio têm validações distintas na matriz.
