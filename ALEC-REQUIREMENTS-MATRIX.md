@@ -69,7 +69,7 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 05 | Parcial · replay de capacidades pré-existentes |
 | 06 | Parcial · receitas persistidas, falta competência gerada |
 | 07 | Não iniciado · auto-heal de código |
-| 08 | Não iniciado · rollback automático da activação |
+| 08 | Parcial · rollback automático de versões restritas em testes locais; falta aceitação da activação interrompida e código geral no Desktop. |
 | 09 | Parcial · Gateway comum, cofre DPAPI e Playwright oficial verificados em Windows. Falta validar o servidor GitHub MCP autorizado e o painel no Desktop instalado. |
 | 10 | Parcial · leitura REST de repositório, branch e Actions, com validação do âmbito dos recibos de ficheiro no GitHub MCP oficial. Faltam o ensaio autenticado desse servidor e branch de trabalho, commit, testes e PR pelo ALEC. |
 | 11 | Parcial · composição de leitura no motor partilhado com verificação local, MCP e GitHub; falta aceitação no Desktop e a integração de escrita autorizada |
@@ -89,3 +89,7 @@ Os novos requisitos do [ecossistema MCP](docs/MCP-ECOSYSTEM.md) são obrigatóri
 A [prova Windows de `6e97972`](docs/acceptance/evidence/6e97972-windows.md) regista 87 testes aprovados e o ensaio positivo do GitHub MCP por executar. O [workflow de `4012b6d`](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47667046634/job/146137312261) confirmou também o teste Microsoft e o runtime Playwright incluído no ALEC com Edge real. A [pipeline do candidato](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47667046621/job/146137312837) exige o mesmo ensaio antes da regressão geral.
 
 A [prova do instalador x64 de `4012b6d`](docs/acceptance/evidence/4012b6d-candidate.md) regista instalação, regressão geral, 40 testes nativos de voz e comparação em repouso na CI. O pacote é um candidato de ensaio com versão interna 0.8.5. A migração assinada e as provas físicas continuam abertas.
+
+### Continuação — competências de dados restritas
+
+Os módulos `alec-transform-runtime.mjs` e `alec-transform-skills.mjs` acrescentam execução restrita, gate com fixtures independentes, versões persistentes e rollback perante corrupção da versão activa. Nove testes locais em Linux/Node 22 passaram; o registo comum disponibiliza a ferramenta apenas quando o host provisiona contratos independentes. A CI Windows está configurada para a nova prova. Os critérios 02 a 08, 12, 15 e 17 permanecem abertos: não há prova de geração autónoma por modelo real, isolamento de código arbitrário, aceitação física, auto-heal de código geral ou migração 0.8.5. A execução arbitrária mantém-se em quarentena.

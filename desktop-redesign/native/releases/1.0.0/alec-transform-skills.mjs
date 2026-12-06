@@ -1,0 +1,142 @@
+// Host-owned version store for restricted data programs; never executes arbitrary source.
+import { randomUUID } from 'node:crypto';
+import { closeSync, fsyncSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compileTransform, verifyTransform } from './alec-transform-runtime.mjs';
+import { createEvolutionActivationState } from './alec-evolution-activation-state.mjs';
+
+const ID = /^[a-z][a-z0-9_]{0,47}$/u, HASH = /^[a-f0-9]{64}$/u;
+const MAX_SOURCE = 8192, MAX_CONTRACTS = 16, MAX_VERSIONS = 16, MAX_CONFIG = 256 * 1024;
+const fail = reason => { throw Error(reason); };
+const validId = id => typeof id === 'string' && ID.test(id);
+const exact = (o, keys) => o !== null && typeof o === 'object' && !Array.isArray(o) &&
+  Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o, k));
+function readBounded(file, limit) {
+  const fd = openSync(file, 'r');
+  try {
+    const bytes = Buffer.alloc(limit + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const count = readSync(fd, bytes, length, bytes.length - length, null);
+      if (!count) break;
+      length += count;
+    }
+    if (length > limit) fail('transform_store_size_limit');
+    return bytes.subarray(0, length).toString('utf8');
+  } finally { closeSync(fd); }
+}
+function contract(value) {
+  if (!exact(value, ['id','gate','trial']) || !validId(value.id) || !Array.isArray(value.gate) ||
+      !Array.isArray(value.trial) || value.gate.length < 2 || value.trial.length < 2 || value.gate.length + value.trial.length > 8) {
+    fail('transform_invalid_contract');
+  }
+  for (const fixture of [...value.gate, ...value.trial]) {
+    if (!exact(fixture, ['input','expected']) || typeof fixture.input !== 'string' || typeof fixture.expected !== 'string' ||
+        Buffer.byteLength(fixture.input) > 65536 || Buffer.byteLength(fixture.expected) > 65536) fail('transform_invalid_fixture');
+  }
+  return structuredClone(value);
+}
+// This configuration must be provisioned independently by the trusted host, not written by the model.
+export function readTransformContracts(file) {
+  let raw;
+  try { raw = readBounded(file, MAX_CONFIG); }
+  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+  let value;
+  try { value = JSON.parse(raw); } catch { fail('transform_invalid_contract_file'); }
+  if (!exact(value, ['version','contracts']) || value.version !== 1 || !Array.isArray(value.contracts) || value.contracts.length > MAX_CONTRACTS) fail('transform_invalid_contract_file');
+  const result = value.contracts.map(contract);
+  if (new Set(result.map(c => c.id)).size !== result.length) fail('transform_duplicate_contract');
+  return result;
+}
+export function createTransformSkills({ root, getContracts, authorize, audit = () => {} }) {
+  if (typeof root !== 'string' || !root || typeof getContracts !== 'function' || typeof authorize !== 'function') fail('transform_trusted_host_required');
+  function permitted(id, action) {
+    if (!validId(id) || authorize(id, action) !== true) fail('transform_not_authorized');
+  }
+  function configured() {
+    const records = getContracts();
+    if (!Array.isArray(records) || records.length > MAX_CONTRACTS) fail('transform_invalid_contract_file');
+    const list = records.map(contract);
+    if (new Set(list.map(c => c.id)).size !== list.length) fail('transform_duplicate_contract');
+    return list;
+  }
+  function access(id, action) {
+    permitted(id, action);
+    const spec = configured().find(c => c.id === id);
+    if (!spec) fail('transform_contract_not_approved');
+    const folder = join(root, id);
+    const versionPath = hash => {
+      if (typeof hash !== 'string' || !HASH.test(hash)) fail('transform_invalid_digest');
+      return join(folder, hash + '.json');
+    };
+    const load = v => {
+      if (v.id !== id) fail('transform_version_scope');
+      const source = readBounded(versionPath(v.digest), MAX_SOURCE);
+      if (compileTransform(source).digest !== v.digest) fail('transform_version_integrity');
+      return source;
+    };
+    const check = (v, full = false) => {
+      try { verifyTransform(load(v), full ? [...spec.gate, ...spec.trial] : spec.gate); return true; }
+      catch { return false; }
+    };
+    const ledger = createEvolutionActivationState({ file: join(folder, 'activation.json'),
+      verifyVersion: v => check(v), verifyTrial: v => check(v, true) });
+    return { spec, folder, versionPath, load, check, ledger };
+  }
+  function saveVersion(ctx, source, digest) {
+    mkdirSync(ctx.folder, { recursive: true, mode: 0o700 });
+    const file = ctx.versionPath(digest);
+    try {
+      const existing = readBounded(file, MAX_SOURCE);
+      if (existing !== source) fail('transform_version_integrity');
+      return;
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (readdirSync(ctx.folder).filter(n => /^[a-f0-9]{64}\.json$/u.test(n)).length >= MAX_VERSIONS) fail('transform_version_limit');
+    const temp = file + '.' + randomUUID() + '.tmp';
+    let fd;
+    try {
+      fd = openSync(temp, 'wx', 0o600); writeFileSync(fd, source, 'utf8'); fsyncSync(fd);
+      closeSync(fd); fd = undefined; renameSync(temp, file);
+    } finally { if (fd !== undefined) closeSync(fd); rmSync(temp, { force: true }); }
+  }
+  function activate(id, source) {
+    const ctx = access(id, 'activate');
+    const { digest } = verifyTransform(source, ctx.spec.gate);
+    // Verify held-out cases separately from initial gate, including distinct input enforcement.
+    verifyTransform(source, [...ctx.spec.gate, ...ctx.spec.trial]);
+    permitted(id, 'activate');
+    ctx.ledger.recoverInterrupted();
+    const current = ctx.ledger.stable();
+    if (current?.digest === digest) return { id, digest, changed: false };
+    saveVersion(ctx, source, digest);
+    const candidate = { id, digest };
+    ctx.ledger.begin(candidate);
+    try {
+      permitted(id, 'activate');
+      const state = ctx.ledger.confirm(candidate);
+      audit({ id, action: 'activate', before: current?.digest ?? null, after: state.active.digest });
+      return { id, digest, changed: true };
+    } catch (error) { ctx.ledger.recoverInterrupted(); throw error; }
+  }
+  function healthy(ctx, id) {
+    const state = ctx.ledger.inspect();
+    if (state.pending) ctx.ledger.recoverInterrupted();
+    if (!state.active) fail('transform_skill_not_active');
+    if (ctx.check(state.active, true)) return { version: state.active, rolledBack: false };
+    if (!state.previous || !ctx.check(state.previous, true)) fail('transform_no_verified_recovery');
+    const restored = ctx.ledger.rollback().active;
+    audit({ id, action: 'rollback', before: state.active.digest, after: restored.digest });
+    return { version: restored, rolledBack: true };
+  }
+  function run(id, input) {
+    const ctx = access(id, 'run');
+    const { version, rolledBack } = healthy(ctx, id);
+    permitted(id, 'run');
+    const output = compileTransform(ctx.load(version)).run(input);
+    permitted(id, 'run');
+    return { id, digest: version.digest, rolledBack, output };
+  }
+  function inspect(id) { return access(id, 'inspect').ledger.inspect(); }
+  function list() { return configured().filter(c => authorize(c.id,'inspect') === true).map(c => c.id); }
+  return Object.freeze({ activate, run, inspect, list });
+}

@@ -56,7 +56,22 @@ function alecStopFocusObserver(){
   observer?.abort();
 }
 const alecMissionAnnouncements=new Map();
-let alecOperationRegistry, alecCapabilityQuarantine;
+let alecOperationRegistry, alecCapabilityQuarantine, alecTransformStore;
+// Contracts are explicitly provisioned by the local host and captured at startup.
+// Neither model nor remote MCP input can supply a contract path or expected outputs.
+const alecTransformContractsAtStartup = (() => {
+  const file=process.env.ALEC_TRANSFORM_CONTRACTS_FILE;
+  if(!file||!alecPath.isAbsolute(file))return [];
+  try{return readTransformContracts(file);}catch{return [];}
+})();
+function alecTransformSkills(){
+  return alecTransformStore??=createTransformSkills({
+    root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-skills-v1'),
+    getContracts:()=>alecTransformContractsAtStartup,
+    authorize:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true,
+    audit:event=>logLine('alec_transform_skill',event),
+  });
+}
 const alecCapabilityGaps=()=>alecCapabilityQuarantine??=createCapabilityGaps({file:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-capability-quarantine-v1.json'),getOperations:alecMissionOperations});
 const alecMissionOperations=()=>alecOperationRegistry ??= createMissionOperations({registry:alecSharedTools,evidence:operationEvidence,authorize:alecMissionAuthorized});
 function alecIntentContext() {
@@ -298,6 +313,24 @@ function alecCognitiveToolList() {
     execute: async ({ server, tool }, ctx) => {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
       return { status: 'observed', ...await alecMcpGateway().readReceipt(server, tool, ctx?.signal) };
+    },
+  });
+  if(alecTransformContractsAtStartup.length)alecCognitiveTools.push({
+    name:'alec_transform_skill',
+    description:'Manage approved pure JSON data transformations. List configured contract IDs, inspect version state, activate a generated restricted JSON program after the independent host gate and local authorization, or run an active version on supplied flat JSON records. Programs have no I/O, arbitrary JavaScript, external dependencies or operating-system access. Version 1 source is a JSON object with columns [{name,expr}]. Expression operations: field(name), literal(value), trim/lower/upper/number(arg), concat(args), equal(left,right), choose(when,yes,no). Every expression uses an op property. Never invent a contract or claim successful execution when the gate rejects.',
+    parameters:z.object({action:z.enum(['list','inspect','activate','run']),id:z.string().max(48).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
+    execute:async({action,id,source,input},ctx)=>{
+      if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||ctx?.signal?.aborted)throw Error('transform_not_authorized');
+      const store=alecTransformSkills();
+      if(action==='list')return {status:'observed',contracts:store.list()};
+      if(action==='inspect')return {status:'observed',state:store.inspect(id)};
+      if(action==='activate'){
+        if(!store.list().includes(id)||typeof source!=='string')throw Error('transform_contract_not_approved');
+        await alecExtensionPermission('Autorizar activação da competência restrita',{id},ctx?.signal);
+        if(ctx?.signal?.aborted)throw Error('cancelled');
+        return {status:'observed',...store.activate(id,source)};
+      }
+      return {status:'observed',...store.run(id,input)};
     },
   });
   if (alecPlaywrightProfileAtStartup.page) alecCognitiveTools.push({

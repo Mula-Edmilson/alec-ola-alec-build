@@ -30,6 +30,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
   "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +
   "import { createCapabilityGaps } from './alec-capability-gaps.mjs';\n" +
+  "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
   "import { createApplicationCatalog } from './alec-installed-apps.mjs';\n" +
   "import { createIntentContext } from './alec-intent-context.mjs';\n" +
@@ -38,7 +39,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
 const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...tools,...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
-source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'");
+source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'");
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
@@ -304,7 +305,7 @@ const retry = "  state='connecting';current=null;attempts++;emit(";
 transport = replaceOnce(transport, retry, "  ++epoch;state='connecting';current=null;attempts++;emit(");
 transport = replaceOnce(transport, "És ALEC. Fala português natural e mantém a conversa fluida. Tens ferramentas nativas reais:", "És ALEC. Fala português natural e mantém a conversa fluida. Usa alec_local_reflex para pedidos explícitos de abertura simples, sem repetir com open. Usa alec_mission para missões locais solicitadas e continua a conversar enquanto correm. Só confirma passos verificados. Ao receber ALEC_INTERNAL_MISSION_EVENT, consulta o estado pelo ID e comunica-o sem reexecutar a missão. Tens ferramentas nativas reais:");
 
-for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs','alec-installed-apps.mjs','alec-document-mission.mjs','alec-manual-focus.mjs','alec-capability-gaps.mjs']) {
+for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs','alec-installed-apps.mjs','alec-document-mission.mjs','alec-manual-focus.mjs','alec-capability-gaps.mjs','alec-transform-runtime.mjs','alec-transform-skills.mjs','alec-evolution-activation-state.mjs']) {
   copyFileSync(new URL('./'+file, import.meta.url), resolve(root, file));
 }
 copyFileSync(new URL('./alec-document-mission.test.mjs', import.meta.url), resolve(root, 'test/alec-document-mission.test.mjs'));

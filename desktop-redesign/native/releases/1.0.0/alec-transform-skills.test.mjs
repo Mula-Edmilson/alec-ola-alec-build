@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';
+const spec = { id: 'clean', gate: [
+  { input:'[{"name":" a "}]', expected:'[{"name":"A"}]' },
+  { input:'[{"name":"b"}]', expected:'[{"name":"B"}]' },
+], trial: [
+  { input:'[{"name":" ç "}]', expected:'[{"name":"Ç"}]' },
+  { input:'[{"name":"d"}]', expected:'[{"name":"D"}]' },
+] };
+const program = arg => JSON.stringify({version:1, columns:[{name:'name',expr:arg}]});
+const field = {op:'field',name:'name'};
+const v1 = program({op:'upper',arg:{op:'trim',arg:field}});
+const v2 = program({op:'trim',arg:{op:'upper',arg:field}});
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(),'alec-transform-'));
+  t.after(() => rmSync(root,{recursive:true,force:true}));
+  let enabled = true; const audit = [];
+  const config = join(root,'contracts.json');
+  writeFileSync(config,JSON.stringify({version:1,contracts:[spec]}));
+  const storeRoot = join(root,'skills');
+  const open = () => createTransformSkills({root:storeRoot,getContracts:()=>readTransformContracts(config),authorize:()=>enabled,audit:e=>audit.push(e)});
+  return {root,storeRoot,config,open,audit,enable:v=>{enabled=v;}};
+}
+test('independent gate and held-out cases before activation; persisted skill runs on re-open', t => {
+  const f=fixture(t), store=f.open();
+  assert.deepEqual(store.list(),['clean']);
+  assert.throws(()=>store.run('clean','[]'),/not_active/);
+  assert.throws(()=>store.activate('clean',program(field)),/fixture_mismatch/);
+  const overfit=program({op:'choose',when:{op:'equal',left:field,right:{op:'literal',value:' a '}},yes:{op:'literal',value:'A'},no:{op:'literal',value:'B'}});
+  assert.throws(()=>store.activate('clean',overfit),/fixture_mismatch/);
+  assert.equal(store.inspect('clean').active,null);
+  const activated=store.activate('clean',v1);
+  assert.equal(activated.changed,true);
+  assert.equal(store.activate('clean',v1).changed,false);
+  assert.deepEqual(f.open().run('clean','[{"name":" Mula "}]'),{id:'clean',digest:activated.digest,rolledBack:false,output:'[{"name":"MULA"}]'});
+  assert.equal(f.audit.length,1);
+});
+test('corrupt current version rolls back to independently verified previous version', t => {
+  const f=fixture(t),store=f.open(),a=store.activate('clean',v1),b=store.activate('clean',v2);
+  writeFileSync(join(f.storeRoot,'clean',b.digest+'.json'),'corrupt');
+  const result=f.open().run('clean','[{"name":" X "}]');
+  assert.equal(result.rolledBack,true); assert.equal(result.digest,a.digest);
+  assert.equal(result.output,'[{"name":"X"}]');
+  assert.deepEqual(f.audit.at(-1),{id:'clean',action:'rollback',before:b.digest,after:a.digest});
+  writeFileSync(join(f.storeRoot,'clean',a.digest+'.json'),'corrupt');
+  assert.throws(()=>f.open().run('clean','[]'),/no_verified_recovery/);
+});
+test('revocation and scope checks prevent dispatch and never load unapproved contracts', t => {
+  const f=fixture(t),store=f.open();store.activate('clean',v1);
+  assert.throws(()=>store.activate('../clean',v1),/not_authorized/);
+  assert.throws(()=>store.activate('unknown',v1),/contract_not_approved/);
+  f.enable(false);assert.deepEqual(store.list(),[]);
+  assert.throws(()=>store.run('clean','[]'),/not_authorized/);
+  f.enable(true);writeFileSync(f.config,'{"version":1,"contracts":[]}');
+  assert.throws(()=>store.run('clean','[]'),/contract_not_approved/);
+});
+test('duplicate gate and trial inputs cannot be accepted',t=>{
+  const f=fixture(t);writeFileSync(f.config,JSON.stringify({version:1,contracts:[{...spec,trial:spec.gate}]}));
+  assert.throws(()=>f.open().activate('clean',v1),/duplicate_fixture/);
+});
