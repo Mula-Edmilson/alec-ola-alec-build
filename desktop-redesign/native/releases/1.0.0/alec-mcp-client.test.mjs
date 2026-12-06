@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createApprovedMcpClient, readApprovedMcpProfile } from '../alec-mcp-client.mjs';
+import { createMcpGateway } from '../alec-mcp-gateway.mjs';
 import { createApprovedGitHubReader } from '../alec-github-reader.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createMissionOperations } from '../alec-mission-operations.mjs';
@@ -161,5 +162,33 @@ test('a Windows mission verifies local bytes, a real MCP result and an exact Git
     const restored = createMissionEngine({ file: state, operations, authorize }).status(id);
     assert.equal(restored.state, 'completed', JSON.stringify(restored.steps));
     assert.deepEqual(restored.steps.map(step => step.state), ['verified', 'verified', 'verified']);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('MCP Gateway discovers approved real servers and persists disabling after restart', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'alec-mcp-gateway-'));
+  try {
+    const profile = await fixtureProfile(root);
+    const file = path.join(root, 'gateway.json');
+    const events = [];
+    const gateway = createMcpGateway({ file, audit: event => events.push(event) });
+    assert.throws(() => gateway.save({ ...profile, bearer: 'value' }), /invalid_mcp_profile_fields/);
+    gateway.save(profile);
+    gateway.save({ ...profile, id: 'other' });
+    assert.deepEqual(gateway.list().map(({ id, enabled }) => [id, enabled]), [['fixture', false], ['other', false]]);
+    assert.equal(events.length, 2);
+    await assert.rejects(gateway.discover('fixture'), /mcp_server_not_approved/);
+    gateway.setEnabled('fixture', true);
+    assert.deepEqual((await gateway.discover()).tools, ['read_count']);
+    gateway.setEnabled('other', true);
+    await assert.rejects(gateway.discover(), /mcp_server_required/);
+    assert.deepEqual((await gateway.discover('other')).tools, ['read_count']);
+    assert.equal(gateway.list().find(server => server.id === 'other').diagnostic.state, 'available');
+    gateway.setEnabled('fixture', false);
+    const reopened = createMcpGateway({ file, startupProfile: profile });
+    await assert.rejects(reopened.discover('fixture'), /mcp_server_not_approved/);
+    assert.deepEqual((await reopened.discover()).tools, ['read_count']);
+    await writeFile(file, '{"version":0}');
+    await assert.rejects(reopened.discover(), /mcp_gateway_unavailable/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

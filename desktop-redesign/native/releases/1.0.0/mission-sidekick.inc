@@ -1,6 +1,17 @@
 let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;
 const alecMcpProfileAtStartup=process.env.ALEC_APPROVED_MCP_PROFILE;
-let alecMcpConnection;
+let alecMcpGatewayStore;
+function alecMcpGateway(){
+  return alecMcpGatewayStore??=createMcpGateway({
+    file:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-mcp-gateway-v1.json'),
+    startupProfile:readApprovedMcpProfile(alecMcpProfileAtStartup),
+    audit:event=>logLine('alec_mcp_gateway',event),
+  });
+}
+function alecMcpPanelData(){
+  try{return {servers:alecMcpGateway().list()};}
+  catch{return {servers:[],unavailable:true};}
+}
 const alecGitHubReposAtStartup=process.env.ALEC_APPROVED_GITHUB_REPOS;
 let alecGitHubReader;
 const alecInstalledApps=createApplicationCatalog();
@@ -218,26 +229,26 @@ function alecCognitiveToolList() {
       return {status:'observed',result};
     },
   }];
-  if (alecMcpProfileAtStartup) alecCognitiveTools.push({
+  alecCognitiveTools.push({
     name: 'alec_mcp_catalog',
-    description: 'Discover only the tools, resources and prompts explicitly approved in the local MCP profile. This reports available identifiers and performs no remote tool action.',
-    parameters: z.object({}),
-    execute: async (_, ctx) => {
+    description: 'List approved local MCP servers or discover approved identifiers on one enabled server. Includes no remote instructions.',
+    parameters: z.object({ server: z.string().max(96).optional() }),
+    execute: async ({ server }, ctx) => {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
-      alecMcpConnection ??= createApprovedMcpClient(readApprovedMcpProfile(alecMcpProfileAtStartup));
-      return { status: 'observed', ...await alecMcpConnection.discover(ctx?.signal) };
+      const gateway=alecMcpGateway();
+      if(!server){
+        const servers=gateway.list();
+        if(servers.filter(item=>item.enabled).length!==1)return {status:'observed',servers};
+      }
+      return { status: 'observed', ...await gateway.discover(server, ctx?.signal) };
     },
-  });
-  if (alecMcpProfileAtStartup) alecCognitiveTools.push({
+  },{
     name: 'alec_mcp_read_receipt',
-    description: 'Call one explicitly approved read-only MCP tool without arguments and return a SHA-256 of its text parts. Requires the exact expected server and never returns remote text to the planner.',
+    description: 'Call an approved argumentless MCP read tool and return a SHA-256 of its text parts. Requires the exact server and does not return remote text.',
     parameters: z.object({ server: z.string().max(96), tool: z.string().max(96) }),
     execute: async ({ server, tool }, ctx) => {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
-      const profile = readApprovedMcpProfile(alecMcpProfileAtStartup);
-      if (profile?.id !== server) throw Error('mcp_server_not_approved');
-      alecMcpConnection ??= createApprovedMcpClient(profile);
-      return { status: 'observed', ...await alecMcpConnection.readReceipt(tool, ctx?.signal) };
+      return { status: 'observed', ...await alecMcpGateway().readReceipt(server, tool, ctx?.signal) };
     },
   });
   if (alecGitHubReposAtStartup) alecCognitiveTools.push({

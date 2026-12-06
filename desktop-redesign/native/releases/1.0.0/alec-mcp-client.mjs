@@ -79,6 +79,14 @@ async function resolveBearer(getBearer, id, signal) {
   }
 }
 
+export function validateApprovedMcpProfile(profile) {
+  const settings = normalize(profile);
+  const keys = ['id', 'transport', 'readTools', 'resources', 'prompts',
+    ...(settings.transport === 'stdio' ? ['command', 'args'] : ['url', 'requiresBearer'])];
+  if (Object.keys(profile).some(key => !keys.includes(key))) throw Error('invalid_mcp_profile_fields');
+  return { ...settings, readTools: [...settings.readTools], resources: [...settings.resources], prompts: [...settings.prompts] };
+}
+
 export function readApprovedMcpProfile(raw) {
   if (raw == null || raw === '') return null;
   if (typeof raw !== 'string' || Buffer.byteLength(raw) > 16_384) throw Error('invalid_mcp_profile');
