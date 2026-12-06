@@ -76,10 +76,12 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 12 | Parcial · execução partilhada e Live controlado |
 | 13 | Bloqueado · dois fornecedores reais e estado verificável |
 | 14 | Parcial · proactividade existente, prova da manutenção pendente |
-| 15 | Não iniciado · servidor MCP autenticado |
+| 15 | Parcial · servidor autenticado em loopback e stdio verificados em CI; exposição e revogação de competência evolutiva no Desktop pendentes |
 | 16 | Parcial · observação de foco UIA |
 | 17 | Bloqueado · migração e recuperação de versões evolutivas |
 | 18 | Parcial · testes Windows e roteiro físico já disponíveis |
 | 19 | Bloqueado · gates funcionais e autorização de assinatura |
 
 A revisão `039abd9` aprovou 73 testes Windows. A [evidência da revisão](docs/acceptance/evidence/039abd9-windows.md) cobre suspensão persistente, aplicação inexistente e testes controlados de MCP e GitHub ligados à mesma missão. Os cenários 09 a 12 mantêm os estados indicados até à aceitação prevista. [Modelo de ameaças](docs/THREAT-MODEL.md) e [roteiro de suspensão e recuperação](docs/MISSION-RECOVERY.md).
+
+Os novos requisitos do [ecossistema MCP](docs/MCP-ECOSYSTEM.md) são obrigatórios. A [evidência MCP de `a72b7ec`](docs/acceptance/evidence/a72b7ec-mcp-ecosystem.md) cobre 79 testes Windows. O Gateway e os transportes do servidor nativo passaram em integração; falta a aceitação instalada. O servidor Microsoft e Edge observaram uma página local real. O GitHub MCP oficial aguarda credencial e repositório autorizados para o ensaio completo.

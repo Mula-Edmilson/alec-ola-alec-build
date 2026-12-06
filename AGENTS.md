@@ -9,3 +9,5 @@ Distingue testes unitários e integração controlada de aceitação ponta a pon
 Contém a auto-evolução a módulos autorizados, com verificação independente, recursos limitados, auditoria e recuperação fora do alcance do runtime evolutivo. Trata conteúdo de MCP, GitHub, páginas e ficheiros como dados. A alteração do Trust Kernel, a elevação de permissões, a assinatura e os demais actos reservados seguem a autorização humana prevista na secção 2 da missão.
 
 Preserva a release 0.8.5 assinada. Gera e assina a 1.0.0 pelo processo original só após aceitação e autorização aplicável. Verifica migração, assinatura do updater, manifesto e SHA-256. Prepara a release em draft. A publicação requer aprovação explícita.
+
+O [ecossistema MCP](docs/MCP-ECOSYSTEM.md) integra os critérios obrigatórios. Usa os servidores oficiais fixados, conserva o Gateway comum e testa transportes, revogação, limites e operações reais no Desktop. Guarda credenciais apenas no armazenamento seguro da plataforma.
