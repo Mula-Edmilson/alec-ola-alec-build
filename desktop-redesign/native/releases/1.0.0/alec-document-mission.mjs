@@ -4,8 +4,15 @@ import { createHash } from 'node:crypto';
 import { win32 as path } from 'node:path';
 
 const DIGEST = /^[0-9a-f]{64}$/;
-const MAX_PAGES = 6;
+const MAX_UNITS = 6;
 const MAX_CHUNKS = 4;
+const OFFICE_KINDS = Object.freeze({ '.docx': 'paragraph_block', '.xlsx': 'worksheet', '.pptx': 'slide' });
+const OFFICE_UNITS = { '.docx': 'bloco', '.xlsx': 'folha', '.pptx': 'slide' };
+const officeExtension = value => {
+  const extension = path.extname(localPath(value)).toLowerCase();
+  if (!Object.hasOwn(OFFICE_KINDS, extension)) throw Error('invalid_mission_office_format');
+  return extension;
+};
 
 function localPath(value, suffix) {
   if (typeof value !== 'string' || value.length > 1024 || !/^[a-z]:\\[^\\]/i.test(value) ||
@@ -23,7 +30,7 @@ function fileCheckpoint(data, extension) {
   const pathname = localPath(data?.path, extension);
   if (extension === '.docx') return { path: pathname };
   if (data?.digest === undefined) return { path: pathname };
-  if (!DIGEST.test(data.digest) || !Number.isInteger(data.pages) || data.pages < 1 || data.pages > MAX_PAGES) {
+  if (!DIGEST.test(data.digest) || !Number.isInteger(data.pages) || data.pages < 1 || data.pages > MAX_UNITS) {
     throw Error('invalid_document_checkpoint');
   }
   return { path: pathname, digest: data.digest, pages: data.pages };
@@ -130,53 +137,102 @@ async function observeWordDocument(file, signal) {
 }
 
 export function createDocumentMissionOperations(invoke, { observeWord = observeWordDocument } = {}) {
-  async function readPdf(file, signal) {
+  async function readUnits(file, signal, kind, labels = false) {
     const pages = [];
     let total;
     for (let unit = 1; unit <= (total ?? 1); unit++) {
       let offset = 0;
       let text = '';
+      let label;
       for (let chunk = 0; chunk < MAX_CHUNKS; chunk++) {
         const result = json(await invoke('alec_document_read', { path: file, unit, offset, limit: 4000 }, signal));
         const count = result?.totalUnits;
-        if (!Number.isInteger(count) || count < 1 || count > MAX_PAGES || (total && count !== total) ||
-            result.unit !== unit || result.offset !== offset || typeof result.text !== 'string') throw Error('mission_pdf_page_limit_or_change');
+        if (!Number.isInteger(count) || count < 1 || count > MAX_UNITS || (total && count !== total) ||
+            result.unit !== unit || result.offset !== offset || typeof result.text !== 'string' ||
+            (kind && result.kind !== kind)) throw Error('mission_document_unit_limit_or_change');
         total = count;
+        if (labels && kind === 'worksheet') {
+          const sheet = result.sheet;
+          if (typeof sheet !== 'string' || !sheet.trim() || sheet.length > 80 || /[\p{C}]/u.test(sheet) ||
+              (label !== undefined && sheet !== label)) throw Error('mission_worksheet_label_changed');
+          label = sheet;
+        }
         text += result.text;
         if (result.nextOffset === null) break;
         if (chunk === MAX_CHUNKS - 1 || result.nextOffset !== offset + result.text.length || !result.text.length) {
-          throw Error('mission_pdf_truncated');
+          throw Error('mission_document_truncated');
         }
         offset = result.nextOffset;
       }
-      pages.push(text);
+      pages.push(labels ? { text, ...(label ? { label } : {}) } : text);
     }
     return pages;
   }
+  function officeSections(units, extension) {
+    const excerpts = units.flatMap(({ text, label }, index) => {
+      const lines = text.split(/\r?\n/u).map(line => line.trim()).filter(line => /[\p{L}\p{N}]/u.test(line.replace(/^\[\d+\]\s*/, '')));
+      const selected = lines.slice(0, 3).map(line => line.length > 340 ? line.slice(0, 339) + '…' : line);
+      if (!selected.length) return [];
+      const name = label ?? OFFICE_UNITS[extension] + ' ' + (index + 1);
+      return [name + ' — ' + selected.join(' · ')];
+    });
+    if (!excerpts.length) throw Error('mission_office_no_extractable_text');
+    return excerpts;
+  }
+  async function readOffice(file, signal) {
+    return readUnits(file, signal, OFFICE_KINDS[officeExtension(file)], true);
+  }
   async function wordSections(source, signal) {
-    const pages = await readPdf(source.path, signal);
+    if (source.units) {
+      const units = await readOffice(source.path, signal);
+      if (hash(units) !== source.digest || units.length !== source.units) throw Error('mission_source_changed');
+      return ['Resumo extractivo — ' + path.basename(source.path), 'Unidades analisadas · ' + units.length,
+        ...officeSections(units, officeExtension(source.path))];
+    }
+    const pages = await readUnits(source.path, signal);
     if (hash(pages) !== source.digest || pages.length !== source.pages) throw Error('mission_source_changed');
     return ['Resumo extractivo — ' + path.basename(source.path), 'Trechos seleccionados do PDF · ' + pages.length + ' páginas analisadas', ...extract(pages)];
   }
-  const fileArgs = args => {
-    const folder = localPath(args?.folder);
-    const name = args?.name;
-    if (typeof name !== 'string' || name.length > 120 || /[\\/:]/.test(name)) throw Error('invalid_mission_file_name');
-    localPath(path.join(folder, name), '.pdf');
-    return { folder, name };
-  };
-  return {
-    locate_pdf: {
-      effect: false, normalize: fileArgs,
-      checkpoint: data => fileCheckpoint(data, '.pdf'),
+  function locateDocument(validatePath, checkpoint) {
+    return {
+      effect: false, normalize(args) {
+        const folder = localPath(args?.folder);
+        const name = args?.name;
+        if (typeof name !== 'string' || name.length > 120 || /[\\/:]/.test(name)) throw Error('invalid_mission_file_name');
+        validatePath(path.join(folder, name));
+        return { folder, name };
+      },
+      checkpoint,
       async verify({ folder, name }, signal) {
         const result = await invoke('list_files', { dir: folder }, signal);
         if (typeof result !== 'string') return false;
         const matches = result.split(/\r?\n/).filter(entry => entry.toLowerCase() === name.toLowerCase());
         if (matches.length !== 1) return false;
-        const pathname = localPath(path.join(folder, matches[0]), '.pdf');
+        const pathname = path.join(folder, matches[0]);
+        validatePath(pathname);
         const access = json(await invoke('alec_document_access', { path: pathname }, signal));
         return access?.authorized === true ? { path: pathname } : false;
+      },
+    };
+  }
+  const officePath = value => { officeExtension(value); return value; };
+  return {
+    locate_pdf: locateDocument(value => localPath(value, '.pdf'), data => fileCheckpoint(data, '.pdf')),
+    locate_office: locateDocument(officePath, data => ({ path: officePath(data?.path) })),
+    analyze_office: {
+      effect: false, normalize: input, inputs: a => [a.from], inputOperation: 'locate_office', timeout: 95_000,
+      checkpoint(data) {
+        const pathname = officePath(data?.path);
+        if (!DIGEST.test(data.digest) || !Number.isInteger(data.units) || data.units < 1 || data.units > MAX_UNITS) {
+          throw Error('invalid_office_analysis_checkpoint');
+        }
+        return { path: pathname, digest: data.digest, units: data.units };
+      },
+      async verify({ from }, signal, previous) {
+        const source = previous[from];
+        const units = await readOffice(source.path, signal);
+        officeSections(units, officeExtension(source.path));
+        return { path: source.path, digest: hash(units), units: units.length };
       },
     },
     analyze_pdf: {
@@ -188,14 +244,14 @@ export function createDocumentMissionOperations(invoke, { observeWord = observeW
       },
       async verify({ from }, signal, previous) {
         const source = previous[from];
-        const pages = await readPdf(source.path, signal);
+        const pages = await readUnits(source.path, signal);
         extract(pages);
         return { path: source.path, digest: hash(pages), pages: pages.length };
       },
     },
     create_word_summary: {
       effect: true, normalize: args => ({ ...input(args), path: localPath(args.path, '.docx') }),
-      inputs: a => [a.from], inputOperation: 'analyze_pdf', timeout: 180_000,
+      inputs: a => [a.from], inputOperation: ['analyze_pdf', 'analyze_office'], timeout: 180_000,
       checkpoint: data => fileCheckpoint(data, '.docx'),
       async execute(args, signal, previous) {
         const sections = await wordSections(previous[args.from], signal);

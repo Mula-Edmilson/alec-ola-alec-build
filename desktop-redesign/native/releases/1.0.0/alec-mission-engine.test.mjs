@@ -568,3 +568,40 @@ test('cancelling a batch interrupts its observers and leaves later effects pendi
   assert.deepEqual(reopened.status(id).steps.map(step => step.state), ['pending', 'pending', 'pending']);
   assert.equal(effects, 0);
 });
+
+test('Office summary reads Excel units and refuses to write after the analysed contents change', async () => {
+  const source = 'C:\\Docs\\Finances.xlsx';
+  const target = 'C:\\Docs\\Review.docx';
+  let value = 'Original figure';
+  let saved;
+  const signal = new AbortController().signal;
+  const operations = createDocumentMissionOperations(async (name, args) => {
+    if (name === 'list_files') return 'Finances.xlsx';
+    if (name === 'alec_document_access') return { authorized: args.path === source };
+    if (name === 'alec_document_create') {
+      assert.equal(args.path, target);
+      assert.equal(args.exclusive, true);
+      saved = args.sections;
+      return { verified: true };
+    }
+    assert.equal(name, 'alec_document_read');
+    assert.equal(args.path, source);
+    const chunks = ['A1: ', value];
+    return { kind: 'worksheet', unit: 1, totalUnits: 1, sheet: 'Forecast', offset: args.offset,
+      text: chunks[args.offset ? 1 : 0], nextOffset: args.offset ? null : chunks[0].length };
+  });
+  assert.throws(() => operations.locate_office.normalize({ folder: 'C:\\Docs', name: 'Workbook.xlsm' }), /office_format/);
+  const located = await operations.locate_office.verify({ folder: 'C:\\Docs', name: 'Finances.xlsx' }, signal);
+  assert.deepEqual(located, { path: source });
+  const proof = await operations.analyze_office.verify({ from: 'located' }, signal, { located });
+  assert.equal(proof.units, 1);
+  assert.equal(proof.path, source);
+  assert.equal(JSON.stringify(proof).includes(value), false);
+  const summaryArgs = { from: 'analysed', path: target };
+  value = 'Changed figure';
+  await assert.rejects(operations.create_word_summary.execute(summaryArgs, signal, { analysed: proof }), /source_changed/);
+  assert.equal(saved, undefined);
+  value = 'Original figure';
+  await operations.create_word_summary.execute(summaryArgs, signal, { analysed: proof });
+  assert.ok(saved.includes('Forecast — A1: Original figure'));
+});

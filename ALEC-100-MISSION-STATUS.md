@@ -96,3 +96,9 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 - A [integração Windows da revisão `126421e`](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47633258532) passou, incluindo o ensaio de PDF → DOCX e a validação da fonte gerada.
 - As memórias propostas no painel e por pedido escrito ou ditado no modo normal guardam a origem e os instantes de criação e aprovação. Os perfis v1 sem essa informação continuam legíveis. A correcção de uma entrada com origem documentada suspende a entrada até nova aprovação e regista a origem da correcção.
 - Seis testes locais de memória passaram. A preparação da fonte e a sintaxe do sidecar e painel passaram. O painel gerado em Chromium mostrou a origem de uma entrada de teste e exportou-a no JSON. Continua pendente a confirmação no WebView instalado.
+
+## Continuação VI
+
+- A [integração Windows da proveniência de memória](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47633680190) passou. O ensaio local do registo nativo leu um ficheiro real pelos pontos de entrada Normal e Live. A troca de modelo e a interrupção de áudio foram ensaiadas com transporte controlado.
+- O motor partilhado acrescenta pesquisa por nome e análise extractiva local de DOCX, XLSX e PPTX. Pode gerar um novo resumo em Word e verificá-lo por releitura. A revisão no Word continua a depender da confirmação pela janela nativa.
+- Os 23 testes locais do motor passaram. O teste dirigido de Excel confirmou paginação e rejeição quando o conteúdo da origem muda antes da escrita. A bateria do runner inclui a criação, leitura, resumo, releitura e reabertura do checkpoint para os três formatos Office.

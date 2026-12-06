@@ -39,7 +39,8 @@ export function normalizeMission(goal, plan, operations) {
   for (const step of sorted) {
     const operation = operations[step.operation];
     for (const input of operation.inputs?.(step.args) ?? []) {
-      if (sorted.find(parent => parent.id === input)?.operation !== operation.inputOperation) {
+      const inputOperation = sorted.find(parent => parent.id === input)?.operation;
+      if (![operation.inputOperation].flat().includes(inputOperation)) {
         throw Error('invalid_mission_input_type');
       }
     }

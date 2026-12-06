@@ -4,7 +4,7 @@ Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação
 
 | Critério | Implementação e teste | Estado e limitação |
 | --- | --- | --- |
-| 1. Missão com várias ferramentas | `alec-document-mission.mjs`, `alec-mission-engine.mjs`, `alec-document-mission.test.mjs`. Enumeração de ficheiros, leitura do PDF, gravação exclusiva e releitura do DOCX no Windows. | Verificado até ao DOCX. A pesquisa é por nome numa pasta especificada; faltam abertura real no Word e expansão a Excel, PowerPoint, visão, web e integrações. |
+| 1. Missão com várias ferramentas | `alec-document-mission.mjs`, `alec-mission-engine.mjs`, `alec-document-mission.test.mjs`. Enumeração de ficheiros, leitura do PDF, gravação exclusiva e releitura do DOCX no Windows. | Verificado até ao DOCX. A pesquisa é por nome numa pasta especificada; faltam abertura real no Word e expansão a visão, web e integrações. A extensão extractiva a DOCX, XLSX e PPTX tem ensaio com ficheiros reais no runner e validação local da alteração do conteúdo por adaptador. |
 | 2. Retoma após encerramento completo | `alec-mission-engine.mjs`. Checkpoint em disco e teste anterior com dois processos. | Verificado no motor. Falta fechar e reiniciar todo o Desktop durante uma missão. |
 | 3. Aprendizagem manual | `alec-manual-focus.mjs` e sonda UIA para janelas WinForms reais. | Observação de foco introduzida. Falta aprender passos de uma tarefa através de elementos semânticos. |
 | 4. Reprodução de competência aprendida | Receitas versionadas, laboratório observacional e replay no motor de missões. | Validada para receitas declarativas/assistidas. Falta ensaio de reprodução de um procedimento observado manualmente no Desktop. |

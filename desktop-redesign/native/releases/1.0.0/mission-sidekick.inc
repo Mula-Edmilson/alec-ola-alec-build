@@ -97,7 +97,7 @@ function alecCognitiveToolList() {
   if (alecCognitiveTools) return alecCognitiveTools;
   const step = z.object({
     id: z.string().max(40),
-    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file', 'locate_pdf', 'analyze_pdf', 'create_word_summary', 'open_word_review']),
+    operation: z.enum(['open_application', 'verify_application', 'focus_application', 'maximize_application', 'verify_text_file', 'locate_pdf', 'analyze_pdf', 'locate_office', 'analyze_office', 'create_word_summary', 'open_word_review']),
     args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional(), folder: z.string().max(1024).optional(), name: z.string().max(120).optional(), from: z.string().max(40).optional() }),
     dependsOn: z.array(z.string().max(40)).max(16),
   });
@@ -117,7 +117,7 @@ function alecCognitiveToolList() {
     },
   }, {
     name: 'alec_mission',
-    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. For a PDF workflow, locate_pdf({folder,name}), analyze_pdf({from:locate step id}), create_word_summary({from:analyze step id,path:new absolute DOCX}) and open_word_review({from:create step id}); each from must appear in dependsOn. The analysis is local and extractive, limited to 6 pages. Start queues work; only verified steps prove success. Check status when asked. Pause and cancel only on user request. Pause lets an in-flight step finish and verify before stopping; start resumes a paused mission; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
+    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. Use locate_pdf({folder,name}) then analyze_pdf({from:locate step id}) for PDF, or locate_office and analyze_office with the same arguments for DOCX, XLSX and PPTX. Create an extractive summary with create_word_summary({from:analyze step id,path:new absolute DOCX}) and verify it opened with open_word_review({from:create step id}). Include each from in dependsOn. Local analysis is limited to 6 pages, paragraph blocks, worksheets or slides. Start queues work; only verified steps prove success. Check status when asked. Pause and cancel only on user request. Pause lets an in-flight step finish and verify before stopping; start resumes a paused mission; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
     parameters: z.object({
       action: z.enum(['create', 'start', 'status', 'list', 'pause', 'cancel', 'replan', 'forget']),
       id: z.string().max(36).optional(), goal: z.string().max(240).optional(),

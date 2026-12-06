@@ -26,3 +26,5 @@
 - As verificações de janelas e de conteúdo de ficheiros de texto podem correr em pares. A validação local de pausa, falha parcial e cancelamento do lote usa adaptadores controlados. Falta o ensaio interactivo no Desktop instalado.
 
 - As memórias antigas podem ter origem desconhecida. A proveniência das novas entradas abrange o painel e pedidos explícitos do modo normal. A memória dos eventos de missão e a resolução automática de contradições continuam pendentes.
+
+- O resumo de Office é extractivo e limitado a seis unidades por documento. A pesquisa é por nome numa única pasta. Os resumos de folhas usam os valores disponíveis no ficheiro, incluindo os valores em cache das fórmulas. A revisão nativa continua a exigir Word instalado.

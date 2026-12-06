@@ -29,14 +29,11 @@ function pdf() {
   return Buffer.from(out + 'xref\n0 6\n0000000000 65535 f \n' + pointers.join('') +
     'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + Buffer.byteLength(out) + '\n%%EOF\n');
 }
-test('native Windows mission locates an allowed PDF, analyzes it, creates and verifies a real DOCX', { skip: process.platform !== 'win32' }, async t => {
+async function missionFixture(t) {
   const root = await fs.mkdtemp(path.join(process.cwd(), 'alec-pdf-mission-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const work = path.join(root, 'work');
   await fs.mkdir(work);
-  const source = path.join(work, 'Water.pdf');
-  const output = path.join(work, 'Resumo.docx');
-  await fs.writeFile(source, pdf());
   const access = createFolderAccess({ file: path.join(root, 'grants.json'), home: path.join(root, 'home'),
     checkRead, checkWrite, local: () => true, enabled: () => true });
   access.grant(work);
@@ -48,6 +45,14 @@ test('native Windows mission locates an allowed PDF, analyzes it, creates and ve
   const operations = createMissionOperations({ registry: registry.tools, evidence: operationEvidence, authorize: () => true });
   const state = path.join(root, 'mission.json');
   const create = () => createMissionEngine({ file: state, operations, authorize: () => true });
+  return { root, work, docs, state, create };
+}
+
+test('native Windows mission locates an allowed PDF, analyzes it, creates and verifies a real DOCX', { skip: process.platform !== 'win32' }, async t => {
+  const { root, work, docs, state, create } = await missionFixture(t);
+  const source = path.join(work, 'Water.pdf');
+  const output = path.join(work, 'Resumo.docx');
+  await fs.writeFile(source, pdf());
   let engine = create();
   const plan = [
     { id:'find', operation:'locate_pdf', args:{folder:work,name:'Water.pdf'}, dependsOn:[] },
@@ -71,4 +76,34 @@ test('native Windows mission locates an allowed PDF, analyzes it, creates and ve
   await assert.rejects(desktop.execute('create', { path: output, sections: ['Replacement'], exclusive: true }));
   assert.deepEqual(await fs.readFile(output), original);
   await assert.rejects(docs.execute('create', { path: path.join(root, 'denied.docx'), sections:['Blocked'], exclusive:true }));
+});
+
+test('native Windows mission creates verified DOCX summaries from Word, Excel and PowerPoint documents', {
+  skip: process.platform !== 'win32',
+}, async t => {
+  const { work, docs, state, create } = await missionFixture(t);
+  const sources = [
+    { name: 'Review.docx', sections: ['Bridge inspection is scheduled for February.'], evidence: /Bridge inspection/ },
+    { name: 'Budget.xlsx', rows: [['Dwellings', 'Budget'], ['Matola', '2500']], evidence: /A2: Matola.*B2: 2500/ },
+    { name: 'Agenda.pptx', sections: ['Appointment with the design team.'], evidence: /design team/ },
+  ];
+  let engine = create();
+  for (const { name, evidence, ...document } of sources) {
+    const source = path.join(work, name);
+    const output = path.join(work, name + '-summary.docx');
+    await docs.execute('create', { path: source, ...document, exclusive: true });
+    const plan = [
+      { id: 'find', operation: 'locate_office', args: { folder: work, name }, dependsOn: [] },
+      { id: 'analyst', operation: 'analyze_office', args: { from: 'find' }, dependsOn: ['find'] },
+      { id: 'write', operation: 'create_word_summary', args: { from: 'analyst', path: output }, dependsOn: ['analyst'] },
+    ];
+    const { id } = engine.create('Office summary ' + name, plan);
+    await engine.start(id).finished;
+    assert.equal(engine.status(id).state, 'completed', name);
+    assert.match((await docs.execute('read', { path: output })).text, evidence);
+    assert.equal((await fs.readFile(output)).subarray(0, 2).toString(), 'PK');
+    assert.doesNotMatch(await fs.readFile(state, 'utf8'), evidence);
+    engine = create();
+    assert.equal(engine.status(id).state, 'completed');
+  }
 });
