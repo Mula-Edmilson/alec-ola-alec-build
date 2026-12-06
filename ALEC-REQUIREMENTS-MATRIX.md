@@ -1,6 +1,6 @@
-# Matriz de requisitos — Continuação III
+# Matriz de requisitos — ALEC 1.0.0
 
-Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação documental introduzida em `f4c9557e9351ad51c99010d84f394fdaeccd5f49`. Os ficheiros `alec-*.mjs` abaixo estão em `desktop-redesign/native/releases/1.0.0/`.
+A revisão `1c46da0044a0d0b00bc5356a433940d590f0273f` passou a [integração Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47634228028). Os ficheiros de missão `alec-*.mjs` abaixo estão em `desktop-redesign/native/releases/1.0.0/`.
 
 | Critério | Implementação e teste | Estado e limitação |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação
 | 5. Detecção de lacuna | `alec-capability-gaps.mjs`. Teste de comparação contra o registo de operações. | Verificada para operação não registada. Falta reconhecimento de lacunas em objectivos abertos. |
 | 6. Engenharia segura | `alec-capability-gaps.mjs`. Teste de manifesto, fonte inerte e quarentena. | Composição declarativa activa. Execução arbitrária em quarentena até haver limites e isolamento verificados de ficheiros, rede e processos. |
 | 7. Recuperação após falha | Motor de missões, testes de replaneamento e confirmação de efeitos incertos. | Exercitado no motor. Pausa, falha parcial e cancelamento de verificações independentes em pares têm testes dirigidos. Faltam estratégias alternativas semânticas para as novas ferramentas e validação do lote no Desktop instalado. |
-| 8. Paridade Normal/Live | `alec-installed-apps.mjs`, `alec-local-intent.mjs` e registo de execução; teste dos adaptadores com ficheiro Windows real. | Caminho partilhado de execução e resolução. O catálogo nativo resolveu Chrome e VLC no Dell após a correcção de caminhos de registo. Falta conduzir a mesma missão documental integral pela voz e pelo painel. |
+| 8. Paridade Normal/Live | `alec-installed-apps.mjs`, `alec-local-intent.mjs` e registo de execução; teste dos adaptadores com ficheiro Windows real. | Caminho partilhado de execução e resolução. O catálogo nativo resolveu Chrome e VLC no Dell após a correcção de caminhos de registo. O painel local pode preparar e iniciar o mesmo fluxo documental. Falta o ensaio integrado da missão completa no Desktop instalado e pela voz. |
 | 9. Conversação durante missão | Sessão de voz nativa, teste PCM/socket e notificações do motor em paralelo. | Transporte controlado verificado na revisão anterior. Faltam conversação acústica, barge-in e fornecedor alternativo com capacidades verificadas. |
 | 10. Cancelamento efectivo | Checkpoint e sinal de cancelamento de missões, incluindo corrida antes de despachar. | Testado no motor. Faltam testes nos pontos de entrada do painel e Live instalado e casos de efeito em curso. |
 | 11. Verificação visual | Captura Win32 do painel instalado, janela por HWND e sonda UIA de foco. | Foco, maximização, evento UIA e painel instalado verificados no runner da revisão corrigida. Faltam DPI, múltiplos monitores, coordenadas de desenho, OCR e percepção multimodal integrada. |

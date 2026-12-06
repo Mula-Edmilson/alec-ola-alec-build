@@ -4,20 +4,20 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 
 | Fase | Estado | Evidência e trabalho restante |
 | --- | --- | --- |
-| Auditoria | IN_PROGRESS | Comparação de ancestralidade dos 18 ramos e leitura dirigida da base. Ver [auditoria inicial](ALEC-BRAHMA-COMPARATIVE-AUDIT.md). Falta rever divergências entre ramos e validar o comportamento real. |
-| I — Cognitive Core | IN_PROGRESS | Primeiro reflexo local para pedidos explícitos de abertura do Bloco de Notas, Explorador e VLC no modo normal. Frases ambíguas, compostas e caminhos ficam com o planeamento existente. Cinco testes unitários aprovados. Falta a validação funcional, a expansão do catálogo e o encaminhamento de voz Live. |
-| II — Operational Precision | IN_PROGRESS | O reflexo usa o catálogo, a autorização e a leitura de efeito nativos. Estados sem verificação, bloqueios e falhas são devolvidos explicitamente. O registo comum deduplica aliases de aplicações conhecidas dentro do mesmo objectivo. Falta validar casos reais em Windows. |
-| III — Evolution | IN_PROGRESS | Receitas declarativas aprendidas a partir de missões verificadas, catálogo local, laboratório observacional, activação e rollback de versão. Aprendizagem de acções humanas fora do ALEC e sandbox de código arbitrário continuam pendentes. |
-| IV — Perception | IN_PROGRESS | Resolução de janelas por HWND para foco e maximização com segunda observação. Visão multimodal, desenho e validação em múltiplos monitores pendentes. |
-| V — Memory | IN_PROGRESS | Correcção de memórias no painel, persistência do ID e suspensão de contexto até aprovação. Quatro testes do armazenamento passaram. Exportação, retenção e testes visuais do fluxo ficam pendentes. |
-| VI — Live | IN_PROGRESS | Reflexos partilhados, execução de missões em segundo plano, classificação de erros e descoberta limitada a uma alternativa Gemini Live anunciada pelo catálogo. Ensaios acústicos e teste com fornecedor real pendentes. |
-| VII — Missions | IN_PROGRESS | Grafo validado, observação independente, checkpoints, retoma, replaneamento de passos pendentes e cancelamento. Portas Normal/Live e painel ligados. |
-| VIII — Resources | IN_PROGRESS | Medição comparativa de CPU e RAM no runner Windows, com a 0.8.5 assinada como referência e a mesma carga de painel ocioso. Dell de referência e Live sob carga pendentes. |
-| IX — Trust | IN_PROGRESS | Recuperada do ramo Vision a correcção de passagem do script DPAPI. O teste Windows detectou uma resolução incorrecta do módulo Security quando o processo era iniciado a partir de PowerShell 7. O processo carrega agora o módulo da própria instalação PowerShell 5.1; o ciclo DPAPI sintético passou localmente e no Windows CI. |
-| X — Interface | NOT_STARTED | Painéis de missão, competências e memória. |
-| XI — Ecosystem | NOT_STARTED | Verificação de Desktop, Bridge, Remote e integrações. |
-| XII — QA | NOT_STARTED | Ensaios de hardware e critérios de aceitação. |
-| XIII — Release | NOT_STARTED | Compilação final, instalação limpa, migração, assinatura e draft condicionados aos testes. |
+| Auditoria | IN_PROGRESS | Comparação dos 18 ramos e análise da base. [Auditoria comparativa](ALEC-BRAHMA-COMPARATIVE-AUDIT.md). A comparação comportamental em sessões reais continua em curso. |
+| I — Cognitive Core | IN_PROGRESS | Reflexo Normal e Live para aberturas inequívocas. Resolução pelos App Paths da máquina e do utilizador e pelos aliases aprovados. O planeamento contextual e a recuperação semântica continuam parciais. |
+| II — Operational Precision | IN_PROGRESS | Deduplicação e verificação nativa do efeito. Foco e maximização confirmados no runner Windows. Falta medir a precisão global numa bateria representativa. |
+| III — Evolution | IN_PROGRESS | Receitas declarativas, laboratório observacional, versões e observação manual de foco por UIA. Aprendizagem de procedimentos semânticos e isolamento para executar código gerado continuam pendentes. |
+| IV — Perception | IN_PROGRESS | Verificação de foco e maximização por HWND e captura do painel instalado. Validação de desenho, DPI e múltiplos monitores pendente. |
+| V — Memory | IN_PROGRESS | Correcção, retenção, proveniência e exportação JSON verificadas com testes locais e Chromium. Faltam confirmação no WebView instalado, memória episódica e tratamento automático de contradições. |
+| VI — Live | IN_PROGRESS | Reflexos e missões pelo registo partilhado, transporte controlado e descoberta de alternativa Gemini anunciada. Precisão de despertar, barge-in acústico e ensaio com fornecedor real pendentes. |
+| VII — Missions | IN_PROGRESS | Checkpoints, pausa, cancelamento e verificações independentes em pares. PDF, Word, Excel e PowerPoint com resumos DOCX verificados no runner. Faltam abertura real no Word, retoma após encerrar todo o Desktop e mais integrações. |
+| VIII — Resources | IN_PROGRESS | Comparação em repouso no runner concluída anteriormente. Colector alternativo validado no Latitude 5420. Falta comparar as duas versões sob a mesma carga no Latitude. |
+| IX — Trust | IN_PROGRESS | Ciclo DPAPI sintético verificado em Windows. Integração funcional Sigma pendente. |
+| X — Interface | IN_PROGRESS | Preparação, início, pausa e retoma de missões documentais pelo painel. A exportação de memória e os comandos do painel foram verificados em Chromium. Falta aceitação dos fluxos no Desktop instalado. |
+| XI — Ecosystem | IN_PROGRESS | Validação parcial do Desktop, armazenamento Sigma e catálogo partilhado. Bridge, Remote e integrações externas aguardam ensaios finais. |
+| XII — QA | IN_PROGRESS | Integração Windows, provas em disco e validações de instalação interna em revisões anteriores. Falta campanha integral de voz, hardware e regressões de aceitação. |
+| XIII — Release | NOT_STARTED | Numeração 1.0.0, migração, assinatura e draft dependem dos critérios de aceitação. |
 
 A ferramenta local devolve sucesso quando o registo partilhado confirma a janela. Depois de uma tentativa nativa, a resposta de falha, cancelamento ou efeito incerto encerra o reflexo sem reenviar o pedido a um modelo. Os testes unitários usam adaptadores de teste. A compilação interna e os ensaios em Windows são evidências distintas.
 
@@ -105,3 +105,8 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 
 - [Windows CI de `63701bb`](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47633968684). Passaram 40 testes de núcleo e armazenamento, 16 de integração do sidecar e três ensaios de documentos e registo. Foram gerados e verificados resumos DOCX a partir de ficheiros reais PDF, DOCX, XLSX e PPTX.
 - O colector PowerShell passa a medir a árvore de processos por Win32 quando o CIM está indisponível. A alternativa passou quatro amostras num processo de ensaio e seus descendentes. A execução no ambiente de trabalho identificou o Latitude 5420 com 7,39 GiB de RAM utilizável. A comparação da 0.8.5 com o candidato sob as cargas do protocolo continua pendente.
+
+## Continuação VII
+
+- O painel local passa a preparar e iniciar a missão de resumo de PDF, Word, Excel ou PowerPoint. A opção de rever no Word é explícita. A criação passa pelo motor de missões e a execução conserva a política de acesso a documentos e a escrita exclusiva do DOCX.
+- A fonte Windows gerada passou a verificação de sintaxe. Um ensaio local do sidecar validou o plano documental e as rotas Normal e Live com ficheiro real. O teste Chromium confirmou a retenção do formulário durante a actualização do painel e o envio dos comandos de criação e início com dados de teste.

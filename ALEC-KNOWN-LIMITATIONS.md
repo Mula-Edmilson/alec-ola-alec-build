@@ -1,6 +1,6 @@
 # Limitações conhecidas — integração ALEC 1.0
 
-- O reflexo cobre abertura do Bloco de Notas, Explorador, VLC, Paint e Gestor de Tarefas. O Live falado ainda depende de transcrição e despacho do fornecedor. Os testes de deduplicação exercitam os adaptadores normal e Live com uma ferramenta de teste. A observação de janelas na sessão interactiva do utilizador ainda requer execução no equipamento de referência.
+- O reflexo inclui cinco aplicações de base e abre aplicações inequívocas resolvidas pelo catálogo Windows. O Live falado ainda depende de transcrição e despacho do fornecedor. Os testes de deduplicação exercitam os adaptadores normal e Live com uma ferramenta de teste. A observação de janelas na sessão interactiva do utilizador ainda requer execução no equipamento de referência.
 - Activação acústica, erros de reconhecimento, condições de ruído, latência de áudio, sessões prolongadas e consumo de CPU/RAM não foram medidos no hardware de referência.
 - O teste de correcção de memória verifica persistência e aprovação. A retenção tem opções de 30, 90 ou 365 dias e é aplicada no acesso à memória. O JSON de exportação foi descarregado no Chromium a partir do painel gerado. A confirmação no WebView instalado e novas categorias continuam pendentes.
 - A credencial Sigma tem um ciclo DPAPI sintético validado em Windows, incluindo reabertura. A validação funcional da aplicação Sigma, serviço e OCR fica pendente.
@@ -30,3 +30,5 @@
 - O resumo de Office é extractivo e limitado a seis unidades por documento. A pesquisa é por nome numa única pasta. Os resumos de folhas usam os valores disponíveis no ficheiro, incluindo os valores em cache das fórmulas. A revisão nativa continua a exigir Word instalado.
 
 - A medição Win32 foi verificada num processo de ensaio no Latitude 5420. Os resultados dessa execução verificam o colector. A campanha comparável de CPU, RAM e latência do ALEC nas duas versões continua pendente.
+
+- A criação de missões documentais no painel foi exercitada com o JavaScript gerado em Chromium. A execução a partir desse formulário no WebView instalado continua por validar.

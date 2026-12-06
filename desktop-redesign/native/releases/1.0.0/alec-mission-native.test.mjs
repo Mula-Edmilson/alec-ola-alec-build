@@ -46,13 +46,22 @@ test('same mission verifies a real local file through the Normal and Live native
       return result;
     };
     const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
-      generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills }; }');
+      generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary }; }');
     const scope = { process, alecContext: { getStore: () => undefined }, config: { allowActions: true },
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
       panel: () => {}, panelNote: () => {}, alecExtensionPermission: async () => {},
       alecSharedTools: () => wrapped.tools() };
-    const { alecCognitiveToolList, alecMissions, alecMissionSkills } = expose(scope);
+    const { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary } = expose(scope);
+    const summaryInput = path.join(root, 'Report.xlsx');
+    const summaryOutput = path.join(root, 'Review.docx');
+    const summary = alecPlanDocumentSummary(summaryInput, summaryOutput, true);
+    assert.equal(summary.goal, 'Resumo de Report.xlsx');
+    assert.deepEqual(summary.steps.map(step => step.operation),
+      ['locate_office', 'analyze_office', 'create_word_summary', 'open_word_review']);
+    assert.equal(alecMissions().create(summary.goal, summary.steps).state, 'ready');
+    assert.throws(() => alecPlanDocumentSummary(summaryInput, summaryInput, false), /destination/);
+    assert.throws(() => alecPlanDocumentSummary('relative.pdf', summaryOutput, false), /source/);
     const wrapped = createReliableRegistry({ registry: () => [...tools, ...alecCognitiveToolList()] });
     const normal = wrapped.tools().find(tool => tool.name === 'alec_mission');
     const ctx = { signal: new AbortController().signal, toolCallId: 'normal-1' };

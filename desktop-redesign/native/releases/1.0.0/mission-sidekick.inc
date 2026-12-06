@@ -84,13 +84,35 @@ function alecStartMission(id){
   }).catch(()=>panelNote('Falhou a gravação do estado da missão. O efeito pode estar por confirmar.',true));
   return receipt;
 }
+function alecPlanDocumentSummary(source, destination, review) {
+  if (typeof source !== 'string' || source.length > 1024 || !/^[a-z]:\\[^\\]/i.test(source)) {
+    throw Error('invalid_document_source');
+  }
+  if (typeof destination !== 'string' || destination.length > 1024 || source.toLowerCase() === destination.toLowerCase()) {
+    throw Error('invalid_document_destination');
+  }
+  const file = alecPath.win32.parse(source);
+  const ext = file.ext.toLowerCase();
+  if (!['.pdf', '.docx', '.xlsx', '.pptx'].includes(ext) ||
+      !/^[a-z]:\\[^\\]/i.test(destination) || alecPath.win32.extname(destination).toLowerCase() !== '.docx') {
+    throw Error('invalid_document_format');
+  }
+  const kind = ext === '.pdf' ? 'pdf' : 'office';
+  const steps = [
+    { id: 'localizar', operation: 'locate_' + kind, args: { folder: file.dir, name: file.base }, dependsOn: [] },
+    { id: 'analisar', operation: 'analyze_' + kind, args: { from: 'localizar' }, dependsOn: ['localizar'] },
+    { id: 'guardar', operation: 'create_word_summary', args: { from: 'analisar', path: destination }, dependsOn: ['analisar'] },
+  ];
+  if (review === true) steps.push({ id: 'rever', operation: 'open_word_review', args: { from: 'guardar' }, dependsOn: ['guardar'] });
+  return { goal: 'Resumo de ' + file.base, steps };
+}
 function alecMissionPanelData() {
   if (process.platform !== 'win32') return null;
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
-  try { return { items, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
-  catch { return { items, skillsUnavailable: true }; }
+  try { return { items, authorized: alecMissionAuthorized(), active: alecMissions().active, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
+  catch { return { items, authorized: alecMissionAuthorized(), active: alecMissions().active, skillsUnavailable: true }; }
 }
 function alecCognitiveToolList() {
   if (process.platform !== 'win32' || alecContext.getStore()) return [];
