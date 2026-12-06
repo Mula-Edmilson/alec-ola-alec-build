@@ -63,11 +63,11 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | ID | Estado e dependência |
 | --- | --- |
 | 01 | Parcial · detecção de operações desconhecidas |
-| 02 | Não iniciado · geração autónoma |
+| 02 | Parcial · síntese local delimitada de código declarativo a partir de exemplos de aprendizagem separados; geração por modelo real e testes autónomos gerais ainda por demonstrar. |
 | 03 | Bloqueado · sandbox com isolamento efectivo pendente |
 | 04 | Parcial · gate de receitas declarativas |
 | 05 | Parcial · replay de capacidades pré-existentes |
-| 06 | Parcial · receitas persistidas, falta competência gerada |
+| 06 | Parcial · geração local e persistência de competências restritas implementadas; prova da reutilização no Desktop após reinício pendente. |
 | 07 | Parcial · reparação local delimitada de programas de dados com regressão independente; falta autocorrecção de código geral e prova no Desktop. |
 | 08 | Parcial · rollback automático de versões restritas em testes locais; falta aceitação da activação interrompida e código geral no Desktop. |
 | 09 | Parcial · Gateway comum, cofre DPAPI e Playwright oficial verificados em Windows. Falta validar o servidor GitHub MCP autorizado e o painel no Desktop instalado. |
@@ -99,3 +99,7 @@ Os módulos `alec-transform-runtime.mjs` e `alec-transform-skills.mjs` acrescent
 A revisão 6329789 passou [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47673798682) e [compilação Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47673798662). A continuação acrescenta reparação local de um erro estrutural em programas restritos (até 48 variantes, gate independente e ensaio reservado), manutenção periódica opt-in com recuperação de versões corrompidas sem novo pedido, e correcção do campo commit no esquema partilhado de missões GitHub MCP. 14/14 testes locais passaram em Linux/Node 22.16.0. A CI Windows contém os testes adicionais; a aceitação instalada continua aberta. Não substitui a sandbox de SO, geração autónoma por modelo real, auto-heal de código geral, protecção do Trust Kernel, nem os outros gates da missão.
 
 A continuação acrescenta a revogação persistente de competências restritas e a exposição de ferramentas puras no servidor MCP nativo, sujeitas à lista explícita do host e ao estado activo. O acesso remoto não provoca activação nem rollback; a execução falha perante corrupção. 15/15 testes locais do runtime, reparação e armazenamento passaram, incluindo revogação e observação sem efeitos. Acrescentado ensaio de cliente MCP HTTP real à CI existente; a respectiva conclusão e a aceitação instalada ainda não foram verificadas.
+
+### Continuação — síntese delimitada de competências
+
+A revisão 9e1b8b0 passou a [integração Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47678002433) e a [compilação x64](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47678002486). O novo Skill Forge local sintetiza um programa declarativo a partir de exemplos independentes de aprendizagem, sem exigir fonte escrita pelo utilizador. A primeira solução é validada pelo gate e ensaio reservado, sem pesquisa orientada pelos resultados reservados. Três testes unitários locais do gerador passaram em Node 22.16.0. Foram adicionadas provas de persistência e paridade dos registos partilhados à CI Windows, ainda por verificar nesta revisão. A sandbox de sistema operativo, síntese de código geral e geração de testes por modelo real continuam obrigatórias e abertas.

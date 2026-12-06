@@ -147,3 +147,7 @@ A [directiva consolidada](docs/MASTER_MISSION.md), a [matriz de aceitação](ALE
 O [candidato de ensaio anterior](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47662011072/artifacts/15992753921) está disponível para iniciar as provas físicas da [bateria fixada](docs/acceptance/PRECISION-CORPUS.md). A versão efectiva do setup é 0.8.5. O [workflow Windows x64 de `6e97972`](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47666037758) verifica a compilação e a instalação do checkpoint MCP.
 
 O candidato `4012b6d` passou a validação Windows x64 e os 40 testes nativos de voz. O [pacote com instalador e SHA256.txt](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47667046621/artifacts/15995299686) está disponível para a campanha no Latitude. [Relatório de build e medição](docs/acceptance/evidence/4012b6d-candidate.md).
+
+## Continuação — Skill Forge local
+
+Base 9e1b8b0: integração e compilação Windows aprovadas. Síntese autónoma delimitada a partir de exemplos de aprendizagem, com gate e ensaio reservado independentes, persistência, integração no registo comum e regressões acrescentadas. Três testes locais do gerador passaram. A CI verificará armazenamento e registo Normal/Live; os critérios formais continuam abertos. Próximo passo: isolamento efectivo Windows do código geral e geração por fornecedor real, sem permitir que o runtime modifique os verificadores ou o Trust Kernel. Não foi alterado o canal de release.

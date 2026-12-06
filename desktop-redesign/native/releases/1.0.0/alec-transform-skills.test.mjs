@@ -108,3 +108,24 @@ test('read-only observation never activates or rolls back; revocation persists',
   f.enable(false);assert.equal(store.canObserve('clean'),false);
   assert.throws(()=>store.observe('clean','[]'),/not_authorized/);
 });
+
+test('forge creates a new persisted skill without submitted source; gate and trial are independent',t=>{
+  const f=fixture(t),store=f.open();
+  assert.throws(()=>store.forge('clean'),/forge_training_required/);
+  const training=[{input:'[{"name":" Eva "}]',expected:'[{"name":"EVA"}]'},{input:'[{"name":" f "}]',expected:'[{"name":"F"}]'}];
+  writeFileSync(f.config,JSON.stringify({version:1,contracts:[{...spec,training}]}));
+  const result=store.forge('clean');
+  assert.equal(result.generated,true);assert.equal(result.changed,true);assert.equal(result.trainingRows,2);
+  assert.equal(f.open().run('clean','[{"name":" Mula "}]').output,'[{"name":"MULA"}]');
+  assert.equal(f.open().forge('clean').changed,false);
+  f.enable(false);assert.throws(()=>store.forge('clean'),/not_authorized/);
+});
+test('forge refuses a program that fits training but fails independent acceptance, and rejects overlapping data',t=>{
+  const f=fixture(t),store=f.open();
+  const training=[{input:'[{"name":"e"}]',expected:'[{"name":"e"}]'},{input:'[{"name":"f"}]',expected:'[{"name":"f"}]'}];
+  writeFileSync(f.config,JSON.stringify({version:1,contracts:[{...spec,training}]}));
+  assert.throws(()=>store.forge('clean'),/fixture_mismatch/);
+  assert.equal(store.inspect('clean').active,null);
+  writeFileSync(f.config,JSON.stringify({version:1,contracts:[{...spec,training:spec.gate}]}));
+  assert.throws(()=>readTransformContracts(f.config),/forge_training_gate_overlap/);
+});

@@ -14,6 +14,7 @@ import { createApplicationCatalog } from '../alec-installed-apps.mjs';
 import { createDemonstrationRecorder } from '../alec-demonstration.mjs';
 import { createIntentContext } from '../alec-intent-context.mjs';
 import { createMissionSkills } from '../alec-mission-skills.mjs';
+import { createTransformSkills, readTransformContracts } from '../alec-transform-skills.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createMissionOperations } from '../alec-mission-operations.mjs';
 import { localIntent, localIntentMessage, runLocalIntent } from '../alec-local-intent.mjs';
@@ -45,12 +46,15 @@ test('same mission verifies a real local file through the Normal and Live native
       }
       return result;
     };
-    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
+    const fixture=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
+    const contractsFile=path.join(root,'transform-contracts.json');
+    await writeFile(contractsFile,JSON.stringify({version:1,contracts:[{id:'clean',training:[fixture(' Ana ','ANA'),fixture(' b ','B')],gate:[fixture(' c ','C'),fixture('d ','D')],trial:[fixture(' é ','É'),fixture(' f ','F')]}]}));
+    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary }; }');
-    const scope = { process, alecContext: { getStore: () => undefined }, config: { allowActions: true },
+    const scope = { process: {platform:process.platform,env:{ALEC_TRANSFORM_CONTRACTS_FILE:contractsFile}}, alecContext: { getStore: () => undefined }, config: { allowActions: true },
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
-      panel: () => {}, panelNote: () => {}, alecExtensionPermission: async () => {},
+      createTransformSkills, readTransformContracts, logLine:()=>{}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async () => {},
       alecSharedTools: () => wrapped.tools() };
     const { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary } = expose(scope);
     const summaryInput = path.join(root, 'Report.xlsx');
@@ -80,6 +84,16 @@ test('same mission verifies a real local file through the Normal and Live native
     const core = createLiveCore({ registry: wrapped.tools, nativePolicy: true, schema: t => z.toJSONSchema(t.parameters) });
     const live = createDirectLiveActions({ core, authorize: () => true });
     try {
+      const forge=wrapped.tools().find(t=>t.name==='alec_transform_skill');
+      assert.ok(forge);
+      const createdSkill=await forge.execute({action:'forge',id:'clean'},{...ctx,toolCallId:'normal-forge'});
+      assert.equal(createdSkill.generated,true);
+      const sharedSkill=await live.call({id:'live-skill-run',name:'alec_transform_skill',args:{action:'run',id:'clean',input:'[{"name":" Mula "}]'}});
+      assert.equal(sharedSkill.status,'native_result');
+      const skillResult=JSON.parse(sharedSkill.result.output);
+      assert.equal(skillResult.output,'[{"name":"MULA"}]');
+      assert.equal(skillResult.digest,createdSkill.digest);
+      live.beginObjective();
       async function complete(id) {
         for (let attempt = 0; attempt < 50; attempt++) {
           const item = alecMissions().status(id);

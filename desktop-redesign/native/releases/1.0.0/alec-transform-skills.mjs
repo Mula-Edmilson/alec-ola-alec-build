@@ -4,6 +4,7 @@ import { closeSync, fsyncSync, mkdirSync, openSync, readSync, readdirSync, renam
 import { join } from 'node:path';
 import { compileTransform, verifyTransform } from './alec-transform-runtime.mjs';
 import { repairTransform } from './alec-transform-repair.mjs';
+import { forgeTransform, assertForgeSeparation } from './alec-transform-forge.mjs';
 import { createEvolutionActivationState } from './alec-evolution-activation-state.mjs';
 
 const ID = /^[a-z][a-z0-9_]{0,47}$/u, HASH = /^[a-f0-9]{64}$/u;
@@ -27,7 +28,7 @@ function readBounded(file, limit) {
   } finally { closeSync(fd); }
 }
 function contract(value) {
-  if (!exact(value, ['id','gate','trial']) || !validId(value.id) || !Array.isArray(value.gate) ||
+  if (!(exact(value, ['id','gate','trial']) || exact(value, ['id','gate','trial','training'])) || !validId(value.id) || !Array.isArray(value.gate) ||
       !Array.isArray(value.trial) || value.gate.length < 2 || value.trial.length < 2 || value.gate.length + value.trial.length > 8) {
     fail('transform_invalid_contract');
   }
@@ -35,6 +36,7 @@ function contract(value) {
     if (!exact(fixture, ['input','expected']) || typeof fixture.input !== 'string' || typeof fixture.expected !== 'string' ||
         Buffer.byteLength(fixture.input) > 65536 || Buffer.byteLength(fixture.expected) > 65536) fail('transform_invalid_fixture');
   }
+  if (Object.hasOwn(value, 'training')) assertForgeSeparation(value.training, [...value.gate, ...value.trial]);
   return structuredClone(value);
 }
 // This configuration must be provisioned independently by the trusted host, not written by the model.
@@ -137,6 +139,16 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     permitted(id, 'run');
     return { id, digest: version.digest, rolledBack, output };
   }
+  function forge(id) {
+    const ctx = access(id, 'activate');
+    if (!ctx.spec.training) fail('forge_training_required');
+    const result = forgeTransform(ctx.spec.training);
+    // Only the first program selected from training is admitted to the independent gate.
+    // Do not search against the acceptance fixtures or reveal them to a caller.
+    permitted(id, 'activate');
+    const activated = activate(id, result.source);
+    return { ...activated, generated: true, attempts: result.attempts, trainingRows: result.trainingRows };
+  }
   function repair(id, source) {
     const ctx = access(id, 'activate');
     const result = repairTransform(source, ctx.spec.gate, ctx.spec.trial);
@@ -180,5 +192,5 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
   }
   function inspect(id) { return access(id, 'inspect').ledger.inspect(); }
   function list() { return configured().filter(c => authorize(c.id,'inspect') === true).map(c => c.id); }
-  return Object.freeze({ activate, run, repair, maintain, disable, canObserve, observe, inspect, list });
+  return Object.freeze({ activate, run, forge, repair, maintain, disable, canObserve, observe, inspect, list });
 }
