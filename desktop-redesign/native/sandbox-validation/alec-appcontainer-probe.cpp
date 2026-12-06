@@ -118,22 +118,26 @@ static bool accessDenied(const fs::path& path,DWORD mask) {
     return error==ERROR_ACCESS_DENIED || error==ERROR_FILE_NOT_FOUND || error==ERROR_PATH_NOT_FOUND;
 }
 static bool isContainer(HANDLE process,PSID expected=nullptr) {
-    Handle token;if(!OpenProcessToken(process,TOKEN_QUERY,&token.h))return false;
+    Handle token;if(!OpenProcessToken(process,TOKEN_QUERY,&token.h)){std::cerr<<"OpenProcessToken failed: "<<GetLastError()<<"\n";return false;}
     DWORD flag=0,size=0;
-    if(!GetTokenInformation(token.h,TokenIsAppContainer,&flag,sizeof(flag),&size)||flag!=1)return false;
+    if(!GetTokenInformation(token.h,TokenIsAppContainer,&flag,sizeof(flag),&size)){std::cerr<<"TokenIsAppContainer query failed: "<<GetLastError()<<"\n";return false;}
+    if(flag!=1){std::cerr<<"TokenIsAppContainer value: "<<flag<<"\n";return false;}
     TOKEN_ELEVATION elevation{};
-    if(!GetTokenInformation(token.h,TokenElevation,&elevation,sizeof(elevation),&size)||elevation.TokenIsElevated)return false;
+    if(!GetTokenInformation(token.h,TokenElevation,&elevation,sizeof(elevation),&size)){std::cerr<<"TokenElevation query failed: "<<GetLastError()<<"\n";return false;}
+    if(elevation.TokenIsElevated){std::cerr<<"AppContainer token is elevated\n";return false;}
     GetTokenInformation(token.h,TokenCapabilities,nullptr,0,&size);
-    if(!size)return false;
+    if(!size){std::cerr<<"TokenCapabilities size failed: "<<GetLastError()<<"\n";return false;}
     std::vector<BYTE> caps(size);
-    if(!GetTokenInformation(token.h,TokenCapabilities,caps.data(),size,&size)||reinterpret_cast<TOKEN_GROUPS*>(caps.data())->GroupCount!=0)return false;
+    if(!GetTokenInformation(token.h,TokenCapabilities,caps.data(),size,&size)){std::cerr<<"TokenCapabilities query failed: "<<GetLastError()<<"\n";return false;}
+    const auto count=reinterpret_cast<TOKEN_GROUPS*>(caps.data())->GroupCount;
+    if(count!=0){std::cerr<<"Unexpected AppContainer capability count: "<<count<<"\n";return false;}
     if(expected) {
         size=0;GetTokenInformation(token.h,TokenAppContainerSid,nullptr,0,&size);
-        if(!size)return false;
+        if(!size){std::cerr<<"TokenAppContainerSid size failed: "<<GetLastError()<<"\n";return false;}
         std::vector<BYTE> info(size);
-        if(!GetTokenInformation(token.h,TokenAppContainerSid,info.data(),size,&size))return false;
+        if(!GetTokenInformation(token.h,TokenAppContainerSid,info.data(),size,&size)){std::cerr<<"TokenAppContainerSid query failed: "<<GetLastError()<<"\n";return false;}
         auto sid=reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(info.data())->TokenAppContainer;
-        if(!sid||!EqualSid(expected,sid))return false;
+        if(!sid||!EqualSid(expected,sid)){std::cerr<<"AppContainer SID does not match created profile\n";return false;}
     }
     return true;
 }
@@ -246,7 +250,9 @@ static int host() {
     DWORD creationError=GetLastError();SetEnvironmentVariableW(L"ALEC_BOUNDARY_HOST_CANARY",nullptr);SetLastError(creationError);
     require(created!=FALSE,"Create isolated probe");
     Handle process(pi.hProcess),thread(pi.hThread);BOOL inJob=FALSE;
-    require(IsProcessInJob(process.h,job.h,&inJob)!=FALSE&&inJob&&isContainer(process.h,profile.sid),"Verify token and job before resume");
+    require(IsProcessInJob(process.h,job.h,&inJob)!=FALSE,"Query job association before resume");
+    require(inJob!=FALSE,"Probe is not attached to its specific Job Object");
+    require(isContainer(process.h,profile.sid),"Verify zero-capability unelevated AppContainer token before resume");
     require(ResumeThread(thread.h)!=static_cast<DWORD>(-1),"Resume isolated probe");
     DWORD wait=WaitForSingleObject(process.h,15000);
     if(wait!=WAIT_OBJECT_0){TerminateJobObject(job.h,92);WaitForSingleObject(process.h,3000);throw std::runtime_error("Isolated probe deadline or wait failure");}
