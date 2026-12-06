@@ -75,7 +75,7 @@ function alecStartMission(id){
   const {receipt,finished}=missions.start(id);
   void finished.then(()=>{
     const current=missions.status(id);
-    const labels={completed:'Verificada',failed:'Falhou',paused:'Requer revisão',cancelled:'Cancelada'};
+    const labels={completed:'Verificada',failed:'Falhou',paused:current.steps.some(step=>step.state==='uncertain')?'Requer revisão':'Em pausa',cancelled:'Cancelada'};
     panelNote((labels[current.state]||current.state)+' · '+current.goal,current.state!=='completed');
     if(alecLiveLocked&&labels[current.state]){
       if(alecMissionAnnouncements.size>=8)alecMissionAnnouncements.delete(alecMissionAnnouncements.keys().next().value);
@@ -117,9 +117,9 @@ function alecCognitiveToolList() {
     },
   }, {
     name: 'alec_mission',
-    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. For a PDF workflow, locate_pdf({folder,name}), analyze_pdf({from:locate step id}), create_word_summary({from:analyze step id,path:new absolute DOCX}) and open_word_review({from:create step id}); each from must appear in dependsOn. The analysis is local and extractive, limited to 6 pages. Start queues work; only verified steps prove success. Check status when asked. Cancel only on user request; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
+    description: 'Manage a persistent local Windows mission. Create a concrete dependency graph from the user request. Operations: open_application, verify_application, focus_application and maximize_application (args.app is a supported app), verify_text_file (args.path is an absolute local text file and args.sha256 is the expected UTF-8 text digest). Never invent paths or hashes. For a PDF workflow, locate_pdf({folder,name}), analyze_pdf({from:locate step id}), create_word_summary({from:analyze step id,path:new absolute DOCX}) and open_word_review({from:create step id}); each from must appear in dependsOn. The analysis is local and extractive, limited to 6 pages. Start queues work; only verified steps prove success. Check status when asked. Pause and cancel only on user request. Pause lets an in-flight step finish and verify before stopping; start resumes a paused mission; replan replaces pending or failed steps and must retain dependencies on already verified steps.',
     parameters: z.object({
-      action: z.enum(['create', 'start', 'status', 'list', 'cancel', 'replan', 'forget']),
+      action: z.enum(['create', 'start', 'status', 'list', 'pause', 'cancel', 'replan', 'forget']),
       id: z.string().max(36).optional(), goal: z.string().max(240).optional(),
       steps: z.array(step).max(16).optional(),
     }),
@@ -127,6 +127,7 @@ function alecCognitiveToolList() {
       const missions = alecMissions();
       if (action === 'list') return { status: 'observed', missions: missions.list() };
       if (action === 'status') return { status: 'observed', mission: missions.status(id) };
+      if (action === 'pause') return { status: 'observed', mission: missions.pause(id) };
       if (action === 'cancel') return { status: 'observed', mission: missions.cancel(id) };
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
       if (action === 'create') return { status: 'observed', mission: missions.create(goal, steps) };

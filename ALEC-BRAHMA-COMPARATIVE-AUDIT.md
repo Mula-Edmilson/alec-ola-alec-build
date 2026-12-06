@@ -55,3 +55,9 @@ A demonstração aceita acções assistidas que produziram recibo nativo. O ALEC
 ## Continuação III
 
 O ALEC passou a transportar provas tipadas entre passos e a separar a detecção de capacidades em falta da execução de código. A aprendizagem manual foi iniciada pela observação semântica de foco, que produz receitas de foco para aplicações reconhecidas. Continuam pendentes a aprendizagem de procedimentos parametrizados, a validação e activação de código com isolamento efectivo e a comparação comportamental com o Brahma para estas tarefas. A comparação anterior permanece a referência de leitura.
+
+## Continuação IV
+
+O ALEC acrescentou pausa cooperativa e retoma explícita pelo painel sobre o checkpoint já existente. Um teste do motor gravou e verificou a primeira etapa em disco, reabriu o estado e executou apenas a etapa restante. Este ensaio cobre a fronteira entre etapas. A comparação do ciclo completo com o Desktop instalado e a fila operacional do Brahma permanece pendente.
+
+A memória adaptativa mantém revisão antes de injectar contexto e passou a excluir entradas expiradas. A cobertura comparativa continua limitada às preferências e notas persistidas pelo ALEC. Proveniência, memória episódica e exportação continuam abertas.

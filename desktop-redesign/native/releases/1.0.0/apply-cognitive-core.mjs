@@ -43,7 +43,8 @@ let updated = replaceOnce(source, importAnchor,
 updated = replaceOnce(updated, promptAnchor, guard + promptAnchor);
 const memoryReview = "else if(m.type==='alec_adaptive_review')mem.review(m.id,m.action);";
 updated = replaceOnce(updated, memoryReview, memoryReview +
-  "else if(m.type==='alec_adaptive_correct')mem.correct(m.id,m.text);");
+  "else if(m.type==='alec_adaptive_correct')mem.correct(m.id,m.text);" +
+  "else if(m.type==='alec_adaptive_retention')mem.setRetention(m.days);");
 const panelPath = resolve(root, '../../panel/panel.js');
 let panelSource = readFileSync(panelPath, 'utf8');
 const memoryList = "const list=el('div',{className:'alec-memory-list'});";
@@ -53,6 +54,16 @@ const memoryRow = "el('p',{textContent:e.text}),el('div',{className:'row-btns'},
 panelSource = replaceOnce(panelSource, memoryRow, `editingMemory===e.id ? editMemory(e) : el('p',{textContent:e.text}),el('div',{className:'row-btns'},
       btn('Corrigir',()=>{editingMemory=e.id;renderList();list.querySelector('textarea')?.focus();},{disabled:blocked}),
       btn(e.status==='approved'`);
+const memorySearch = "el('input',{type:'search',value:alecMemoryFilter,";
+panelSource = replaceOnce(panelSource, memorySearch, `el('label',{},'Prazo de retenção ',el('select',{
+      'aria-label':'Prazo de retenção',disabled:blocked,
+      on:{change:e=>{const days=Number(e.target.value);e.target.value=String(m.retentionDays);
+        if(days===m.retentionDays)return;
+        const update=()=>send({type:'alec_adaptive_retention',days});
+        if(days)alecConfirm('Aplicar o novo prazo a partir de hoje às memórias guardadas?',update);
+        else update();}
+      }},...[[0,'Sem prazo'],[30,'30 dias'],[90,'90 dias'],[365,'365 dias']].map(([value,label])=>
+        el('option',{value,textContent:label,selected:m.retentionDays===value})))),` + memorySearch);
 const memoryRender = 'const renderList=()=>{list.replaceChildren(...m.entries';
 panelSource = replaceOnce(panelSource, memoryRender, `function editMemory(entry) {
       const draft = el('textarea',{rows:2,maxLength:240,value:entry.text,'aria-label':'Corrigir memória'});

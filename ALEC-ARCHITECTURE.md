@@ -33,3 +33,9 @@ Uma demonstração local tem duração limitada. Regista apenas recibos verifica
 ## Contratos da Continuação III
 
 As etapas documentais usam referências `from` para passos de que dependem explicitamente. O motor só aceita provas com o tipo esperado. Guarda no checkpoint v1 metadados limitados com o caminho, digest e contagem de páginas. Reconstitui a análise a partir do PDF ao retomar e verifica o DOCX através de releitura separada. A resolução comum de aplicações consulta App Paths e exige nome inequívoco e executável existente. A observação UIA de foco é voluntária e regista apenas nomes de processos reconhecidos.
+
+## Pausa de missões e retenção de memória
+
+A pausa é cooperativa e actua entre etapas. A etapa em curso mantém a autorização, o timeout e a verificação independente. O checkpoint existente grava o estado `paused`; ao retomar, a execução parte da primeira etapa ainda por verificar. O cancelamento pode interromper a etapa mesmo depois de um pedido de pausa. Os comandos do painel entram pelo canal local autenticado. O botão Retomar reutiliza o início de missão e a respectiva política do motor.
+
+O armazenamento v1 de memória lê perfis sem prazo como retenção ilimitada. Ao configurar 30, 90 ou 365 dias, as entradas existentes passam a ter um prazo contado desde essa configuração. As novas entradas recebem o prazo vigente e uma correcção renova o prazo da entrada corrigida. As memórias expiradas são excluídas das consultas e da lista, com remoção do ficheiro por substituição atómica no acesso seguinte.

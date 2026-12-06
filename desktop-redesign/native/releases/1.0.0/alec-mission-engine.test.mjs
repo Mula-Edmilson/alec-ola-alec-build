@@ -376,3 +376,50 @@ test('unsupported capability specs are versioned as inert quarantined records', 
   assert.throws(()=>gaps.quarantine(['draft_spreadsheet'],spec),/duplicate/);
   assert.equal(gaps.discard(recorded.id),true);
 });
+
+test('pause checkpoints the in-flight effect and resumes only remaining steps after reopening', async t => {
+  const file = path.join(workspace(t), 'state.json');
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const writes = [];
+  const config = {
+    file, authorize: () => true,
+    operations: { effect: {
+      effect: true, normalize: args => ({ name: args.name }),
+      async execute({ name }, signal) {
+        const output = path.join(path.dirname(file), name);
+        writeFileSync(output, name, { flag: 'wx' });
+        writes.push(name);
+        if (name === 'first') {
+          entered.resolve();
+          await release.promise;
+        }
+        signal.throwIfAborted();
+      },
+      async verify({ name }) {
+        return readFileSync(path.join(path.dirname(file), name), 'utf8') === name;
+      },
+    } },
+  };
+  const engine = createMissionEngine(config);
+  const { id } = engine.create('Write both files', [
+    fixture('first', 'effect', { name: 'first' }),
+    fixture('second', 'effect', { name: 'second' }, ['first']),
+  ]);
+  const { finished } = engine.start(id);
+  await entered.promise;
+  try {
+    assert.equal(engine.pause(id).pauseRequested, true);
+    assert.equal(engine.list()[0].pauseRequested, true);
+  } finally {
+    release.resolve();
+  }
+  await finished;
+  const resumed = createMissionEngine(config);
+  assert.equal(resumed.status(id).state, 'paused');
+  assert.deepEqual(resumed.status(id).steps.map(step => step.state), ['verified', 'pending']);
+  assert.deepEqual(writes, ['first']);
+  await resumed.start(id).finished;
+  assert.equal(resumed.status(id).state, 'completed');
+  assert.deepEqual(writes, ['first', 'second']);
+});

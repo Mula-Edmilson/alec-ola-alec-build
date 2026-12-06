@@ -26,3 +26,29 @@ test('a correction keeps identity and is withheld until reviewed again', () => l
   reloaded.review(original.id, 'approved');
   assert.match(reloaded.context('Resolve', { provider: 'local' }), /actual/);
 }));
+
+test('retention preserves old profiles by default and removes expired entries from persistence and context', () => lab(file => {
+  let now = Date.UTC(2026, 0, 1);
+  const clock = () => now;
+  const memory = createMemory(file, { clock });
+  memory.propose('project', 'Resolve usa mapas');
+  const oldProfile = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete oldProfile.retentionDays;
+  fs.writeFileSync(file, JSON.stringify(oldProfile));
+  let loaded = createMemory(file, { clock });
+  assert.equal(loaded.snapshot().retentionDays, 0);
+  const { id } = loaded.snapshot().entries[0];
+  loaded.review(id, 'approved');
+  loaded.setRetention(30);
+  now += 29 * 86_400_000;
+  loaded.propose('project', 'Resolve usa imagens');
+  assert.match(loaded.context('Resolve', { provider: 'local' }), /mapas/);
+  now += 86_400_000;
+  loaded = createMemory(file, { clock });
+  assert.doesNotMatch(loaded.context('Resolve', { provider: 'local' }), /mapas/);
+  assert.deepEqual(loaded.snapshot().entries.map(entry => entry.text), ['Resolve usa imagens']);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /mapas/);
+  loaded.setRetention(0);
+  now += 365 * 86_400_000;
+  assert.equal(createMemory(file, { clock }).snapshot().entries.length, 1);
+}));

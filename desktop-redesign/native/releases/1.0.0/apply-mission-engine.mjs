@@ -58,13 +58,22 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
   "    try{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);panel();}",
   "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
-  "  } else if(m.type==='alec_mission_cancel'){",
+  "  } else if(['alec_mission_pause','alec_mission_resume','alec_mission_cancel'].includes(m.type)){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore())return;",
-  "    try{alecMissions().cancel(m.id);panel();}catch{panelNote('Não foi possível cancelar a missão.',true);}",
+  "    try{",
+  "      const missions=alecMissions();",
+  "      if(m.type==='alec_mission_pause')missions.pause(m.id);",
+  "      else if(m.type==='alec_mission_cancel')missions.cancel(m.id);",
+  "      else{",
+  "        if(missions.status(m.id).state!=='paused')throw Error('mission_not_paused');",
+  "        alecStartMission(m.id);",
+  "      }",
+  "      panel();",
+  "    }catch{panelNote('Não foi possível alterar o estado da missão.',true);}",
   "  " + ipc,
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
@@ -135,14 +144,16 @@ dashboard = replaceOnce(dashboard, renderer, [
   "  }",
   "  function alecMissionsCard(){",
   "    const data=state.alecMissions;if(!data)return null;",
-  "    const labels={ready:'Pronta',running:'Em execução',paused:'Em revisão',failed:'Falhou',completed:'Verificada',cancelled:'Cancelada'};",
+  "    const labels={ready:'Pronta',running:'Em execução',paused:'Em pausa',failed:'Falhou',completed:'Verificada',cancelled:'Cancelada'};",
   "    return el('div',{className:'group'},el('h2',{textContent:'Missões'}),",
   "      data.unavailable?el('p',{textContent:'Histórico indisponível.'}):null,",
   "      ...(data.skills||[]).map(skill=>el('small',{textContent:skill.name+' · v'+skill.version+' · '+({draft:'Em validação',active:'Activa',disabled:'Desactivada'}[skill.status])})),",
   "      ...data.items.map(item=>el('div',{className:'alec-memory-entry'},",
   "        el('p',{textContent:item.goal}),",
-  "        el('small',{textContent:labels[item.state]+' · '+item.steps.filter(s=>s.state==='verified').length+'/'+item.steps.length+' verificadas'}),",
+  "        el('small',{textContent:(item.pauseRequested?'A concluir o passo antes de pausar':item.state==='paused'&&item.steps.some(step=>step.state==='uncertain')?'Em revisão':labels[item.state])+' · '+item.steps.filter(s=>s.state==='verified').length+'/'+item.steps.length+' verificadas'}),",
   "        el('ul',{},...item.steps.map(step=>el('li',{textContent:step.id+' · '+({pending:'Por iniciar',running:'Em execução',verified:'Verificado',failed:'Falhou',uncertain:'Por confirmar'}[step.state])}))),",
+  "        item.state==='running'?btn('Pausar missão',()=>send({type:'alec_mission_pause',id:item.id}),{disabled:!!item.pauseRequested}):null,",
+  "        item.state==='paused'&&!item.steps.some(step=>step.state==='failed')?btn('Retomar missão',()=>send({type:'alec_mission_resume',id:item.id})):null,",
   "        ['ready','running','paused','failed'].includes(item.state)?btn('Cancelar missão',()=>send({type:'alec_mission_cancel',id:item.id})):null)));",
   "  }",
   renderer,

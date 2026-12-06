@@ -119,12 +119,14 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     return { ...item, steps: item.steps.map(step => step.id === id
       ? { ...step, state, ...(checkpoint ? { checkpoint } : {}) } : step) };
   }
-  async function work(id, signal) {
+  async function work(id, run) {
+    const { signal } = run.controller;
     while (true) {
       let item = get(id);
       if (signal.aborted) return put({ ...item, state: 'cancelled' });
       const step = item.steps.find(candidate => candidate.state !== 'verified');
       if (!step) return put({ ...item, state: 'completed' });
+      if (run.pauseRequested) return put({ ...item, state: 'paused' });
       const operation = operations[step.operation];
       if (step.state === 'failed' || authorize() !== true) return put({ ...item, state: 'paused' });
       const recovering = step.state === 'uncertain';
@@ -170,12 +172,31 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     if (item.steps.some(step => step.state === 'failed')) throw Error('mission_replan_required');
     const controller = new AbortController();
     const receipt = put({ ...item, state: 'running' });
-    const finished = Promise.resolve().then(() => work(id, controller.signal)).finally(() => {
+    const run = { id, controller, pauseRequested: false };
+    const finished = Promise.resolve().then(() => work(id, run)).finally(() => {
       active = null;
       notify();
     });
-    active = { id, controller, finished };
+    active = run;
     return { receipt, finished };
+  }
+  function pause(id) {
+    const item = get(id);
+    if (active?.id !== id || active.controller.signal.aborted || item.state !== 'running') {
+      throw Error('mission_not_pausable');
+    }
+    if (!active.pauseRequested) {
+      active.pauseRequested = true;
+      notify();
+    }
+    return status(item.id);
+  }
+  function status(id) {
+    const item = get(id);
+    const current = view(item);
+    return active?.id === id && active.pauseRequested && !active.controller.signal.aborted && item.state === 'running'
+      ? { ...current, pauseRequested: true }
+      : current;
   }
   function cancel(id) {
     const item = get(id);
@@ -220,6 +241,6 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     if (item.state !== 'completed' || item.steps.some(step => step.state !== 'verified')) throw Error('mission_demonstration_unverified');
     return normalizeMission(item.goal, item.steps, operations);
   }
-  return Object.freeze({ create, start, cancel, replan, forget, demonstration, recordDemonstration,
-    list: () => missions.map(view), status: id => view(get(id)), get active() { return active?.id ?? null; } });
+  return Object.freeze({ create, start, pause, cancel, replan, forget, demonstration, recordDemonstration,
+    list: () => missions.map(item => status(item.id)), status, get active() { return active?.id ?? null; } });
 }
