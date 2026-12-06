@@ -4,6 +4,8 @@ on:
     branches: [alec-100-cognitive-intelligence]
     paths:
       - 'desktop-redesign/native/sandbox-validation/**'
+      - 'desktop-redesign/native/releases/1.0.0/alec-transform-*.mjs'
+      - 'desktop-redesign/native/releases/1.0.0/alec-evolution-activation-state.mjs'
       - '.github/workflows/alec-sandbox-boundary-validation.yml'
   workflow_dispatch:
 permissions:
@@ -19,6 +21,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - name: Compile fixed trusted Win32 boundary probe
         shell: pwsh
         run: |
@@ -58,6 +63,18 @@ jobs:
             }
             New-Item -ItemType Directory -Path $publicRoot | Out-Null
             Copy-Item -LiteralPath $exe -Destination (Join-Path $publicRoot 'probe.exe')
+            $runtime = Join-Path $publicRoot 'sandbox-runtime'
+            $acceptance = Join-Path $publicRoot 'acceptance'
+            New-Item -ItemType Directory -Path $runtime,$acceptance | Out-Null
+            Copy-Item -LiteralPath $exe -Destination (Join-Path $runtime 'alec-sandbox-host.exe')
+            Copy-Item -LiteralPath (Get-Command node.exe).Source -Destination (Join-Path $publicRoot 'roamies-node.exe')
+            $src = 'desktop-redesign/native/releases/1.0.0'
+            foreach ($file in @('alec-transform-worker.mjs','alec-transform-runtime.mjs')) {
+              Copy-Item -LiteralPath (Join-Path $src $file) -Destination $runtime
+            }
+            foreach ($file in @('alec-transform-sandbox-acceptance.mjs','alec-transform-sandbox.mjs','alec-transform-skills.mjs','alec-transform-runtime.mjs','alec-transform-forge.mjs','alec-transform-repair.mjs','alec-evolution-activation-state.mjs')) {
+              Copy-Item -LiteralPath (Join-Path $src $file) -Destination $acceptance
+            }
             & icacls.exe $publicRoot /grant ('*' + $user.SID.Value + ':(OI)(CI)RX') | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Could not grant the standard identity read/execute access to the fixed probe' }
             # Only the dedicated fixture parent is writable by the standard account.
@@ -73,6 +90,15 @@ jobs:
             Get-Content -LiteralPath (Join-Path $publicRoot 'stderr.txt') -ErrorAction SilentlyContinue
             if ($proc.ExitCode -ne 0) { throw "Boundary probe failed with exit code $($proc.ExitCode)" }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'stdout.txt') -Pattern '^PASS: real zero-capability AppContainer token' -Quiet)) { throw 'Independent boundary success receipt missing' }
+            $proc.Dispose()
+            $proc = $null
+            $script = Join-Path $acceptance 'alec-transform-sandbox-acceptance.mjs'
+            $proc = Start-Process -FilePath (Join-Path $publicRoot 'roamies-node.exe') -Credential $credential -LoadUserProfile -ArgumentList @(('"'+$script+'"'),('"'+$fixtureRoot+'"')) -WorkingDirectory $publicRoot -RedirectStandardOutput (Join-Path $publicRoot 'skill-stdout.txt') -RedirectStandardError (Join-Path $publicRoot 'skill-stderr.txt') -PassThru
+            if (!$proc.WaitForExit(180000)) { throw 'Isolated skill integration timed out' }
+            Get-Content -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -ErrorAction SilentlyContinue
+            Get-Content -LiteralPath (Join-Path $publicRoot 'skill-stderr.txt') -ErrorAction SilentlyContinue
+            if ($proc.ExitCode -ne 0) { throw "Isolated skill integration failed ($($proc.ExitCode))" }
+            if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: actual generated skill validated' -Quiet)) { throw 'Missing end-to-end skill receipt' }
           } finally {
             if ($proc -and !$proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
             if ($proc) { $proc.Dispose() }

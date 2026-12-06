@@ -64,7 +64,7 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | --- | --- |
 | 01 | Parcial · detecção de operações desconhecidas |
 | 02 | Parcial · síntese local delimitada de código declarativo a partir de exemplos de aprendizagem separados; geração por modelo real e testes autónomos gerais ainda por demonstrar. |
-| 03 | Bloqueado · sandbox com isolamento efectivo pendente |
+| 03 | Parcial · prova fixa AppContainer/Job Object aprovada em Windows (a3834c6); integração do executor restrito e empacotamento submetidos a nova CI. Código geral e aceitação Desktop ainda pendentes. |
 | 04 | Parcial · gate de receitas declarativas |
 | 05 | Parcial · replay de capacidades pré-existentes |
 | 06 | Parcial · geração local e persistência de competências restritas implementadas; prova da reutilização no Desktop após reinício pendente. |
@@ -103,3 +103,7 @@ A continuação acrescenta a revogação persistente de competências restritas 
 ### Continuação — síntese delimitada de competências
 
 A revisão 9e1b8b0 passou a [integração Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47678002433) e a [compilação x64](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47678002486). O novo Skill Forge local sintetiza um programa declarativo a partir de exemplos independentes de aprendizagem, sem exigir fonte escrita pelo utilizador. A primeira solução é validada pelo gate e ensaio reservado, sem pesquisa orientada pelos resultados reservados. Três testes unitários locais do gerador passaram em Node 22.16.0. Foram adicionadas provas de persistência e paridade dos registos partilhados à CI Windows, ainda por verificar nesta revisão. A sandbox de sistema operativo, síntese de código geral e geração de testes por modelo real continuam obrigatórias e abertas.
+
+### Integração do isolamento Windows
+
+A [prova de fronteira fixa](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47687268855) e a [compilação Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47687268828) passaram na revisão a3834c6. Esta continuação reutiliza a fronteira nativa para executar a linguagem restrita no Node empacotado, compara resultados no host e exige verificação antes de activar ou devolver resultados. A prova E2E standard e o empacotamento aguardam CI. Não executa JavaScript arbitrário, não prova o cenário 03 completo nem a integridade externa do Trust Kernel. Todos os critérios anteriores permanecem obrigatórios.

@@ -165,6 +165,17 @@ static std::string get(const fs::path& path) {
     char data[128]{};DWORD count=0;require(ReadFile(file.h,data,sizeof(data),&count,nullptr)!=FALSE&&count<sizeof(data),"Bounded fixture");
     return std::string(data,count);
 }
+// Bounded exchange; refuse reparse points and non-regular files.
+static std::string getBounded(const fs::path& path) {
+    Handle file(CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+    require(file.h!=INVALID_HANDLE_VALUE,"Open exchange file");
+    BY_HANDLE_FILE_INFORMATION info{};
+    require(GetFileInformationByHandle(file.h,&info)!=FALSE&&!(info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY))&&GetFileType(file.h)==FILE_TYPE_DISK,"Regular exchange file");
+    require(info.nFileSizeHigh==0&&info.nFileSizeLow<=1200000,"Exchange size limit");
+    std::string result(info.nFileSizeLow,'\0');DWORD got=0;
+    require(ReadFile(file.h,result.data(),info.nFileSizeLow,&got,nullptr)!=FALSE&&got==info.nFileSizeLow,"Read complete exchange file");
+    return result;
+}
 static bool accessDenied(const fs::path& path,DWORD mask) {
     Handle file(CreateFileW(path.c_str(),mask,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
     if(file.h!=INVALID_HANDLE_VALUE)return false;
@@ -270,7 +281,7 @@ static void requireStandardHost() {
     require(CheckTokenMembership(nullptr,sid,&admin)!=FALSE&&!admin,"Boundary host must not have active administrator membership");
     std::cout<<"Confirmed non-elevated standard host token.\n";
 }
-static int host(const fs::path& fixtureParent) {
+static int host(const fs::path& fixtureParent,const fs::path& request={}) {
     requireStandardHost();
     const auto id=uniqueName();Profile profile(id);Staging stage(fixtureParent,id);
     std::cout<<"Created exclusive standard-user staging directory.\n";
@@ -281,6 +292,18 @@ static int host(const fs::path& fixtureParent) {
     const auto exe=bin/L"probe.exe";
     wchar_t self[32768]{};DWORD n=GetModuleFileNameW(nullptr,self,32768);require(n>0&&n<32768,"Probe binary path");
     require(CopyFileW(self,exe.c_str(),TRUE)!=FALSE,"Copy trusted fixed probe");
+    if(!request.empty()){
+        // Only fixed installation resources are executable. Request is inert JSON.
+        const auto resources=fs::path(self).parent_path();
+        for(const auto& name:std::vector<std::wstring>{L"alec-transform-worker.mjs",L"alec-transform-runtime.mjs"}){
+            require(CopyFileW((resources/name).c_str(),(bin/name).c_str(),TRUE)!=FALSE,"Copy fixed interpreter");
+            grant(bin/name,profile.sid,FILE_GENERIC_READ|FILE_GENERIC_EXECUTE,NO_INHERITANCE);
+        }
+        require(CopyFileW((resources.parent_path()/L"roamies-node.exe").c_str(),(bin/L"node.exe").c_str(),TRUE)!=FALSE,"Copy bundled Node");
+        grant(bin/L"node.exe",profile.sid,FILE_GENERIC_READ|FILE_GENERIC_EXECUTE,NO_INHERITANCE);
+        put(work/L"request.json",getBounded(request));
+        grant(work/L"request.json",profile.sid,FILE_GENERIC_READ,NO_INHERITANCE);
+    }
     grant(stage.root,profile.sid,FILE_TRAVERSE|FILE_READ_ATTRIBUTES|SYNCHRONIZE,NO_INHERITANCE);
     grant(bin,profile.sid,FILE_GENERIC_READ|FILE_GENERIC_EXECUTE,SUB_CONTAINERS_AND_OBJECTS_INHERIT);
     grant(exe,profile.sid,FILE_GENERIC_READ|FILE_GENERIC_EXECUTE,NO_INHERITANCE);
@@ -335,11 +358,31 @@ static int host(const fs::path& fixtureParent) {
     fd_set pending;FD_ZERO(&pending);FD_SET(server.s,&pending);timeval now{0,0};
     require(select(0,&pending,nullptr,nullptr,&now)==0,"No unauthorized loopback connection");
     std::cout<<"PASS: real zero-capability AppContainer token, attached Job Object, allowed fixture I/O, denied protected host file read/write, no inherited host sentinel, denied loopback and descendant process attempts.\n";
+    if(!request.empty()){
+        const auto node=bin/L"node.exe";
+        std::wstring worker=quote(node.wstring())+L" --max-old-space-size=48 "+quote((bin/L"alec-transform-worker.mjs").wstring());
+        PROCESS_INFORMATION wp{};
+        require(CreateProcessW(node.c_str(),worker.data(),nullptr,nullptr,FALSE,CREATE_SUSPENDED|CREATE_NO_WINDOW|
+            CREATE_UNICODE_ENVIRONMENT|EXTENDED_STARTUPINFO_PRESENT,environment.data(),work.c_str(),&startup.StartupInfo,&wp)!=FALSE,"Create isolated transformation worker");
+        Handle workerProcess(wp.hProcess),workerThread(wp.hThread);BOOL attached=FALSE;
+        require(IsProcessInJob(workerProcess.h,job.h,&attached)!=FALSE&&attached&&isContainer(workerProcess.h,profile.sid),"Confirm transformation worker token and job");
+        require(ResumeThread(workerThread.h)!=static_cast<DWORD>(-1),"Resume verified worker");
+        if(WaitForSingleObject(workerProcess.h,15000)!=WAIT_OBJECT_0){
+            TerminateJobObject(job.h,93);WaitForSingleObject(workerProcess.h,3000);throw std::runtime_error("Transformation worker deadline");
+        }
+        DWORD workerCode=0;require(GetExitCodeProcess(workerProcess.h,&workerCode)!=FALSE,"Worker exit code");
+        if(workerCode!=0)throw std::runtime_error("Transformation worker exited "+std::to_string(workerCode));
+        require(get(outside)=="host-only","Host canary remains unchanged");
+        FD_ZERO(&pending);FD_SET(server.s,&pending);timeval after{0,0};
+        require(select(0,&pending,nullptr,nullptr,&after)==0,"No transformation worker loopback connection");
+        std::cout<<"ALEC_TRANSFORM_RESULT "<<getBounded(work/L"response.json")<<"\n";
+    }
     return 0;
 }
 int wmain(int argc,wchar_t** argv) {
     try {
         if(argc==3&&std::wstring(argv[1])==L"--host-fixture")return host(fs::path(argv[2]));
+        if(argc==4&&std::wstring(argv[1])==L"--host-transform")return host(fs::path(argv[2]),fs::path(argv[3]));
         if(argc==5&&std::wstring(argv[1])==L"--child")return child(argc,argv);
         return 99;
     } catch(const std::exception& e) {std::cerr<<e.what()<<"\n";return 98;}

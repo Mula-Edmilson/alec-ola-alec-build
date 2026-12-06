@@ -68,6 +68,9 @@ function alecTransformSkills(){
   return alecTransformStore??=createTransformSkills({
     root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-skills-v1'),
     getContracts:()=>alecTransformContractsAtStartup,
+    sandbox:typeof process.execPath==='string'&&alecPath.basename(process.execPath).toLowerCase()==='roamies-node.exe'
+      ?createWindowsTransformSandbox({helper:alecPath.join(alecPath.dirname(process.execPath),'sandbox-runtime','alec-sandbox-host.exe'),root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-sandbox')})
+      :null,
     authorize:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true,
     audit:event=>logLine('alec_transform_skill',event),
   });
@@ -347,15 +350,15 @@ function alecCognitiveToolList() {
         if(!store.list().includes(id)||source!==undefined||input!==undefined)throw Error('transform_contract_not_approved');
         await alecExtensionPermission('Autorizar criação de competência restrita',{id},ctx?.signal);
         if(ctx?.signal?.aborted)throw Error('cancelled');
-        return {status:'observed',...store.forge(id)};
+        return {status:'observed',...await store.forge(id,ctx?.signal)};
       }
       if(action==='activate'||action==='repair'){
         if(!store.list().includes(id)||typeof source!=='string')throw Error('transform_contract_not_approved');
         await alecExtensionPermission('Autorizar activação da competência restrita',{id},ctx?.signal);
         if(ctx?.signal?.aborted)throw Error('cancelled');
-        return {status:'observed',...(action==='repair'?store.repair(id,source):store.activate(id,source))};
+        return {status:'observed',...await (action==='repair'?store.repair(id,source,ctx?.signal):store.activate(id,source,ctx?.signal))};
       }
-      return {status:'observed',...store.run(id,input)};
+      return {status:'observed',...await store.run(id,input,ctx?.signal)};
     },
   });
   if (alecPlaywrightProfileAtStartup.page) alecCognitiveTools.push({

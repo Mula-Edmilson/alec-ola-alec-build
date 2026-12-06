@@ -49,10 +49,10 @@ export function createNativeMcpTransformTools({ ids, getStore }) {
     name: 'transform_' + id,
     description: 'Apply one approved pure data transformation to caller-provided JSON records; no file, network or process access.',
     schema: z.object({ input: z.string().max(8192) }).strict(),
-    execute: ({input}, signal) => {
+    execute: async ({input}, signal) => {
       signal?.throwIfAborted();
       if (Buffer.byteLength(input) > 8192) throw Error('native_transform_input_limit');
-      const result = getStore().observe(id,input);
+      const result = await getStore().observe(id,input,signal);
       if (Buffer.byteLength(result.output) > 16000) throw Error('native_transform_output_limit');
       signal?.throwIfAborted();
       return result;

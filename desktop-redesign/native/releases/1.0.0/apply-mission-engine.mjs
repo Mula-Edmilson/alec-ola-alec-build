@@ -32,6 +32,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createCapabilityGaps } from './alec-capability-gaps.mjs';\n" +
   "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
   "import { createTransformMaintenance } from './alec-transform-repair.mjs';\n" +
+  "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
   "import { createApplicationCatalog } from './alec-installed-apps.mjs';\n" +
   "import { createIntentContext } from './alec-intent-context.mjs';\n" +
@@ -306,7 +307,7 @@ const retry = "  state='connecting';current=null;attempts++;emit(";
 transport = replaceOnce(transport, retry, "  ++epoch;state='connecting';current=null;attempts++;emit(");
 transport = replaceOnce(transport, "És ALEC. Fala português natural e mantém a conversa fluida. Tens ferramentas nativas reais:", "És ALEC. Fala português natural e mantém a conversa fluida. Usa alec_local_reflex para pedidos explícitos de abertura simples, sem repetir com open. Usa alec_mission para missões locais solicitadas e continua a conversar enquanto correm. Só confirma passos verificados. Ao receber ALEC_INTERNAL_MISSION_EVENT, consulta o estado pelo ID e comunica-o sem reexecutar a missão. Tens ferramentas nativas reais:");
 
-for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs','alec-installed-apps.mjs','alec-document-mission.mjs','alec-manual-focus.mjs','alec-capability-gaps.mjs','alec-transform-runtime.mjs','alec-transform-skills.mjs','alec-transform-repair.mjs','alec-transform-forge.mjs','alec-evolution-activation-state.mjs']) {
+for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs','alec-installed-apps.mjs','alec-document-mission.mjs','alec-manual-focus.mjs','alec-capability-gaps.mjs','alec-transform-runtime.mjs','alec-transform-skills.mjs','alec-transform-repair.mjs','alec-transform-forge.mjs','alec-transform-sandbox.mjs','alec-evolution-activation-state.mjs']) {
   copyFileSync(new URL('./'+file, import.meta.url), resolve(root, file));
 }
 copyFileSync(new URL('./alec-document-mission.test.mjs', import.meta.url), resolve(root, 'test/alec-document-mission.test.mjs'));
@@ -351,3 +352,13 @@ copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(roo
 copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root, 'alec-github-reader.mjs'));
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);
+
+const isolatedRuntime=resolve(root,'../sandbox-runtime');
+mkdirSync(isolatedRuntime,{recursive:true});
+for(const file of ['alec-transform-worker.mjs','alec-transform-runtime.mjs'])
+  copyFileSync(new URL('./'+file,import.meta.url),resolve(isolatedRuntime,file));
+const sandboxConfigPath=resolve(root,'../src-tauri/tauri.conf.json');
+const sandboxConfig=JSON.parse(readFileSync(sandboxConfigPath,'utf8'));
+if(!sandboxConfig.bundle?.resources||Array.isArray(sandboxConfig.bundle.resources))throw Error('Expected resource mapping');
+sandboxConfig.bundle.resources['../sandbox-runtime/']='sandbox-runtime/';
+writeFileSync(sandboxConfigPath,JSON.stringify(sandboxConfig,null,2)+'\n');

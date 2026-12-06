@@ -51,8 +51,9 @@ export function readTransformContracts(file) {
   if (new Set(result.map(c => c.id)).size !== result.length) fail('transform_duplicate_contract');
   return result;
 }
-export function createTransformSkills({ root, getContracts, authorize, audit = () => {} }) {
+export function createTransformSkills({ root, getContracts, authorize, audit = () => {}, sandbox = null }) {
   if (typeof root !== 'string' || !root || typeof getContracts !== 'function' || typeof authorize !== 'function') fail('transform_trusted_host_required');
+  if (sandbox!==null&&typeof sandbox.verify!=='function') fail('transform_sandbox_required');
   function permitted(id, action) {
     if (!validId(id) || authorize(id, action) !== true) fail('transform_not_authorized');
   }
@@ -192,5 +193,49 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
   }
   function inspect(id) { return access(id, 'inspect').ledger.inspect(); }
   function list() { return configured().filter(c => authorize(c.id,'inspect') === true).map(c => c.id); }
-  return Object.freeze({ activate, run, forge, repair, maintain, disable, canObserve, observe, inspect, list });
+  // No fallback to local execution when the installed host configures its OS worker.
+  async function prove(ctx,id,action,source,inputs,signal){
+    permitted(id,action);signal?.throwIfAborted();
+    const generation=ctx.ledger.inspect().generation;
+    const program=compileTransform(source),expected=inputs.map(input=>program.run(input));
+    const receipt=await sandbox.verify(source,inputs,signal);
+    signal?.throwIfAborted();permitted(id,action);
+    if(ctx.ledger.inspect().generation!==generation)fail('transform_sandbox_stale_state');
+    if(!receipt||receipt.digest!==program.digest||!Array.isArray(receipt.outputs)||
+      receipt.outputs.length!==expected.length||receipt.outputs.some((output,i)=>output!==expected[i]))fail('transform_sandbox_result_mismatch');
+    return receipt;
+  }
+  async function activateIsolated(id,source,signal){
+    const ctx=access(id,'activate'),fixtures=[...ctx.spec.gate,...ctx.spec.trial];
+    verifyTransform(source,fixtures);
+    await prove(ctx,id,'activate',source,fixtures.map(f=>f.input),signal);
+    signal?.throwIfAborted();permitted(id,'activate');
+    return {...activate(id,source),isolation:'windows_appcontainer'};
+  }
+  async function forgeIsolated(id,signal){
+    const ctx=access(id,'activate');
+    if(!ctx.spec.training)fail('forge_training_required');
+    const generated=forgeTransform(ctx.spec.training);
+    const result=await activateIsolated(id,generated.source,signal);
+    return {...result,generated:true,attempts:generated.attempts,trainingRows:generated.trainingRows};
+  }
+  async function repairIsolated(id,source,signal){
+    const ctx=access(id,'activate'),fixed=repairTransform(source,ctx.spec.gate,ctx.spec.trial);
+    return {...await activateIsolated(id,fixed.source,signal),repaired:fixed.changed,attempts:fixed.attempts};
+  }
+  async function runIsolated(id,input,signal){
+    const ctx=access(id,'run');signal?.throwIfAborted();
+    const {version,rolledBack}=healthy(ctx,id);
+    const receipt=await prove(ctx,id,'run',ctx.load(version),[input],signal);
+    return {id,digest:version.digest,rolledBack,output:receipt.outputs[0],isolation:'windows_appcontainer'};
+  }
+  async function observeIsolated(id,input,signal){
+    const ctx=access(id,'observe'),state=ctx.ledger.inspect();
+    if(!state.active||state.pending||!ctx.check(state.active,true))fail('transform_observation_unavailable');
+    const receipt=await prove(ctx,id,'observe',ctx.load(state.active),[input],signal);
+    return {id,digest:state.active.digest,output:receipt.outputs[0],isolation:'windows_appcontainer'};
+  }
+  return Object.freeze({activate:sandbox?activateIsolated:activate,run:sandbox?runIsolated:run,
+    forge:sandbox?forgeIsolated:forge,repair:sandbox?repairIsolated:repair,observe:sandbox?observeIsolated:observe,
+    maintain,disable,canObserve,inspect,list});
 }

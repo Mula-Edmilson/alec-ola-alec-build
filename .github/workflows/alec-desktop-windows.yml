@@ -124,6 +124,22 @@ jobs:
           path: visual-evidence/
           if-no-files-found: warn
           retention-days: 30
+      - name: Compile and package ALEC 1.0 isolated transformation host
+        if: github.ref_name == 'alec-100-cognitive-intelligence'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC toolchain is required' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $root = (Resolve-Path 'upstream/showcase/tauri/sandbox-runtime').Path
+          $src = (Resolve-Path 'desktop-redesign/native/sandbox-validation/alec-appcontainer-probe.cpp').Path
+          $exe = Join-Path $root 'alec-sandbox-host.exe'
+          $obj = Join-Path $env:RUNNER_TEMP 'alec-sandbox-host.obj'
+          $command = 'call "' + $vcvars + '" && cl /nologo /MT /W4 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 "' + $src + '" /Fe:"' + $exe + '" /Fo:"' + $obj + '"'
+          cmd.exe /d /c $command
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $exe)) { throw 'Isolated transformation host did not compile' }
       - name: Install locked sidecar dependencies
         working-directory: upstream/showcase/tauri/sidecar
         shell: bash
@@ -358,6 +374,11 @@ jobs:
           if ($white -lt 80 -or $navy -lt 200) { throw 'Installed executable did not expose the official white/navy ALEC icon' }
           $missing = @('roamies-node.exe','roamies-voice.exe','roamies-hands.exe','sidecar/sidekick.mjs','msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll','onnxruntime.dll') | Where-Object { -not (Test-Path (Join-Path $dir $_)) }
           if ($missing) { throw "Missing native files: $($missing -join ', ')" }
+          if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+            foreach ($file in @('alec-sandbox-host.exe','alec-transform-worker.mjs','alec-transform-runtime.mjs')) {
+              if (!(Test-Path -LiteralPath (Join-Path $dir ('sandbox-runtime/' + $file)))) { throw "Missing isolated runtime file $file" }
+            }
+          }
           & (Join-Path $dir 'roamies-hands.exe') --self-test
           if ($LASTEXITCODE) { throw 'Hands self-test failed' }
           if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
