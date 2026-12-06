@@ -8,6 +8,7 @@ const ID = /^[a-z][a-z0-9_-]{0,39}$/i;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const LIMIT = 16;
 const RETAIN = 12;
+const MAX_PARALLEL_READS = 2;
 const MAX_FILE = 192 * 1024;
 
 export function normalizeMission(goal, plan, operations) {
@@ -119,50 +120,76 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     return { ...item, steps: item.steps.map(step => step.id === id
       ? { ...step, state, ...(checkpoint ? { checkpoint } : {}) } : step) };
   }
+  function readyBatch(item, first) {
+    const isParallelRead = step => {
+      const operation = operations[step.operation];
+      return step.state === 'pending' && operation.parallelRead === true &&
+        operation.effect === false && !operation.execute;
+    };
+    if (!isParallelRead(first)) return [first];
+    const verified = new Set(item.steps.filter(step => step.state === 'verified').map(step => step.id));
+    const batch = [];
+    for (const step of item.steps) {
+      if (verified.has(step.id)) continue;
+      if (!isParallelRead(step) || !step.dependsOn.every(id => verified.has(id))) break;
+      batch.push(step);
+      if (batch.length === MAX_PARALLEL_READS) break;
+    }
+    return batch.length ? batch : [first];
+  }
+  async function runStep(item, step, signal) {
+    const operation = operations[step.operation];
+    const recovering = step.state === 'uncertain';
+    let uncertain = recovering;
+    let checkpoint;
+    let verified = false;
+    const bounded = AbortSignal.any([signal, AbortSignal.timeout(operation.timeout ?? 25_000)]);
+    const previous = Object.fromEntries(item.steps
+      .filter(parent => step.dependsOn.includes(parent.id) && parent.state === 'verified' && parent.checkpoint)
+      .map(parent => [parent.id, structuredClone(parent.checkpoint)]));
+    try {
+      bounded.throwIfAborted();
+      if (authorize() !== true) throw Error('mission_not_authorized');
+      let execution;
+      if (!recovering) {
+        uncertain = operation.effect;
+        if (operation.execute) execution = await operation.execute(step.args, bounded, previous);
+      }
+      bounded.throwIfAborted();
+      if (authorize() !== true) throw Error('mission_not_authorized');
+      const result = await operation.verify(step.args, bounded, previous, execution);
+      if (operation.checkpoint && result) checkpoint = operation.checkpoint(result);
+      bounded.throwIfAborted();
+      verified = authorize() === true && (operation.checkpoint ? !!checkpoint : result === true);
+    } catch {
+      verified = false;
+    }
+    const state = verified ? 'verified' : uncertain ? 'uncertain' : signal.aborted ? 'pending' : 'failed';
+    return { id: step.id, state, checkpoint: verified ? checkpoint : undefined };
+  }
   async function work(id, run) {
     const { signal } = run.controller;
     while (true) {
-      let item = get(id);
+      const item = get(id);
       if (signal.aborted) return put({ ...item, state: 'cancelled' });
       const step = item.steps.find(candidate => candidate.state !== 'verified');
       if (!step) return put({ ...item, state: 'completed' });
-      if (run.pauseRequested) return put({ ...item, state: 'paused' });
-      const operation = operations[step.operation];
-      if (step.state === 'failed' || authorize() !== true) return put({ ...item, state: 'paused' });
-      const recovering = step.state === 'uncertain';
-      if (!recovering) {
-        put(stepState(item, step.id, 'running'));
-        item = get(id);
+      if (run.pauseRequested || step.state === 'failed' || authorize() !== true) {
+        return put({ ...item, state: 'paused' });
       }
-      let verified = false;
-      let checkpoint;
-      let execution;
-      let uncertain = recovering;
-      const bounded = AbortSignal.any([signal, AbortSignal.timeout(operation.timeout ?? 25_000)]);
-      const previous = Object.fromEntries(item.steps
-        .filter(parent => step.dependsOn.includes(parent.id) && parent.state === 'verified' && parent.checkpoint)
-        .map(parent => [parent.id, structuredClone(parent.checkpoint)]));
-      try {
-        bounded.throwIfAborted();
-        if (authorize() !== true) throw Error('mission_not_authorized');
-        if (!recovering) {
-          uncertain = operation.effect;
-          if (operation.execute) execution = await operation.execute(step.args, bounded, previous);
-        }
-        bounded.throwIfAborted();
-        if (authorize() !== true) throw Error('mission_not_authorized');
-        const result = await operation.verify(step.args, bounded, previous, execution);
-        if (operation.checkpoint) {
-          if (result) checkpoint = operation.checkpoint(result);
-          verified = !!checkpoint;
-        } else verified = result === true;
-        bounded.throwIfAborted();
-        if (authorize() !== true) verified = false;
-      } catch { verified = false; }
-      const next = verified ? 'verified' : uncertain ? 'uncertain' : signal.aborted ? 'pending' : 'failed';
-      const state = signal.aborted ? 'cancelled' : verified ? 'running' : uncertain ? 'paused' : 'failed';
-      put({ ...stepState(get(id), step.id, next, verified ? checkpoint : undefined), state });
-      if (!verified || signal.aborted) return;
+      const batch = readyBatch(item, step);
+      if (step.state !== 'uncertain') {
+        put(batch.reduce((next, candidate) => stepState(next, candidate.id, 'running'), item));
+      }
+      const results = await Promise.all(batch.map(candidate => runStep(item, candidate, signal)));
+      const next = results.reduce((current, result) =>
+        stepState(current, result.id, result.state, result.checkpoint), get(id));
+      let state = 'running';
+      if (signal.aborted) state = 'cancelled';
+      else if (results.some(result => result.state === 'uncertain')) state = 'paused';
+      else if (results.some(result => result.state === 'failed')) state = 'failed';
+      put({ ...next, state });
+      if (state !== 'running') return;
     }
   }
   function start(id) {
@@ -170,14 +197,19 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     const item = get(id);
     if (!['ready', 'paused', 'failed'].includes(item.state) || authorize() !== true) throw Error('mission_not_authorized');
     if (item.steps.some(step => step.state === 'failed')) throw Error('mission_replan_required');
-    const controller = new AbortController();
-    const receipt = put({ ...item, state: 'running' });
-    const run = { id, controller, pauseRequested: false };
+    const run = { id, controller: new AbortController(), pauseRequested: false };
+    active = run;
+    let receipt;
+    try {
+      receipt = put({ ...item, state: 'running' });
+    } catch (error) {
+      active = null;
+      throw error;
+    }
     const finished = Promise.resolve().then(() => work(id, run)).finally(() => {
       active = null;
       notify();
     });
-    active = run;
     return { receipt, finished };
   }
   function pause(id) {

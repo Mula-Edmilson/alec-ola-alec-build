@@ -20,5 +20,7 @@
 
 - O foco e a maximização por HWND e a captura do painel instalado foram verificados numa sessão do runner Windows. A validação visual com várias escalas e monitores continua pendente.
 
-- A descoberta dinâmica está limitada aos App Paths de máquina e aos aliases aprovados. Nomes ambíguos, comandos compostos e referências indirectas continuam dependentes do planeamento existente.
+- A descoberta dinâmica está limitada aos App Paths de máquina e do utilizador activo e aos aliases aprovados. Nomes ambíguos, comandos compostos e referências indirectas continuam dependentes do planeamento existente.
 - A missão documental procura uma correspondência exacta numa pasta autorizada e resume até seis páginas de PDF textual. OCR continua pendente. A abertura no Word exige autorização e prova do caminho completo numa janela visível. Falta o ensaio positivo numa sessão Windows com o Word instalado e acessível pelo mecanismo de automação.
+
+- As verificações de janelas e de conteúdo de ficheiros de texto podem correr em pares. A validação local de pausa, falha parcial e cancelamento do lote usa adaptadores controlados. Falta o ensaio interactivo no Desktop instalado.

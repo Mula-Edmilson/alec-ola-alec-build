@@ -43,3 +43,7 @@ O armazenamento v1 de memória lê perfis sem prazo como retenção ilimitada. A
 O painel exporta as memórias vigentes como JSON por uma transferência local iniciada pelo utilizador. O ficheiro inclui a versão do formato, a data de exportação e as entradas. A geração do ficheiro não acede ao fornecedor de IA.
 
 Na revisão de DOCX, o motor autoriza a leitura do documento e consulta o modelo de objectos nativo da janela Word através de Microsoft Active Accessibility. Isso evita identificar o documento pelo título ou depender do registo de uma única instância activa. A observação exige caminho completo e janela visível. O subprocesso tem tempo limite e devolve apenas a confirmação. Quando o Word ou a prova estão indisponíveis, o motor mantém a abertura por confirmar.
+
+O motor aceita até duas verificações independentes de cada vez quando a operação declara explicitamente que a leitura pode correr em paralelo. O lote só inclui etapas prontas e consecutivas. As verificações de janelas e de conteúdo de ficheiros de texto usam esse percurso. As etapas com efeito ficam em série. Os resultados do lote são gravados juntos no checkpoint v1 antes de iniciar qualquer dependente. As leituras que estavam em curso na altura de um encerramento voltam a pendentes ao carregar o checkpoint.
+
+O catálogo Windows consulta os App Paths da máquina e do utilizador activo. A resolução só usa um nome inequívoco após confirmar o executável no disco. Registos com o mesmo nome para caminhos diferentes ficam ambíguos.

@@ -8,9 +8,11 @@ const run = promisify(execFile);
 const ROOTS = [
   String.raw`HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths`,
   String.raw`HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths`,
+  String.raw`HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths`,
 ];
 const TTL = 5 * 60_000;
-const MAX_ROWS = 256;
+const MAX_PER_ROOT = 128;
+const MAX_ROWS = ROOTS.length * MAX_PER_ROOT;
 const WINDOWS_EXE = /^[a-z]:\\[^\\/]+(?:\\[^\\/]+)*\.exe$/i;
 const labelKey = value => value.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -21,7 +23,7 @@ async function readRegistry(signal) {
   const command = [
     "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8;",
     '$r=@(foreach($root in @(' + ROOTS.map(root => "'" + root + "'").join(',') + ')){',
-    'if(Test-Path -LiteralPath $root){foreach($item in (Get-ChildItem -LiteralPath $root | Select-Object -First 128)){',
+    `if(Test-Path -LiteralPath $root){foreach($item in (Get-ChildItem -LiteralPath $root | Select-Object -First ${MAX_PER_ROOT})){`,
     "$value=$item.GetValue(''); if($value -is [string]){[pscustomobject]@{name=$item.PSChildName;path=$value}}",
     '}}}); ConvertTo-Json -InputObject $r -Compress;',
   ].join(' ');
@@ -58,7 +60,8 @@ export function createApplicationCatalog({ inventory = readRegistry, canonical =
         if (!WINDOWS_EXE.test(target) || !(await inspect(target)).isFile()) continue;
         const label = item.name.slice(0,-4);
         const record = { target, label };
-        for (const name of [label, item.name, path.basename(target), path.basename(target, '.exe')]) index(labelKey(name), record);
+        const executable = path.basename(target);
+        for (const name of [label, item.name, executable, executable.slice(0, -4)]) index(labelKey(name), record);
       } catch {}
     }
     entries = next;

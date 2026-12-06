@@ -311,11 +311,12 @@ test('a locally started demonstration retains only verified allowed app openings
   assert.equal(recorder.snapshot().recording, false);
 });
 
-test('application discovery accepts exact unique machine registrations and does not treat paths as aliases', async () => {
+test('application discovery resolves exact unique aliases and rejects ambiguous names and paths', async () => {
   let runs = 0;
   const catalog = createApplicationCatalog({
     inventory: async () => (++runs, [
       { name:'Editor.exe', path:'C:\\Apps\\Editor.exe' },
+      { name:'Suite Launcher.exe', path:'C:\\Apps\\REPORTER.EXE' },
       { name:'Player.exe', path:'C:\\Apps\\Player.exe' },
       { name:'Player.exe', path:'C:\\Other\\Player.exe' },
       { name:'Ignored.exe', path:'C:\\Apps\\Ignored.exe --flag' },
@@ -323,6 +324,7 @@ test('application discovery accepts exact unique machine registrations and does 
     canonical: async value => value, inspect: async () => ({ isFile: () => true }),
   });
   assert.equal((await catalog.resolve('abre o Editor')).args.target, 'C:\\Apps\\Editor.exe');
+  assert.equal((await catalog.resolve('abre Reporter')).args.target, 'C:\\Apps\\REPORTER.EXE');
   assert.equal(await catalog.resolve('abre o Player'), null);
   assert.equal(await catalog.resolve('abre C:\\Apps\\Editor.exe'), null);
   assert.equal(await catalog.resolve('abre Editor e fecha o VLC'), null);
@@ -450,4 +452,119 @@ test('Word review requires authorisation and proof for the exact document path',
   assert.deepEqual(observed, [target, target, target]);
   visibleFile = target;
   assert.equal(await operation.verify(args, signal, previous), true);
+});
+
+test('independent application observations run in pairs before an effect or dependent step', async t => {
+  const file = path.join(workspace(t), 'state.json');
+  const started = [];
+  const completed = [];
+  const releases = [];
+  const waitForPair = Promise.withResolvers();
+  const operations = {
+    inspect: { effect: false, parallelRead: true, normalize: args => args,
+      async verify({ name }) {
+        started.push(name);
+        if (started.length <= 2) {
+          const release = Promise.withResolvers();
+          releases.push(release.resolve);
+          if (releases.length === 2) waitForPair.resolve();
+          await release.promise;
+        }
+        completed.push(name);
+        return true;
+      },
+    },
+    effect: { effect: true, parallelRead: true, normalize: args => args,
+      async execute() { started.push('write'); },
+      async verify() { completed.push('write'); return true; },
+    },
+  };
+  const engine = createMissionEngine({ file, operations, authorize: () => true });
+  const { id } = engine.create('Work', [
+    fixture('first', 'inspect', { name: 'first' }),
+    fixture('second', 'inspect', { name: 'second' }),
+    fixture('write', 'effect', {}, ['first']),
+    fixture('after', 'inspect', { name: 'after' }),
+  ]);
+  const { finished } = engine.start(id);
+  let deadline;
+  try {
+    await Promise.race([waitForPair.promise, new Promise((_, reject) => {
+      deadline = setTimeout(() => reject(Error('two observations did not start')), 1500);
+    })]);
+    assert.deepEqual(engine.status(id).steps.map(step => step.state), ['running', 'running', 'pending', 'pending']);
+    assert.equal(engine.pause(id).pauseRequested, true);
+  } finally {
+    clearTimeout(deadline);
+    for (const release of releases) release();
+  }
+  await finished;
+  const reopened = createMissionEngine({ file, operations, authorize: () => true });
+  assert.equal(reopened.status(id).state, 'paused');
+  assert.deepEqual(reopened.status(id).steps.map(step => step.state), ['verified', 'verified', 'pending', 'pending']);
+  await reopened.start(id).finished;
+  assert.deepEqual(started, ['first', 'second', 'write', 'after']);
+  assert.deepEqual(completed, started);
+  assert.equal(reopened.status(id).state, 'completed');
+});
+
+test('parallel check failure persists an independent success without running later effects', async t => {
+  const file = path.join(workspace(t), 'state.json');
+  let effects = 0;
+  const operations = {
+    inspect: { effect: false, parallelRead: true, normalize: args => args, async verify({ ok }) { return ok; } },
+    effect: { effect: true, normalize: args => args, async execute() { effects++; }, async verify() { return true; } },
+  };
+  const config = { file, operations, authorize: () => true };
+  const engine = createMissionEngine(config);
+  const { id } = engine.create('Work', [
+    fixture('first', 'inspect', { ok: false }),
+    fixture('second', 'inspect', { ok: true }),
+    fixture('write', 'effect'),
+  ]);
+  await engine.start(id).finished;
+  const reopened = createMissionEngine(config);
+  assert.equal(reopened.status(id).state, 'failed');
+  assert.deepEqual(reopened.status(id).steps.map(step => step.state), ['failed', 'verified', 'pending']);
+  reopened.replan(id, [fixture('first', 'inspect', { ok: true }), fixture('write', 'effect', {}, ['first','second'])]);
+  await reopened.start(id).finished;
+  assert.equal(effects, 1);
+  assert.equal(reopened.status(id).state, 'completed');
+});
+
+test('cancelling a batch interrupts its observers and leaves later effects pending', async t => {
+  const file = path.join(workspace(t), 'state.json');
+  const observing = Promise.withResolvers();
+  let reads = 0;
+  let effects = 0;
+  const operations = {
+    inspect: { effect: false, parallelRead: true, normalize: args => args,
+      async verify(_, signal) {
+        await new Promise(resolve => {
+          signal.addEventListener('abort', resolve, { once: true });
+          if (++reads === 2) observing.resolve();
+        });
+        return true;
+      },
+    },
+    effect: { effect: true, normalize: args => args, async execute() { effects++; }, async verify() { return true; } },
+  };
+  const config = { file, operations, authorize: () => true };
+  const engine = createMissionEngine(config);
+  const { id } = engine.create('Work', [fixture(), fixture('second'), fixture('write', 'effect')]);
+  const { finished } = engine.start(id);
+  let deadline;
+  try {
+    await Promise.race([observing.promise, new Promise((_, reject) => {
+      deadline = setTimeout(() => reject(Error('two observations did not start')), 1500);
+    })]);
+  } finally {
+    clearTimeout(deadline);
+    engine.cancel(id);
+    await finished;
+  }
+  const reopened = createMissionEngine(config);
+  assert.equal(reopened.status(id).state, 'cancelled');
+  assert.deepEqual(reopened.status(id).steps.map(step => step.state), ['pending', 'pending', 'pending']);
+  assert.equal(effects, 0);
 });

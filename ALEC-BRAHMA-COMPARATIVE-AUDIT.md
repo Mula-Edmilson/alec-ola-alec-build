@@ -61,3 +61,5 @@ O ALEC passou a transportar provas tipadas entre passos e a separar a detecção
 O ALEC acrescentou pausa cooperativa e retoma explícita pelo painel sobre o checkpoint já existente. Um teste do motor gravou e verificou a primeira etapa em disco, reabriu o estado e executou apenas a etapa restante. Este ensaio cobre a fronteira entre etapas. A comparação do ciclo completo com o Desktop instalado e a fila operacional do Brahma permanece pendente.
 
 A memória adaptativa mantém revisão antes de injectar contexto e passou a excluir entradas expiradas. A cobertura comparativa continua limitada às preferências e notas persistidas pelo ALEC. Proveniência, memória episódica e exportação continuam abertas.
+
+A continuação sobre `a865b22f185251179b3f08091c1a036fc08dd85e` acrescenta concorrência limitada a duas verificações independentes e descoberta de aplicações através dos App Paths do utilizador activo. A avaliação comparativa de missões com efeitos, aprendizagem semântica e Live acústico continua dependente dos ensaios funcionais indicados na matriz de requisitos.

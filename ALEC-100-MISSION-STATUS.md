@@ -86,3 +86,9 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 
 - A [integração Windows de `3b1ad31`](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47630663837) passou. O passo de revisão no Word foi reforçado na revisão seguinte: exige autorização do documento e observação do caminho completo numa janela visível da instância activa do Word. Os testes dirigidos cobrem caminhos homónimos e ausência de autorização. A aceitação com uma instalação real do Word continua pendente.
 - O painel gerado exportou um JSON local em Chromium, com validação do nome e conteúdo do ficheiro descarregado. Este ensaio usou dados de teste e executou o código do painel num navegador. A exportação no WebView instalado continua por confirmar.
+
+## Continuação V
+
+- Base de trabalho `a865b22f185251179b3f08091c1a036fc08dd85e`. O motor partilhado de missões executa até duas verificações independentes de janelas ou ficheiros de texto por lote. Conserva uma ordem única para acções com efeito e só despacha dependentes após o checkpoint dos resultados.
+- Pausa, cancelamento e falha de um dos observadores têm cobertura dirigida com checkpoints reais em disco. Na falha parcial, a verificação bem-sucedida permanece registada para o replaneamento. A descoberta inclui App Paths do utilizador Windows activo e reconhece o nome do executável independentemente das maiúsculas da extensão.
+- 22 testes locais do motor e um teste da descoberta real através do registo Windows passaram. Os novos cenários de concorrência usam ferramentas controladas. O ensaio de pausa e retoma no Desktop instalado e a confirmação com Word instalado continuam pendentes.

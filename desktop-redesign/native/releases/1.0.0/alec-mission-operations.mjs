@@ -77,11 +77,11 @@ export function createMissionOperations({ registry, evidence, authorize }) {
       },
       verify: observeWindow,
     },
-    verify_application: { effect: false, normalize: application, verify: observeWindow },
+    verify_application: { effect: false, parallelRead: true, normalize: application, verify: observeWindow },
     focus_application: windowOperation('focus', 'foreground'),
     maximize_application: windowOperation('maximize', 'maximized'),
     verify_text_file: {
-      effect: false, normalize: textFile,
+      effect: false, parallelRead: true, normalize: textFile,
       async verify({ path, sha256 }, signal) {
         const result = await invoke('read_file', { path }, signal);
         return typeof result === 'string' && evidence('read_file', result) === 'observed' &&
