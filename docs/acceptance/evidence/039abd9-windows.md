@@ -12,3 +12,14 @@ Revisão completa `039abd916d30728b0b4d04ef472072f6dc7b4cb6`. Execução de 6 de
 | Missão composta | O motor verificou um ficheiro real no Windows, um recibo SHA-256 de uma leitura MCP stdio e a identidade e conclusão do run GitHub `47661505483`. | Prova da composição no motor, cenário 11 no Desktop instalado pendente |
 
 O [protocolo Latitude](../../../ALEC-LATITUDE-ACCEPTANCE.md) define a campanha no equipamento físico. Esta execução fornece evidência de regressão sobre a revisão indicada.
+
+## Instalador de ensaio, voz e desempenho
+
+A pipeline Windows da mesma revisão aprovou a compilação x64, o ensaio de actualização do perfil, a instalação dos componentes e os 40 testes nativos de sessão de voz. O instalador mantém a versão interna 0.8.5. O pacote inclui `SHA256.txt` para a verificação local do setup. SHA-256 do ZIP registado pelo Actions `0970e497a206ae91c4d31330c5832715bcd5f7b766df49cad527584407992aad`. [Job Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47662011072/job/146121507138) · [Pacote Windows x64](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47662011072/artifacts/15992753921).
+
+| Repouso no runner | Amostras | CPU média | Memória privada média | Pico privado | Working set médio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.8.5 assinada | 10 | 0% | 346,64 MiB | 363,22 MiB | 635,08 MiB |
+| Candidato `039abd9` | 10 | 0% | 356,97 MiB | 368,75 MiB | 638,77 MiB |
+
+O colector Windows obteve a árvore de processos por CIM. A memória privada média subiu 2,98% e o pico subiu 1,52%. O ensaio de actualização e as medições do runner apoiam o desenvolvimento. A aceitação requer migração para a versão efectiva 1.0.0 e a campanha física no Latitude.
