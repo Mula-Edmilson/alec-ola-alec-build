@@ -30,3 +30,10 @@ O workflow registou 28/28 testes de núcleo e 16/16 de integração Windows. A p
 
 - O GitHub Actions confirmou 32/32 testes de núcleo, 16/16 testes de integração e um ensaio Windows separado com PDF e DOCX reais. O ensaio releu os parágrafos, reabriu o checkpoint e verificou recusa fora da pasta autorizada e a preservação de um destino existente. A abertura do documento no Word exige validação separada. [CI Windows da Continuação III](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47618250053).
 - A sonda de foco manual mede a inscrição UIA e a chegada de um evento correlacionado com a janela WinForms activa. A compilação local passou. A inscrição COM local devolveu `0x8007029C` na sessão não interactiva. [Build Windows da Continuação III](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47618250040).
+
+## Candidato interno `f5490f8`
+
+- A CI passou 32 testes de núcleo, 16 de integração e dois ensaios Windows. O catálogo descobriu um navegador real nos App Paths. A missão abriu o PDF autorizado, criou o DOCX e verificou os parágrafos por releitura. [CI de integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265327).
+- O workflow compilou e instalou o candidato interno x64. Passaram 40 testes de sessão nativa de voz. Os ensaios de voz usam transporte controlado. [Build Windows x64](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265318).
+- Win32 PrintWindow capturou o painel instalado a 400 × 470 px depois de o alvo CDP continuar indisponível. O ensaio usou duas janelas WinForms reais. Confirmou foco, maximização e observação de um evento semântico de foco. A reprodução de um procedimento demonstrado ainda carece de teste pela interface do ALEC. [PNG, relatórios nativos e SHA-256](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619305028/artifacts/15975128718).
+- O verificador independente descarregou os bytes do artefacto, confirmou o commit e recalculou o SHA-256 do instalador interno: `cacd67c5311d27307860ef5981f677e710a56fbe600f8676a9ccacbdd9a1b54c`. A versão interna permanece 0.8.5 Preview durante a integração.

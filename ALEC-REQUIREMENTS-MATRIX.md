@@ -14,7 +14,7 @@ Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação
 | 8. Paridade Normal/Live | `alec-installed-apps.mjs`, `alec-local-intent.mjs` e registo de execução; teste dos adaptadores com ficheiro Windows real. | Caminho partilhado de execução e resolução. O catálogo nativo resolveu Chrome e VLC no Dell após a correcção de caminhos de registo. Falta conduzir a mesma missão documental integral pela voz e pelo painel. |
 | 9. Conversação durante missão | Sessão de voz nativa, teste PCM/socket e notificações do motor em paralelo. | Transporte controlado verificado na revisão anterior. Faltam conversação acústica, barge-in e fornecedor alternativo com capacidades verificadas. |
 | 10. Cancelamento efectivo | Checkpoint e sinal de cancelamento de missões, incluindo corrida antes de despachar. | Testado no motor. Faltam testes nos pontos de entrada do painel e Live instalado e casos de efeito em curso. |
-| 11. Verificação visual | Captura Win32 do painel instalado, janela por HWND e sonda UIA de foco. | Evidência da revisão anterior no runner. Faltam DPI, múltiplos monitores, coordenadas de desenho, OCR e percepção multimodal integrada. |
+| 11. Verificação visual | Captura Win32 do painel instalado, janela por HWND e sonda UIA de foco. | Foco, maximização, evento UIA e painel instalado verificados no runner da revisão corrigida. Faltam DPI, múltiplos monitores, coordenadas de desenho, OCR e percepção multimodal integrada. |
 | 12. Persistência de memória | Correcção de preferências, aliases aprovados, receitas e resultados tipados no perfil. | Persistência testada para esses dados. Faltam cobertura integral de memória episódica, proveniência, exportação, eliminação e contradições. |
 | Recursos | `measure-alec-runtime.ps1`. [Protocolo do Latitude](ALEC-RESOURCE-PROTOCOL.md). | Medição anterior num runner; falta comparação sob carga no Latitude 5420. |
 | Ecossistema e release | Painel e instalação interna Windows, canal 0.8.5 Preview. | Validação de Bridge, Remote, Sigma, fornecedores e integrações ainda parcial. Numeração final, migração certificada, assinatura 1.0.0 e draft dependem dos critérios originais. |
@@ -34,3 +34,5 @@ Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação
 | Actualização assinada e compatibilidade 0.8.5 → 1.0.0 | Binário com a versão 1.0.0, migração do perfil, verificação da assinatura original e manifesto que corresponda aos bytes. | Dependem da aprovação dos critérios funcionais. |
 
 Revisão com teste de registo Windows `f5490f8ad686c90d1069f3592e50f2a8fb3e80f8`. [Build Windows corrigido](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265318) · [CI de integração actualizada](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265327).
+
+[PNG, relatórios nativos e SHA-256](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619305028/artifacts/15975128718).

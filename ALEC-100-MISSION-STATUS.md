@@ -74,3 +74,5 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 - [Matriz de requisitos e limitações](ALEC-REQUIREMENTS-MATRIX.md) · [Protocolo de recursos do Latitude](ALEC-RESOURCE-PROTOCOL.md).
 
 - A verificação no Latitude 5420 confirmou a existência de Chrome e VLC nos App Paths. A revisão `f5490f8` corrige os literais do registo e testa o catálogo em Windows com uma instalação real de navegador. A medição no Dell continua pendente, com CIM inacessível à sessão restrita e sem ambos os binários no ambiente local. [Build Windows corrigido](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265318) · [CI de integração actualizada](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619265327).
+
+- A revisão corrigida passou a CI, a compilação e instalação interna e a verificação independente do pacote. Confirmados foco e maximização de janela, evento real de foco UIA e captura Win32 do painel. A versão interna manteve-se em 0.8.5 Preview. [PNG, relatórios nativos e SHA-256](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47619305028/artifacts/15975128718).
