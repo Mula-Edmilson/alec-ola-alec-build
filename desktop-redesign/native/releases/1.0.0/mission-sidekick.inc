@@ -121,7 +121,7 @@ function alecCognitiveProfile(){
     file:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-cognitive-profile-v1.json'),
     getMemory:()=>alecMemory().snapshot(),getMissions:()=>alecMissions().list(),
     getSkills:()=>alecMissionSkills().list(),
-    getTransforms:()=>alecTransformSkills().list().map(id=>({active:alecTransformSkills().canObserve(id)})),
+    getTransforms:()=>{if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled)throw Error('cognitive_transforms_unavailable');return alecTransformSkills().list().map(id=>({active:alecTransformSkills().canObserve(id)}));},
     getAliases:()=>alecIntentContext().snapshot(),
     authorize:()=>alecMissionAuthorized(),
   });

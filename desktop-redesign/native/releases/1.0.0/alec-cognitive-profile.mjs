@@ -106,7 +106,8 @@ export function createPersistentCognitiveProfile({file,getMemory,getMissions,get
     available();signal?.throwIfAborted();if(authorize()!==true||!state.learn||!state.share)fail('cognitive_context_not_authorized');
     const s=snapshot();
     if(s.semantic?.cloud!==true||!s.sourceAvailability.missions)fail('cognitive_context_not_authorized');
-    signal?.throwIfAborted();if(authorize()!==true||!state.share||getMemory().cloud!==true)fail('cognitive_context_not_authorized');
+    signal?.throwIfAborted();const latestMemory=getMemory();
+    if(authorize()!==true||!state.share||latestMemory.problem||latestMemory.cloud!==true)fail('cognitive_context_not_authorized');
     // No profile UUID, mission IDs, paths, goals, user text or recipe names
     // leave this local index. The model must use the original authorized tools.
     return {identity:'ALEC',semantic:{approved:s.semantic.approved},procedural:s.procedural,lessons:s.lessons,

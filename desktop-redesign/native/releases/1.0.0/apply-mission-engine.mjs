@@ -261,7 +261,7 @@ dashboard = replaceOnce(dashboard, renderer, [
   "      !cloud?el('small',{textContent:'A partilha exige também autorização cloud na Memória.'}):null,",
   "      ...d.lessons.map(x=>el('small',{textContent:x.operation+' · '+x.verified+' verificadas / '+x.failed+' falhas / '+x.uncertain+' por confirmar'})),",
   "      btn('Exportar índice local',exportIndex),",
-  "      el('details',{},el('summary',{textContent:'Localização dos dados'}),...Object.entries(d.paths||{}).map(([k,v])=>el('p',{textContent:k+': '+v})))));",
+  "      el('details',{},el('summary',{textContent:'Localização dos dados'}),...Object.entries(d.paths||{}).map(([k,v])=>el('p',{textContent:k+': '+v}))));",
   "  }",
   "  function alecMissionsCard(){",
   "    const data=state.alecMissions;if(!data)return null;",
