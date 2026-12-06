@@ -2,7 +2,9 @@ param(
   [Parameter(Mandatory)][int]$ProcessId,
   [Parameter(Mandatory)][string]$Destination,
   [Parameter(Mandatory)][ValidateSet('baseline-0.8.5','integration')][string]$Variant,
-  [ValidateRange(4,30)][int]$Samples = 10
+  [ValidateRange(4,3600)][int]$Samples = 10,
+  [ValidateRange(250,5000)][int]$IntervalMilliseconds = 1000,
+  [ValidateSet('Idle','Live','Vision','Mission','Concurrent','Remote','Soak')][string]$Workload = 'Idle'
 )
 $ErrorActionPreference = 'Stop'
 $cores = [Environment]::ProcessorCount
@@ -10,7 +12,7 @@ $hostInfo = Get-CimInstance Win32_ComputerSystem
 $stopwatch = [Diagnostics.Stopwatch]::StartNew()
 $previous = @{}
 $previousTime = 0.0
-$readings = @()
+$readings = [Collections.Generic.List[object]]::new()
 for ($index = 0; $index -lt $Samples; $index++) {
   $tree = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId
   $members = [Collections.Generic.HashSet[int]]::new()
@@ -27,12 +29,29 @@ for ($index = 0; $index -lt $Samples; $index++) {
   $work = 0L
   $private = 0L
   $cpuDelta = 0.0
+  $roles = @{}
   foreach ($entry in $processes) {
     try {
       $identity = "$($entry.Id):$($entry.StartTime.ToUniversalTime().Ticks)"
       $counter = $entry.TotalProcessorTime.TotalSeconds
       $current[$identity] = $counter
-      if ($previous.ContainsKey($identity)) { $cpuDelta += [Math]::Max(0, $counter - $previous[$identity]) }
+      $delta = if ($previous.ContainsKey($identity)) { [Math]::Max(0, $counter - $previous[$identity]) } else { 0.0 }
+      $role = if ($entry.Id -eq $ProcessId) { 'desktop' } else {
+        switch -Regex ($entry.ProcessName) {
+          '^roamies-node$' { 'sidecar'; break }
+          '^roamies-voice$' { 'voice'; break }
+          '^roamies-hands$' { 'native-tools'; break }
+          '^(msedgewebview2|chrome|msedge)$' { 'webview-or-browser'; break }
+          default { 'other' }
+        }
+      }
+      if (-not $roles.ContainsKey($role)) { $roles[$role] = @{ processCount=0; cpuSeconds=0.0; privateBytes=0L; workingBytes=0L } }
+      $bucket = $roles[$role]
+      $bucket.processCount++
+      $bucket.cpuSeconds += $delta
+      $bucket.privateBytes += $entry.PrivateMemorySize64
+      $bucket.workingBytes += $entry.WorkingSet64
+      $cpuDelta += $delta
       $work += $entry.WorkingSet64
       $private += $entry.PrivateMemorySize64
     } catch {
@@ -43,25 +62,38 @@ for ($index = 0; $index -lt $Samples; $index++) {
   $cpu = if ($index -gt 0 -and $time -gt $previousTime) {
     [Math]::Round(100 * $cpuDelta / ($cores * ($time - $previousTime)), 2)
   } else { $null }
-  $readings += [pscustomobject]@{
+  $perRole = @{}
+  foreach ($key in $roles.Keys) {
+    $bucket = $roles[$key]
+    $roleCpu = if ($index -gt 0 -and $time -gt $previousTime) {
+      [Math]::Round(100 * $bucket.cpuSeconds / ($cores * ($time - $previousTime)), 2)
+    } else { $null }
+    $perRole[$key] = @{ processes=$bucket.processCount; cpuPercentMachine=$roleCpu;
+      privateMiB=[Math]::Round($bucket.privateBytes / 1MB,2); summedWorkingSetMiB=[Math]::Round($bucket.workingBytes / 1MB,2) }
+  }
+  $readings.Add([pscustomobject]@{
     seconds = [Math]::Round($time, 2)
     processes = $current.Count
     cpuPercentMachine = $cpu
     privateMiB = [Math]::Round($private / 1MB, 2)
     summedWorkingSetMiB = [Math]::Round($work / 1MB, 2)
-  }
+    roles = $perRole
+  })
   $previous = $current
   $previousTime = $time
-  if ($index -lt ($Samples - 1)) { Start-Sleep -Milliseconds 1000 }
+  if ($index -lt ($Samples - 1)) { Start-Sleep -Milliseconds $IntervalMilliseconds }
 }
 @{
   state = 'measured'
   variant = $Variant
-  workload = 'Idle dashboard, voice and Remote disabled'
+  workload = if ($Workload -eq 'Idle') {'Idle dashboard, voice and Remote disabled'} else {$Workload}
+  intervalMilliseconds = $IntervalMilliseconds
   host = @{ model = $hostInfo.Model; logicalProcessors = $cores; physicalGiB = [Math]::Round($hostInfo.TotalPhysicalMemory / 1GB, 2) }
   sampleCount = $Samples
   cpuMeanPercentMachine = [Math]::Round(($readings | Where-Object { $null -ne $_.cpuPercentMachine } | Measure-Object -Property cpuPercentMachine -Average).Average, 2)
   privateMeanMiB = [Math]::Round(($readings | Measure-Object -Property privateMiB -Average).Average, 2)
   workingSetMeanMiB = [Math]::Round(($readings | Measure-Object -Property summedWorkingSetMiB -Average).Average, 2)
-  readings = $readings
-} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $Destination -Encoding utf8NoBOM
+  privatePeakMiB = ($readings | Measure-Object -Property privateMiB -Maximum).Maximum
+  privateGrowthMiB = [Math]::Round($readings[-1].privateMiB - $readings[0].privateMiB, 2)
+  readings = @($readings.ToArray())
+} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $Destination -Encoding utf8NoBOM

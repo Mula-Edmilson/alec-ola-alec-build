@@ -350,7 +350,7 @@ jobs:
             New-Item -ItemType Directory -Force $qaOut | Out-Null
             $windowReport = Join-Path $qaOut 'ALEC-native-window-operation.json'
             try {
-              & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/test-native-window-operation.ps1') -Hands (Join-Path $dir 'roamies-hands.exe') -Destination $windowReport
+              & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/test-native-window-operation.ps1') -Hands (Join-Path $dir 'roamies-hands.exe') -Destination $windowReport -FocusProbe (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/uia-focus-probe.mjs')
             } catch {
               Write-Warning $_.Exception.Message
               @{ state='not_verified'; reason=$_.Exception.Message } | ConvertTo-Json |
@@ -574,7 +574,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ] || [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
             git -C upstream ls-files --others --exclude-standard | while IFS= read -r f; do
               case "$f" in
-                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-mission-skills.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs|*/alec-intent-context.mjs|*/alec-demonstration.mjs|*/alec-installed-apps.mjs|*/alec-document-mission.mjs|*/alec-document-mission.test.mjs)
+                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-mission-skills.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs|*/alec-intent-context.mjs|*/alec-demonstration.mjs|*/alec-installed-apps.mjs|*/alec-document-mission.mjs|*/alec-document-mission.test.mjs|*/alec-manual-focus.mjs|*/alec-capability-gaps.mjs)
                   mkdir -p "candidate/new-source/$(dirname "$f")"
                   cp "upstream/$f" "candidate/new-source/$f"
                   ;;

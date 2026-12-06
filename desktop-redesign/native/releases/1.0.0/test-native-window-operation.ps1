@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory)][string]$Hands,
-  [Parameter(Mandatory)][string]$Destination
+  [Parameter(Mandatory)][string]$Destination,
+  [string]$FocusProbe
 )
 $ErrorActionPreference = 'Stop'
 $fixtureProcesses = @()
@@ -70,6 +71,32 @@ try {
     initiallyForeground=$before.foreground; initiallyMaximized=$before.maximized
   } | ConvertTo-Json | Set-Content -LiteralPath $Destination -Encoding utf8NoBOM
   Write-Output 'Windows native fixture verified exact HWND foreground and maximization.'
+  if ($FocusProbe) {
+    $ready = Join-Path (Split-Path $Destination) 'uia-probe-ready.tmp'
+    $capture = Join-Path (Split-Path $Destination) 'ALEC-native-uia-focus.json'
+    $observer = $null
+    try {
+      $node = (Get-Command node -ErrorAction Stop).Source
+      $observer = Start-Process -FilePath $node -ArgumentList @('"' + $FocusProbe + '"','"' + $ready + '"','"' + $capture + '"') -WindowStyle Hidden -PassThru
+      for ($i=0; $i -lt 24 -and -not (Test-Path $ready) -and -not $observer.HasExited; $i++) {
+        Start-Sleep -Milliseconds 250
+      }
+      if (-not (Test-Path $ready)) { throw 'UI Automation event handler did not register.' }
+      $null = Observe-Window -Handle $second.id -Action 'focus'
+      $null = Observe-Window -Handle $first.id -Action 'focus'
+      for ($i=0; $i -lt 16 -and -not (Test-Path $capture) -and -not $observer.HasExited; $i++) {
+        Start-Sleep -Milliseconds 250
+      }
+      if (-not (Test-Path $capture)) { throw 'UI Automation did not report the fixture foreground transition.' }
+      Write-Output 'UI Automation observed a real window focus event.'
+    } catch {
+      @{ state='not_verified'; reason=$_.Exception.Message } | ConvertTo-Json |
+        Set-Content -LiteralPath $capture -Encoding utf8NoBOM
+    } finally {
+      if ($observer -and -not $observer.HasExited) { Stop-Process -Id $observer.Id -ErrorAction SilentlyContinue }
+      Remove-Item -LiteralPath $ready -ErrorAction SilentlyContinue
+    }
+  }
 } finally {
   foreach ($process in $fixtureProcesses) {
     if (-not $process.HasExited) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }

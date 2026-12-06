@@ -20,6 +20,8 @@ const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
   "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +
+  "import { createCapabilityGaps } from './alec-capability-gaps.mjs';\n" +
+  "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
   "import { createApplicationCatalog } from './alec-installed-apps.mjs';\n" +
   "import { createIntentContext } from './alec-intent-context.mjs';\n" +
   "import { createMissionSkills } from './alec-mission-skills.mjs';\n" +
@@ -27,7 +29,7 @@ source = "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
 const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...tools,...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
-source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'");
+source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'");
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
@@ -36,14 +38,17 @@ const agents = 'alecAgents:alecNativeAgents.snapshot(),';
 source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecIntentAliases:alecIntentPanelData(), ' + agents);
 const ipc = "} else if(typeof m.type==='string'&&m.type.startsWith('alec_agents_')){";
 source = replaceOnce(source, ipc, [
-  "} else if(m.type==='alec_demo_start'||m.type==='alec_demo_stop'||m.type==='alec_demo_cancel'){",
+  "} else if(m.type==='alec_demo_start'||m.type==='alec_demo_manual'||m.type==='alec_demo_stop'||m.type==='alec_demo_cancel'){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
   "    try{",
-  "      if(m.type==='alec_demo_start')alecDemonstration.start(m.name);",
-  "      if(m.type==='alec_demo_cancel')alecDemonstration.cancel();",
+  "      if(m.type==='alec_demo_start'){if(alecFocusDemonstration.snapshot().recording)throw Error('demonstration_already_recording');alecDemonstration.start(m.name);}",
+  "      if(m.type==='alec_demo_manual')alecStartFocusDemonstration(m.name);",
+  "      if(m.type==='alec_demo_cancel'){alecStopFocusObserver();alecFocusDemonstration.cancel();alecDemonstration.cancel();}",
   "      if(m.type==='alec_demo_stop'){",
-  "        const demo=alecDemonstration.stop();",
-  "        const observed=alecMissions().recordDemonstration(demo.name,demo.apps);",
+  "        const manual=alecFocusDemonstration.snapshot().recording;",
+  "        const demo=manual?alecFocusDemonstration.stop():alecDemonstration.stop();",
+  "        if(manual)alecStopFocusObserver();",
+  "        const observed=alecMissions().recordDemonstration(demo.name,demo.apps,manual?'focus_application':'open_application');",
   "        alecMissionSkills().learn(demo.name,observed.id);",
   "        panelNote('Demonstração registada. Valida a competência no laboratório antes de a usar.');",
   "      }",
@@ -59,7 +64,7 @@ source = replaceOnce(source, ipc, [
   "  " + ipc,
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
@@ -122,9 +127,10 @@ dashboard = replaceOnce(dashboard, renderer, [
   "    const demo=state.alecMissions?.demonstration;if(!demo)return null;",
   "    const name=el('input',{type:'text',maxLength:80,placeholder:'Nome da demonstração','aria-label':'Nome da demonstração'});",
   "    return el('div',{className:'group'},el('h2',{textContent:'Demonstração'}),",
-  "      demo.recording?el('p',{textContent:demo.count+' aberturas confirmadas'}):name,",
+  "      demo.recording?el('p',{textContent:demo.count+(demo.manual?' focos observados':' aberturas confirmadas')}):name,",
   "      demo.recording?btn('Guardar demonstração',()=>send({type:'alec_demo_stop'}),{disabled:!demo.count}):",
-  "        btn('Registar aberturas',()=>{if(name.value.trim())send({type:'alec_demo_start',name:name.value.trim()});}),",
+  "        btn('Registar aberturas assistidas',()=>{if(name.value.trim())send({type:'alec_demo_start',name:name.value.trim()});}),",
+  "      !demo.recording?btn('Observar foco manual',()=>{if(name.value.trim())send({type:'alec_demo_manual',name:name.value.trim()});}):null,",
   "      demo.recording?btn('Cancelar demonstração',()=>send({type:'alec_demo_cancel'})):null);",
   "  }",
   "  function alecMissionsCard(){",
@@ -193,7 +199,7 @@ const retry = "  state='connecting';current=null;attempts++;emit(";
 transport = replaceOnce(transport, retry, "  ++epoch;state='connecting';current=null;attempts++;emit(");
 transport = replaceOnce(transport, "És ALEC. Fala português natural e mantém a conversa fluida. Tens ferramentas nativas reais:", "És ALEC. Fala português natural e mantém a conversa fluida. Usa alec_local_reflex para pedidos explícitos de abertura simples, sem repetir com open. Usa alec_mission para missões locais solicitadas e continua a conversar enquanto correm. Só confirma passos verificados. Ao receber ALEC_INTERNAL_MISSION_EVENT, consulta o estado pelo ID e comunica-o sem reexecutar a missão. Tens ferramentas nativas reais:");
 
-for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs','alec-installed-apps.mjs','alec-document-mission.mjs']) {
+for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs','alec-installed-apps.mjs','alec-document-mission.mjs','alec-manual-focus.mjs','alec-capability-gaps.mjs']) {
   copyFileSync(new URL('./'+file, import.meta.url), resolve(root, file));
 }
 copyFileSync(new URL('./alec-document-mission.test.mjs', import.meta.url), resolve(root, 'test/alec-document-mission.test.mjs'));

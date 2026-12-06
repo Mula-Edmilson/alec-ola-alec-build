@@ -1,6 +1,6 @@
 import { localIntent } from './alec-local-intent.mjs';
 
-export function createDemonstrationRecorder({ clock = Date.now } = {}) {
+export function createDemonstrationRecorder({ clock = Date.now, operation = 'open' } = {}) {
   let current = null;
   const lifetime = 5 * 60_000;
   const maximum = 16;
@@ -16,7 +16,7 @@ export function createDemonstrationRecorder({ clock = Date.now } = {}) {
     },
     record(receipt) {
       const draft = active();
-      if (!draft || draft.apps.length >= maximum || receipt?.state !== 'verified' || receipt.tool !== 'open') return;
+      if (!draft || draft.apps.length >= maximum || receipt?.state !== 'verified' || receipt.tool !== operation) return;
       const candidate = localIntent('abre ' + receipt.application);
       if (candidate?.args.target === receipt.application && candidate && draft.apps.at(-1) !== receipt.application) {
         draft.apps.push(receipt.application);

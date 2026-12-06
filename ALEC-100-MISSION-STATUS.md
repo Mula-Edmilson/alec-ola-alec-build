@@ -60,3 +60,12 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 2. Repetir `measure-alec-runtime.ps1` no Latitude com a 0.8.5 e o candidato nas mesmas condições. Medir também Live e execução sob carga. Ensaiar «Ok ALEC» e «Tchau ALEC», falso despertar, fala simultânea, interrupção e recuperação de modelo na sessão real.
 3. Validar a demonstração pelo painel Habilidades, o laboratório e o replay no Desktop interactivo. Alargar percepção e desenho com testes de DPI e monitores múltiplos. Completar as provas do Bridge, Remote e integrações reais.
 4. Manter o esquema de checkpoints v1 e o controlo de confirmação dos efeitos até introduzir migração testada. A produção 1.0.0 só é elegível após os critérios da MASTER MISSION, com assinatura no ambiente `alec-signing` e aprovação antes de publicar.
+
+## Continuação III
+
+- Descoberta de aplicações Windows através de registos da máquina. A resolução determinística aceita nomes inequívocos, usa o executável descoberto e mantém a verificação nativa do registo de ferramentas.
+- As missões passaram a consumir resultados validados das dependências. A sequência documental procura por nome numa pasta, lê um PDF textual de até seis páginas, cria exclusivamente um DOCX e compara os parágrafos escritos. O checkpoint guarda caminho, hash do texto extraído e número de páginas, sem guardar o texto bruto.
+- [Windows CI da missão documental](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47617777054) · 31 testes de núcleo, 16 de integração e um ensaio real de PDF → DOCX. A abertura para revisão exige Word e confirmação por janela.
+- A observação manual de foco é activada pelo painel. O assistente UI Automation transmite apenas nomes de processos da janela em primeiro plano, sem títulos, conteúdo ou teclas. Só as aplicações reconhecidas entram na receita de foco. O ambiente local compilou o assistente, mas a inscrição COM falhou em sessão não interactiva; o runner tem um ensaio separado com janelas próprias.
+- A detecção de lacunas e quarentena guardam especificações, permissões, casos de teste e fonte inerte com hash. Activação de código arbitrário continua bloqueada até existir isolamento verificável.
+- A medição PowerShell passou a distinguir carga em repouso, Live, visão, missões, simultaneidade, Remote e sessão prolongada. Reutiliza-se a extracção PDF no processo entre criação e verificação, com nova extracção se houver retoma.

@@ -116,9 +116,10 @@ export function createDocumentMissionOperations(invoke) {
         const sections = await wordSections(previous[args.from], signal);
         const receipt = json(await invoke('alec_document_create', { path: args.path, sections, exclusive: true }, signal));
         if (receipt?.verified !== true) throw Error('mission_word_write_unverified');
+        return sections;
       },
-      async verify(args, signal, previous) {
-        const expected = await wordSections(previous[args.from], signal);
+      async verify(args, signal, previous, written) {
+        const expected = written ?? await wordSections(previous[args.from], signal);
         let text = '';
         for (let i = 0; i < MAX_CHUNKS; i++) {
           const part = json(await invoke('alec_document_read', { path: args.path, unit: 1, offset: text.length, limit: 4000 }, signal));

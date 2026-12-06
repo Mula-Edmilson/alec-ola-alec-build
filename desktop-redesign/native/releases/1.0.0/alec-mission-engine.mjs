@@ -134,6 +134,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       }
       let verified = false;
       let checkpoint;
+      let execution;
       let uncertain = recovering;
       const bounded = AbortSignal.any([signal, AbortSignal.timeout(operation.timeout ?? 25_000)]);
       const previous = Object.fromEntries(item.steps
@@ -144,11 +145,11 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
         if (authorize() !== true) throw Error('mission_not_authorized');
         if (!recovering) {
           uncertain = operation.effect;
-          if (operation.execute) await operation.execute(step.args, bounded, previous);
+          if (operation.execute) execution = await operation.execute(step.args, bounded, previous);
         }
         bounded.throwIfAborted();
         if (authorize() !== true) throw Error('mission_not_authorized');
-        const result = await operation.verify(step.args, bounded, previous);
+        const result = await operation.verify(step.args, bounded, previous, execution);
         if (operation.checkpoint) {
           if (result) checkpoint = operation.checkpoint(result);
           verified = !!checkpoint;
@@ -202,11 +203,12 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     save(missions.filter(entry => entry.id !== id));
     return true;
   }
-  function recordDemonstration(goal, verifiedOpenings) {
+  function recordDemonstration(goal, verifiedOpenings, operation = 'open_application') {
+    if (!['open_application', 'focus_application'].includes(operation)) throw Error('invalid_demonstration_operation');
     if (!Array.isArray(verifiedOpenings) || !verifiedOpenings.length || verifiedOpenings.length > LIMIT) throw Error('invalid_demonstration');
     if (missions.length >= RETAIN) throw Error('mission_history_full');
     const steps = verifiedOpenings.map((app, index) => ({
-      id: 'step-' + (index + 1), operation: 'open_application', args: { app },
+      id: 'step-' + (index + 1), operation, args: { app },
       dependsOn: index ? ['step-' + index] : [],
     }));
     const plan = normalizeMission(goal, steps, operations);

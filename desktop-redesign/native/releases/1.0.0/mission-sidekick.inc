@@ -1,8 +1,42 @@
 let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;
 const alecInstalledApps=createApplicationCatalog();
 const alecDemonstration=createDemonstrationRecorder();
+const alecFocusDemonstration=createDemonstrationRecorder({operation:'focus'});
+let alecFocusObserver=null;
+function alecStartFocusDemonstration(name){
+  if(alecDemonstration.snapshot().recording||alecFocusObserver||alecFocusDemonstration.snapshot().recording)throw Error('demonstration_already_recording');
+  const controller=new AbortController();
+  alecFocusDemonstration.start(name);
+  alecFocusObserver=controller;
+  try {
+    observeManualFocus({
+      signal:controller.signal,
+      onReady:()=>{if(alecFocusObserver===controller)panelNote('Observação de foco iniciada. Muda manualmente para as aplicações a ensinar.');},
+      onFocus:app=>{
+        if(alecFocusObserver!==controller)return;
+        if(!alecMissionAuthorized()){controller.abort();alecFocusDemonstration.cancel();return;}
+        const before=alecFocusDemonstration.snapshot().count;
+        alecFocusDemonstration.record({tool:'focus',state:'verified',application:app});
+        if(alecFocusDemonstration.snapshot().count!==before)panel();
+      },
+      onStop:ready=>{
+        if(alecFocusObserver!==controller)return;
+        alecFocusObserver=null;
+        if(!ready){alecFocusDemonstration.cancel();panelNote('A observação UI Automation está indisponível.',true);}
+        panel();
+      }
+    });
+  } catch(error){alecFocusObserver=null;alecFocusDemonstration.cancel();throw error;}
+}
+function alecStopFocusObserver(){
+  const observer=alecFocusObserver;
+  alecFocusObserver=null;
+  observer?.abort();
+}
 const alecMissionAnnouncements=new Map();
-const alecMissionOperations=()=>createMissionOperations({registry:alecSharedTools,evidence:operationEvidence,authorize:alecMissionAuthorized});
+let alecOperationRegistry, alecCapabilityQuarantine;
+const alecCapabilityGaps=()=>alecCapabilityQuarantine??=createCapabilityGaps({file:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-capability-quarantine-v1.json'),getOperations:alecMissionOperations});
+const alecMissionOperations=()=>alecOperationRegistry ??= createMissionOperations({registry:alecSharedTools,evidence:operationEvidence,authorize:alecMissionAuthorized});
 function alecIntentContext() {
   return alecIntentStore ??= createIntentContext(alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-intents-v1.json'));
 }
@@ -55,7 +89,7 @@ function alecMissionPanelData() {
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
-  try { return { items, skills: alecMissionSkills().list(), demonstration: alecDemonstration.snapshot() }; }
+  try { return { items, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
   catch { return { items, skillsUnavailable: true }; }
 }
 function alecCognitiveToolList() {
@@ -130,6 +164,29 @@ function alecCognitiveToolList() {
         const prepared=action==='rehearse'?skills.laboratory(id):skills.replay(id);
         result=alecStartMission(prepared.id);
       }
+      panel();
+      return {status:'observed',result};
+    },
+  },{
+    name:'alec_capability_review',
+    description:'Check named mission capabilities and quarantine a specification for a capability that is unavailable. Quarantined source is inert data. No execution or activation is available without a verified isolation boundary.',
+    parameters:z.object({
+      action:z.enum(['inspect','list','quarantine','discard']),
+      requested:z.array(z.string().max(48)).max(12).optional(),id:z.string().max(36).optional(),
+      spec:z.object({
+        title:z.string().max(100),description:z.string().max(600),
+        permissions:z.array(z.enum(['read_documents','write_documents','observe_windows','control_windows','network','process'])).max(6),
+        positive:z.array(z.string().max(320)).max(8),negative:z.array(z.string().max(320)).max(8),
+        source:z.string().max(8192).optional()
+      }).optional()
+    }),
+    execute:async({action,requested,id,spec},ctx)=>{
+      const gaps=alecCapabilityGaps();
+      if(action==='inspect')return {status:'observed',...gaps.inspect(requested)};
+      if(action==='list')return {status:'observed',proposals:gaps.list()};
+      await alecExtensionPermission('Rever quarentena de competência',{action,requested,id},ctx.signal);
+      if(ctx.signal?.aborted||!alecMissionAuthorized())throw Error('cancelled_or_revoked');
+      const result=action==='quarantine'?gaps.quarantine(requested,spec):gaps.discard(id);
       panel();
       return {status:'observed',result};
     },

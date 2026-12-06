@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { createCapabilityGaps } from './alec-capability-gaps.mjs';
 import { createApplicationCatalog } from './alec-installed-apps.mjs';
 import { createMissionEngine, normalizeMission } from './alec-mission-engine.mjs';
 import { createDemonstrationRecorder } from './alec-demonstration.mjs';
@@ -357,4 +358,21 @@ test('only typed explicit dependencies can supply checkpoint results and replann
   engine.replan(id,[fixture('second','verify',{from:'first',matches:true},['first'])]);
   await engine.start(id).finished;
   assert.equal(engine.status(id).state,'completed');
+});
+
+test('unsupported capability specs are versioned as inert quarantined records', t => {
+  const file=path.join(workspace(t),'gaps.json');
+  const options={file,getOperations:()=>({locate_pdf:{}})};
+  const gaps=createCapabilityGaps(options);
+  assert.deepEqual(gaps.inspect(['locate_pdf','draft_spreadsheet']),{available:['locate_pdf'],missing:['draft_spreadsheet']});
+  const spec={title:'Spreadsheet draft',description:'Build tables from non-sensitive input',permissions:['write_documents'],
+    positive:['fixture produces a table'],negative:['out-of-scope paths are rejected'],source:'throw new Error("must never execute")'};
+  assert.throws(()=>gaps.quarantine(['locate_pdf'],spec),/capability_exists/);
+  const recorded=gaps.quarantine(['locate_pdf','draft_spreadsheet'],spec);
+  assert.equal(recorded.state,'quarantined');
+  assert.equal(recorded.sourcePresent,true);
+  assert.equal(recorded.source,undefined);
+  assert.equal(createCapabilityGaps(options).list()[0].digest,recorded.digest);
+  assert.throws(()=>gaps.quarantine(['draft_spreadsheet'],spec),/duplicate/);
+  assert.equal(gaps.discard(recorded.id),true);
 });
