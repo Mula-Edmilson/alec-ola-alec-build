@@ -60,8 +60,14 @@ jobs:
             Copy-Item -LiteralPath $exe -Destination (Join-Path $publicRoot 'probe.exe')
             & icacls.exe $publicRoot /grant ('*' + $user.SID.Value + ':(OI)(CI)RX') | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Could not grant the standard identity read/execute access to the fixed probe' }
+            # Only the dedicated fixture parent is writable by the standard account.
+            # The probe binary, logs, runner TEMP and checkout retain their existing ACLs.
+            $fixtureRoot = Join-Path $publicRoot 'fixture'
+            New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
+            & icacls.exe $fixtureRoot /inheritance:r /grant:r ('*' + $user.SID.Value + ':(OI)(CI)M') '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not provision the dedicated fixture ACL' }
             $credential = [pscredential]::new(('.\' + $name), $password)
-            $proc = Start-Process -FilePath (Join-Path $publicRoot 'probe.exe') -Credential $credential -LoadUserProfile -WorkingDirectory $publicRoot -RedirectStandardOutput (Join-Path $publicRoot 'stdout.txt') -RedirectStandardError (Join-Path $publicRoot 'stderr.txt') -PassThru
+            $proc = Start-Process -FilePath (Join-Path $publicRoot 'probe.exe') -Credential $credential -LoadUserProfile -ArgumentList @('--host-fixture', ('"' + $fixtureRoot + '"')) -WorkingDirectory $publicRoot -RedirectStandardOutput (Join-Path $publicRoot 'stdout.txt') -RedirectStandardError (Join-Path $publicRoot 'stderr.txt') -PassThru
             if (!$proc.WaitForExit(90000)) { throw 'Standard-user boundary probe timed out' }
             Get-Content -LiteralPath (Join-Path $publicRoot 'stdout.txt') -ErrorAction SilentlyContinue
             Get-Content -LiteralPath (Join-Path $publicRoot 'stderr.txt') -ErrorAction SilentlyContinue
