@@ -203,13 +203,17 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     if(ctx.ledger.inspect().generation!==generation)fail('transform_sandbox_stale_state');
     if(!receipt||receipt.digest!==program.digest||!Array.isArray(receipt.outputs)||
       receipt.outputs.length!==expected.length||receipt.outputs.some((output,i)=>output!==expected[i]))fail('transform_sandbox_result_mismatch');
-    return receipt;
+    return {receipt,generation};
+  }
+  function confirmProof(ctx,id,action,generation,signal){
+    signal?.throwIfAborted();permitted(id,action);
+    if(ctx.ledger.inspect().generation!==generation)fail('transform_sandbox_stale_state');
   }
   async function activateIsolated(id,source,signal){
     const ctx=access(id,'activate'),fixtures=[...ctx.spec.gate,...ctx.spec.trial];
     verifyTransform(source,fixtures);
-    await prove(ctx,id,'activate',source,fixtures.map(f=>f.input),signal);
-    signal?.throwIfAborted();permitted(id,'activate');
+    const {generation}=await prove(ctx,id,'activate',source,fixtures.map(f=>f.input),signal);
+    confirmProof(ctx,id,'activate',generation,signal);
     return {...activate(id,source),isolation:'windows_appcontainer'};
   }
   async function forgeIsolated(id,signal){
@@ -226,13 +230,15 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
   async function runIsolated(id,input,signal){
     const ctx=access(id,'run');signal?.throwIfAborted();
     const {version,rolledBack}=healthy(ctx,id);
-    const receipt=await prove(ctx,id,'run',ctx.load(version),[input],signal);
+    const {receipt,generation}=await prove(ctx,id,'run',ctx.load(version),[input],signal);
+    confirmProof(ctx,id,'run',generation,signal);
     return {id,digest:version.digest,rolledBack,output:receipt.outputs[0],isolation:'windows_appcontainer'};
   }
   async function observeIsolated(id,input,signal){
     const ctx=access(id,'observe'),state=ctx.ledger.inspect();
     if(!state.active||state.pending||!ctx.check(state.active,true))fail('transform_observation_unavailable');
-    const receipt=await prove(ctx,id,'observe',ctx.load(state.active),[input],signal);
+    const {receipt,generation}=await prove(ctx,id,'observe',ctx.load(state.active),[input],signal);
+    confirmProof(ctx,id,'observe',generation,signal);
     return {id,digest:state.active.digest,output:receipt.outputs[0],isolation:'windows_appcontainer'};
   }
   return Object.freeze({activate:sandbox?activateIsolated:activate,run:sandbox?runIsolated:run,

@@ -5,7 +5,7 @@ import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {isAbsolute,join} from 'node:path';
 import {compileTransform} from './alec-transform-runtime.mjs';
 const execute=promisify(execFile);
-export function createWindowsTransformSandbox({helper,root}){
+export function createWindowsTransformSandbox({helper,root,diagnostic=()=>{}}){
   if(!isAbsolute(helper)||!isAbsolute(root))throw Error('transform_sandbox_host_paths_required');
   let busy=false;
   return Object.freeze({async verify(source,inputs,signal){
@@ -34,8 +34,18 @@ export function createWindowsTransformSandbox({helper,root}){
       return Object.freeze({digest:result.digest,outputs:result.outputs});
     }catch(error){
       if(signal?.aborted)throw Error('transform_sandbox_cancelled');
+      // Only fixed native operation names and numeric status codes cross this
+      // engineering diagnostic boundary; no source, paths or child text.
+      const native=String(error?.stderr??'').split(/\r?\n/u).find(line=>
+        /^[A-Za-z][A-Za-z ]{1,90} \(Win32 \d{1,10}\)$/u.test(line)||
+        /^Transformation worker exited \d{1,10}$/u.test(line)||
+        /^Boundary probe returned \d{1,10}$/u.test(line)||
+        /^CreateAppContainerProfile HRESULT -?\d{1,12}$/u.test(line)||
+        /^Transformation worker deadline$/u.test(line));
+      const code=typeof error?.code==='number'?error.code:typeof error?.code==='string'&&/^[A-Z][A-Z0-9_]{1,30}$/u.test(error.code)?error.code:null;
+      diagnostic({code,native:native??null});
       if(/^transform_sandbox_[a-z_]+$/u.test(error?.message??''))throw error;
       throw Error('transform_sandbox_unavailable_or_failed');
-    }finally{try{if(folder)await rm(folder,{recursive:true,force:true,maxRetries:3,retryDelay:100});}finally{busy=false;}}
+    }finally{try{if(folder)await rm(folder,{recursive:true,force:true,maxRetries:3,retryDelay:100});}catch{throw Error('transform_sandbox_cleanup_failed');}finally{busy=false;}}
   }});
 }

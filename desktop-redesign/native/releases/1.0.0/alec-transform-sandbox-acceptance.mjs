@@ -8,7 +8,7 @@ const root=resolve(process.argv[2]);
 const helper=join(dirname(fileURLToPath(import.meta.url)),'..','sandbox-runtime','alec-sandbox-host.exe');
 const example=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
 const contract={id:'clean',training:[example(' Ana ','ANA'),example(' b ','B')],gate:[example(' c ','C'),example('d ','D')],trial:[example(' é ','É'),example(' f ','F')]};
-const sandbox=createWindowsTransformSandbox({helper,root:join(root,'jobs')});
+const sandbox=createWindowsTransformSandbox({helper,root:join(root,'jobs'),diagnostic:event=>console.error('sandbox diagnostic',JSON.stringify(event))});
 let allowed=true;
 const open=()=>createTransformSkills({root:join(root,'skills'),getContracts:()=>[contract],authorize:()=>allowed,sandbox});
 const initial=open();
