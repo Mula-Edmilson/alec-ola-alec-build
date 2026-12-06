@@ -17,3 +17,5 @@
 
 - Foco e maximização em missões exigem uma única janela identificável da aplicação. Com múltiplas janelas, o motor deixa a etapa por confirmar.
 - A bateria de áudio automatizada usa frames PCM e socket de teste. A captação, reprodução e o barge-in acústico no hardware real continuam por ensaiar.
+
+- O foco e a maximização por HWND e a captura do painel instalado foram verificados numa sessão do runner Windows. A validação visual com várias escalas e monitores continua pendente.

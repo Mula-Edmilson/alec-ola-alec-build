@@ -46,3 +46,17 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 
 - [Integração com retoma e áudio](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614169426) · 27/27 testes de núcleo e 16/16 de integração. Exercitou retoma depois de terminar um processo, controlo lógico de cancelamento, rotas nativas Normal/Live e transporte de áudio com socket de teste.
 - O painel local pode iniciar uma demonstração de aberturas. O ALEC guarda uma competência em rascunho com as aberturas cuja janela foi verificada. As missões terminadas durante Live podem ser anunciadas quando a conversa fica inactiva.
+
+## Checkpoint validado
+
+- [Revisão compilada](https://github.com/Mula-Edmilson/alec-ola-alec-build/commit/6fcb8824777ea8652c44c8e9d882b0afbf62a63b) · [44 testes de integração e núcleo](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614397102) · [build e instalação no runner](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614397096).
+- [Relatório de testes](ALEC-TEST-REPORT.md) · [Relatório de desempenho](ALEC-PERFORMANCE-REPORT.md) · [PNG e relatórios do controlo nativo](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614490952/artifacts/15972624919).
+- A captura alternativa Win32 e o ensaio com duas janelas nativas passaram. Benchmark comparável em repouso na VM: 339,10 → 347,23 MiB privados, CPU 0,00% à precisão da amostra.
+- O executável permanece candidato interno com versão 0.8.5. O fluxo de migração final, assinatura e draft da 1.0.0 está por executar após os critérios de aceitação.
+
+## Continuidade
+
+1. Evoluir `desktop-redesign/native/releases/1.0.0/alec-mission-operations.mjs` com operações verificáveis adicionais. Exercitar o cancelamento no Desktop lançado e a retoma após encerrar o ALEC inteiro, preservando o checkpoint existente.
+2. Repetir `measure-alec-runtime.ps1` no Latitude com a 0.8.5 e o candidato nas mesmas condições. Medir também Live e execução sob carga. Ensaiar «Ok ALEC» e «Tchau ALEC», falso despertar, fala simultânea, interrupção e recuperação de modelo na sessão real.
+3. Validar a demonstração pelo painel Habilidades, o laboratório e o replay no Desktop interactivo. Alargar percepção e desenho com testes de DPI e monitores múltiplos. Completar as provas do Bridge, Remote e integrações reais.
+4. Manter o esquema de checkpoints v1 e o controlo de confirmação dos efeitos até introduzir migração testada. A produção 1.0.0 só é elegível após os critérios da MASTER MISSION, com assinatura no ambiente `alec-signing` e aprovação antes de publicar.
