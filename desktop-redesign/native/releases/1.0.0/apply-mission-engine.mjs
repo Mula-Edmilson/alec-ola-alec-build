@@ -21,8 +21,7 @@ let dashboard = readFileSync(panel, 'utf8');
 let shell = readFileSync(rust, 'utf8');
 const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
-source = "import { fileURLToPath as alecNativeFileUrlPath } from 'node:url';\n" +
-  "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
+source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
   "import { createWindowsMcpCredentialStore } from './alec-mcp-credential.mjs';\n" +

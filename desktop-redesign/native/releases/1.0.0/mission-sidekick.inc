@@ -309,7 +309,7 @@ function alecCognitiveToolList() {
       const supplied=alecPlaywrightProfileAtStartup.cli;
       alecPlaywrightObserver??=createPlaywrightMcpObserver({
         ...alecPlaywrightProfileAtStartup,bundled:!supplied,
-        cli:supplied||alecNativeFileUrlPath(new URL('../agent-runtime/node_modules/playwright-core/cli.js',import.meta.url)),
+        cli:supplied,
       });
       const {server,sha256}=await alecPlaywrightObserver.observe(ctx?.signal);
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');

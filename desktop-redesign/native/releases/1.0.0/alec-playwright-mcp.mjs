@@ -1,7 +1,11 @@
 import { isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createApprovedMcpClient } from './alec-mcp-client.mjs';
 
 export function createPlaywrightMcpObserver({ cli, browser, bundled = false, page }) {
+  if (cli === undefined && bundled) {
+    cli = fileURLToPath(new URL('../agent-runtime/node_modules/playwright-core/cli.js', import.meta.url));
+  }
   if (typeof cli !== 'string' || !isAbsolute(cli) || (browser !== undefined && (typeof browser !== 'string' || !isAbsolute(browser))) ||
       typeof page !== 'string' || page.length > 400) throw Error('invalid_playwright_mcp_profile');
   const url = new URL(page);
