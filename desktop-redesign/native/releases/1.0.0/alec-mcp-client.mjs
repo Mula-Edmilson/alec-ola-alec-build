@@ -42,13 +42,14 @@ function normalize(profile) {
   return { id: profile.id, transport: 'http', url: endpoint.href, requiresBearer: profile.requiresBearer, readTools, resources, prompts };
 }
 
-async function listApproved(fetchPage, itemsKey, identifierKey, allowed, options) {
+async function listApproved(client, method, itemsKey, identifierKey, allowed, options) {
   const approved = new Set();
   const seenCursors = new Set();
   let cursor;
   for (let page = 0; page < MAX_PAGES; page++) {
     options.signal.throwIfAborted();
-    const result = await fetchPage(cursor === undefined ? undefined : { cursor }, options);
+    // The SDK's high-level list methods auto-aggregate and can return a partial catalog.
+    const result = await client.request({ method, ...(cursor === undefined ? {} : { params: { cursor } }) }, options);
     const entries = result[itemsKey];
     if (!Array.isArray(entries) || entries.length > MAX_LIST) throw Error('mcp_catalog_limit');
     for (const entry of entries) {
@@ -156,11 +157,11 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
         const supported = client.getServerCapabilities() ?? {};
         // Expose only identifiers approved in the profile, never remote instructions or descriptions.
         const tools = supported.tools && settings.readTools.size
-          ? await listApproved(client.listTools.bind(client), 'tools', 'name', settings.readTools, options) : [];
+          ? await listApproved(client, 'tools/list', 'tools', 'name', settings.readTools, options) : [];
         const resources = supported.resources && settings.resources.size
-          ? await listApproved(client.listResources.bind(client), 'resources', 'uri', settings.resources, options) : [];
+          ? await listApproved(client, 'resources/list', 'resources', 'uri', settings.resources, options) : [];
         const prompts = supported.prompts && settings.prompts.size
-          ? await listApproved(client.listPrompts.bind(client), 'prompts', 'name', settings.prompts, options) : [];
+          ? await listApproved(client, 'prompts/list', 'prompts', 'name', settings.prompts, options) : [];
         return { server: settings.id, tools, resources, prompts };
       }, signal);
     },
