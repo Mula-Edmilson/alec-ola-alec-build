@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createTurnEvidence,planProviderHandoff,resolveProviderHandoff,localMissionStatusRequest,localMissionStatus} from './alec-unified-intelligence.mjs';
+import {createMissionEngine} from './alec-mission-engine.mjs';
+import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+const route=(provider,model,slot)=>({provider,model,slot,spec:provider+':'+model});
+const a=route('provider-a','main','default'),b=route('provider-b','backup','backup1'),c=route('local','chat-only','backup2');
+const env=()=>({enabled:true,evidence:createTurnEvidence(),kind:'limit',current:a,defaultRoute:a,chain:[a,b,c],sessionId:'local-session',available:r=>r!==c,limited:r=>r===a,now:1000});
+test('selects only an approved capable alternative, at most once, and pins the route',()=>{
+ const x=env(),t=planProviderHandoff(x);assert.equal(t.target,b.spec);
+ assert.equal(resolveProviderHandoff(t,x),b);
+ for(const patch of [{enabled:false},{retryCount:1},{aborted:true},{unsafe:true},{kind:'unknown'},{chain:[a,c]},{available:()=>false}])assert.equal(planProviderHandoff({...x,...patch}),null);
+ for(const patch of [{enabled:false},{sessionId:'another'},{defaultRoute:b},{now:61001},{chain:[a,c]},{available:()=>false},{limited:()=>true},{unsafe:true}])assert.equal(resolveProviderHandoff(t,{...x,...patch}),null);
+});
+test('no replay after text, completed model turn, tool arguments, tool dispatch or result',()=>{
+ for(const type of ['text_delta','turn_end','toolcall_delta','tool_call_start','tool_call_end']){
+  const x=env();x.evidence.observe({type});assert.equal(planProviderHandoff(x),null,type);
+ }
+});
+test('local mission status parses only explicit requests and never claims fresh external verification',()=>{
+ assert.equal(localMissionStatusRequest('Estado das missões?'),true);
+ assert.equal(localMissionStatusRequest('Abre as missões e executa tudo'),false);
+ assert.match(localMissionStatus([{state:'paused',steps:[{state:'uncertain'}]}]),/1 passos por confirmar/);
+ assert.match(localMissionStatus([]),/0 no histórico/);
+ assert.throws(()=>localMissionStatus([{state:'invented',steps:[]}]),/unavailable/);
+});
+test('real local file mission resumes from persisted checkpoint without any provider adapter',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-offline-mission-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const input=join(root,'fixture.txt'),file=join(root,'mission.json');writeFileSync(input,'verified');
+ let calls=0;const options={file,authorize:()=>true,operations:{verify_text_file:{effect:false,normalize:a=>({expected:a.expected}),verify:async a=>{calls++;return readFileSync(input,'utf8')===a.expected;}}}};
+ let engine=createMissionEngine(options);
+ const m=engine.create('Local file',[{id:'one',operation:'verify_text_file',args:{expected:'verified'},dependsOn:[]}]);
+ await engine.start(m.id).finished;assert.equal(calls,1);
+ engine=createMissionEngine(options);assert.match(localMissionStatus(engine.list()),/1 concluídas/);assert.equal(calls,1);
+});

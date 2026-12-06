@@ -23,6 +23,7 @@ const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +
+  "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus } from './alec-unified-intelligence.mjs';\n" +
   "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
@@ -48,6 +49,42 @@ const liteWindows = "['open','read_file','list_files','search_files','write_file
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = replaceOnce(source, nativePermission, glue + nativePermission);
+// The pinned upstream retry handler previously referenced use.tools from
+// outside its try-block scope. Track effects independently, before dispatch.
+source = replaceOnce(source, '  const retrying = retryInfo?.text === text ? retryInfo : null, retryCount = retrying?.count ?? 0;', [
+  "  const retrying = retryInfo?.text === text ? retryInfo : null, retryCount = retrying?.count ?? 0;",
+  "  const alecTurnEvidence=createTurnEvidence();",
+  "  const alecHandoffAvailable=p=>canRun(p.provider,p.model)&&!!getModel(p.model)&&!alecConversationOnly(p.provider,getModel(p.model));",
+  "  const alecHandoffLimited=p=>!!limits.infoFor(p);",
+  "  const alecHandoffUnsafe=()=>!!(intro||news||image||note||alecContext.getStore()||!turnWords);",
+  "  const alecHandoffEnv=()=>({enabled:!singleMode(config)&&config.backups===true,current:pickOf(config.provider,config.model,null),defaultRoute:defaultSpecPick(),chain:chainOrder(),sessionId:session?.id,available:alecHandoffAvailable,limited:alecHandoffLimited,unsafe:alecHandoffUnsafe()});",
+  "  if(retrying&&!resolveProviderHandoff(retrying.ticket,alecHandoffEnv())){retryInfo=null;return say('O fornecedor alternativo deixou de estar disponível ou autorizado. Não repeti o pedido.','concerned');}",
+].join('\n'));
+source = replaceOnce(source, "  const handoff = routeForTurn(turnWords || '(system)');", [
+  "  if(!retrying&&!alecHandoffUnsafe()&&localMissionStatusRequest(turnWords)){",
+  "    try{return say(localMissionStatus(alecMissions().list()));}catch{return say('O estado local das missões está indisponível. Nenhuma operação foi repetida.','concerned');}",
+  "  }",
+  "  let handoff;",
+  "  if(retrying){",
+  "    const next=resolveProviderHandoff(retrying.ticket,alecHandoffEnv());",
+  "    if(!next){retryInfo=null;return say('Não foi possível confirmar a alternativa configurada. Não repeti o pedido.','concerned');}",
+  "    if(next.spec===defaultSpecPick().spec)routeBack();else routeTo(next);",
+  "    handoff=isQuota(retrying.kind)?{reason:'limit',from:retrying.from,untilText:retrying.untilText,fix:retrying.fix}:{reason:'unavailable',from:retrying.from,untilText:retrying.untilText,because:becauseOf(retrying.kind)};",
+  "  }else handoff=routeForTurn(turnWords || '(system)');",
+].join('\n'));
+source = replaceOnce(source, "  desk.started(news);", [
+  "  if(retrying&&(config.provider+':'+config.model!==retrying.ticket.target||!alecHandoffAvailable(pickOf(config.provider,config.model,null))))return say('A alternativa configurada mudou. Não repeti o pedido.','concerned');",
+  "  desk.started(news);",
+].join('\n'));
+source = replaceOnce(source, '      watch.event(e);', '      alecTurnEvidence.observe(e);\n      watch.event(e);');
+source = replaceOnce(source, "if (!singleMode(config) && retryCount < 2 && use.tools===0 && firstFree(chainOrder(), limits).pick) {", [
+  "const ticket=planProviderHandoff({...alecHandoffEnv(),evidence:alecTurnEvidence,kind:lim.kind,retryCount,aborted:controller.signal.aborted||stalled});",
+  "      if(ticket){",
+].join('\n'));
+source = replaceOnce(source, "count: retryCount + 1, fix }", "count: retryCount + 1, fix, ticket }");
+source = replaceOnce(source, "const msg = stalled ? stallMessage() : controller.signal.aborted ? 'Okay, stopping.' : aloud(problem('reply', err, { who: PROVIDER_LABELS[config.provider] }));", [
+  "const msg = stalled ? stallMessage() : controller.signal.aborted ? 'Okay, stopping.' : lim&&!alecTurnEvidence.safeToRetry?'O fornecedor de IA falhou depois de iniciar a resposta ou operações. Não repeti o pedido; verifica o estado das missões e os efeitos antes de retomar.':aloud(problem('reply', err, { who: PROVIDER_LABELS[config.provider] }));",
+].join('\n'));
 const agents = 'alecAgents:alecNativeAgents.snapshot(),';
 source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecCognitiveProfile:alecCognitivePanelData(), alecIntentAliases:alecIntentPanelData(), alecMcpGateway:alecMcpPanelData(), alecGitHubWrite:alecGitHubWriteProfile&&process.env.ALEC_GITHUB_WRITE_ENABLED===\'1\'?{repository:alecGitHubWriteProfile.repository}:null, ' + agents);
 const ipc = "} else if(typeof m.type==='string'&&m.type.startsWith('alec_agents_')){";
@@ -380,6 +417,7 @@ copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(roo
 copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root, 'alec-github-reader.mjs'));
 copyFileSync(new URL('./alec-github-work.mjs', import.meta.url), resolve(root, 'alec-github-work.mjs'));
 copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(root, 'alec-cognitive-profile.mjs'));
+copyFileSync(new URL('./alec-unified-intelligence.mjs', import.meta.url), resolve(root, 'alec-unified-intelligence.mjs'));
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);
 

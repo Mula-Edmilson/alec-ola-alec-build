@@ -167,3 +167,7 @@ Base 9b8b5b5 aprovada. Broker REST delimitado e registo partilhado Normal/Live, 
 ## Continuação — Persistent Cognitive Core
 
 Base 31e6a8a com integração e compilação aprovadas. Índice local persistente, identidade, referências aos registos existentes, experiências verificadas e falhas/efeitos incertos por operação, opt-in e retenção 30 dias. O contexto comum devolve apenas estatísticas limitadas e não autoriza acções; painel local controla partilha e exportação. Cinco testes dirigidos e teste partilhado Normal/Live. CI pendente; sem prova de fornecedor real nem alteração de release.
+
+## Continuação — Unified Intelligence
+
+Base 8bd4ca7 aprovada. Correcção de escopo do contador no tratamento de falhas, política de fallback de uma tentativa com alternativa configurada e capaz, bloqueio depois de eventos de texto ou ferramenta, vinculação a sessão/rota e consulta explícita de checkpoints sem IA. Quatro testes novos submetidos à CI. Não prova fornecedor externo real ou troca do transporte de áudio Live. Sem publicação.
