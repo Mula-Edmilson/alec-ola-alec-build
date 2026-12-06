@@ -155,7 +155,30 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     const { version, rolledBack } = healthy(ctx, id);
     return { id, status: rolledBack ? 'restored' : 'healthy', digest: version.digest };
   }
+  function disable(id) {
+    const ctx = access(id, 'disable');
+    const before = ctx.ledger.inspect();
+    permitted(id, 'disable');
+    ctx.ledger.deactivate();
+    if (before.active || before.pending) audit({ id, action: 'disable', before: before.active?.digest ?? null, after: null });
+    return { id, active: false };
+  }
+  function canObserve(id) {
+    try {
+      const state = access(id, 'observe').ledger.inspect();
+      return state.active !== null && state.pending === null;
+    } catch { return false; }
+  }
+  function observe(id, input) {
+    const ctx = access(id, 'observe');
+    const state = ctx.ledger.inspect();
+    if (!state.active || state.pending || !ctx.check(state.active, true)) fail('transform_observation_unavailable');
+    permitted(id, 'observe');
+    const output = compileTransform(ctx.load(state.active)).run(input);
+    permitted(id, 'observe');
+    return { id, digest: state.active.digest, output };
+  }
   function inspect(id) { return access(id, 'inspect').ledger.inspect(); }
   function list() { return configured().filter(c => authorize(c.id,'inspect') === true).map(c => c.id); }
-  return Object.freeze({ activate, run, repair, maintain, inspect, list });
+  return Object.freeze({ activate, run, repair, maintain, disable, canObserve, observe, inspect, list });
 }

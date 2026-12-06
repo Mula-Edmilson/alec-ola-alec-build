@@ -76,7 +76,7 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 12 | Parcial · execução partilhada e Live controlado |
 | 13 | Bloqueado · dois fornecedores reais e estado verificável |
 | 14 | Parcial · manutenção opt-in de competências restritas com temporizador e rollback em ficheiros reais; falta provar o ciclo no Desktop instalado e proactividade geral. |
-| 15 | Parcial · servidor autenticado em loopback e stdio verificados, incluindo revogação de memória. Exposição e revogação de competência evolutiva no Desktop pendentes. |
+| 15 | Parcial · servidor autenticado, exposição de competências restritas e revogação persistente implementadas; ensaio MCP na nova CI e aceitação Desktop pendentes. |
 | 16 | Parcial · observação de foco UIA |
 | 17 | Bloqueado · migração e recuperação de versões evolutivas |
 | 18 | Parcial · testes Windows e roteiro físico já disponíveis |
@@ -97,3 +97,5 @@ Os módulos `alec-transform-runtime.mjs` e `alec-transform-skills.mjs` acrescent
 ### Continuação — reparação e manutenção restritas
 
 A revisão 6329789 passou [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47673798682) e [compilação Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47673798662). A continuação acrescenta reparação local de um erro estrutural em programas restritos (até 48 variantes, gate independente e ensaio reservado), manutenção periódica opt-in com recuperação de versões corrompidas sem novo pedido, e correcção do campo commit no esquema partilhado de missões GitHub MCP. 14/14 testes locais passaram em Linux/Node 22.16.0. A CI Windows contém os testes adicionais; a aceitação instalada continua aberta. Não substitui a sandbox de SO, geração autónoma por modelo real, auto-heal de código geral, protecção do Trust Kernel, nem os outros gates da missão.
+
+A continuação acrescenta a revogação persistente de competências restritas e a exposição de ferramentas puras no servidor MCP nativo, sujeitas à lista explícita do host e ao estado activo. O acesso remoto não provoca activação nem rollback; a execução falha perante corrupção. 15/15 testes locais do runtime, reparação e armazenamento passaram, incluindo revogação e observação sem efeitos. Acrescentado ensaio de cliente MCP HTTP real à CI existente; a respectiva conclusão e a aceitação instalada ainda não foram verificadas.

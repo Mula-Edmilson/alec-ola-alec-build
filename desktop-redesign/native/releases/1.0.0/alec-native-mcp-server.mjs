@@ -41,6 +41,25 @@ export function createNativeMcpReadTools({ getWindowsOperations, getMemory, allo
   ];
 }
 
+// Pure transformations only. Host approves the exact tool names and active versions.
+export function createNativeMcpTransformTools({ ids, getStore }) {
+  if (!Array.isArray(ids) || ids.length > 16 || typeof getStore !== 'function') throw Error('invalid_native_transform_scope');
+  const eligible = [...new Set(ids)].filter(id => typeof id === 'string' && /^[a-z][a-z0-9_]{0,37}$/u.test(id));
+  return eligible.map(id => ({
+    name: 'transform_' + id,
+    description: 'Apply one approved pure data transformation to caller-provided JSON records; no file, network or process access.',
+    schema: z.object({ input: z.string().max(8192) }).strict(),
+    execute: ({input}, signal) => {
+      signal?.throwIfAborted();
+      if (Buffer.byteLength(input) > 8192) throw Error('native_transform_input_limit');
+      const result = getStore().observe(id,input);
+      if (Buffer.byteLength(result.output) > 16000) throw Error('native_transform_output_limit');
+      signal?.throwIfAborted();
+      return result;
+    },
+  }));
+}
+
 export function createNativeMcpEndpoint({ tools, authorize, audit = () => {} }) {
   const names = new Set();
   for (const tool of tools) {

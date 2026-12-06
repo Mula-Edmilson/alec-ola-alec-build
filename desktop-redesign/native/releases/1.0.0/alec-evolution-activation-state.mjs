@@ -99,6 +99,12 @@ export function createEvolutionActivationState({ file, verifyVersion, verifyTria
     verify(state.previous);
     return write(state, { active: state.previous, previous: null, pending: null });
   }
+  // Explicit trusted-host revocation: do not load or verify the revoked code.
+  function deactivate() {
+    const state = read();
+    if (!state.active && !state.pending) return structuredClone(state);
+    return write(state, { active: null, previous: null, pending: null });
+  }
   function stable() { const state = read(); verify(state.active); return structuredClone(state.active); }
-  return Object.freeze({ inspect: () => structuredClone(read()), stable, begin, confirm, recoverInterrupted, rollback });
+  return Object.freeze({ inspect: () => structuredClone(read()), stable, begin, confirm, recoverInterrupted, rollback, deactivate });
 }

@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import * as z from 'zod/v4';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { createNativeMcpEndpoint, createNativeMcpReadTools } from '../alec-native-mcp-server.mjs';
+import { createNativeMcpEndpoint, createNativeMcpReadTools, createNativeMcpTransformTools } from '../alec-native-mcp-server.mjs';
+import { createTransformSkills } from '../alec-transform-skills.mjs';
 import { createMemory } from '../alec-adaptive-memory.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 
@@ -116,5 +117,44 @@ test('Native MCP memory scope excludes unshared and revoked entries from a real 
     await client.close();
     await listener.close();
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a real authenticated MCP client discovers a newly active restricted skill and cannot call it after revocation', async () => {
+  const directory=await mkdtemp(path.join(os.tmpdir(),'alec-native-transform-'));
+  const secret=randomBytes(32).toString('base64url');
+  const example=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
+  const spec={id:'clean',gate:[example(' a ','a'),example('b ','b')],trial:[example(' c','c'),example('d ','d')]};
+  const source=JSON.stringify({version:1,columns:[{name:'name',expr:{op:'trim',arg:{op:'field',name:'name'}}}]});
+  const store=createTransformSkills({root:directory,getContracts:()=>[spec],authorize:()=>true});
+  const endpoint=createNativeMcpEndpoint({
+    tools:createNativeMcpTransformTools({ids:['clean','unapproved'],getStore:()=>store}),
+    authorize:name=>name==='transform_clean'&&store.canObserve('clean'),
+  });
+  const listener=await endpoint.listen({port:0,secret});
+  const connect=async()=>{
+    const client=new Client({name:'native-transform-test',version:'1.0.0'});
+    await client.connect(new StreamableHTTPClientTransport(new URL(listener.url),{requestInit:{headers:{authorization:'Bearer '+secret}}}));
+    return client;
+  };
+  let client;
+  try {
+    assert.equal((await fetch(listener.url)).status,401);
+    client=await connect();assert.deepEqual((await client.listTools()).tools,[]);
+    await client.close();client=null;
+    const active=store.activate('clean',source);
+    client=await connect();
+    assert.deepEqual((await client.listTools()).tools.map(t=>t.name),['transform_clean']);
+    const call=()=>client.callTool({name:'transform_clean',arguments:{input:'[{"name":" Mula "}]'}});
+    const receipt=await call();assert.equal(receipt.isError||false,false);
+    assert.deepEqual(JSON.parse(receipt.content[0].text),{id:'clean',digest:active.digest,output:'[{"name":"Mula"}]'});
+    store.disable('clean');
+    assert.equal((await call().catch(()=>({isError:true}))).isError,true);
+    await client.close();client=null;
+    client=await connect();assert.deepEqual((await client.listTools()).tools,[]);
+  } finally {
+    if(client)await client.close();
+    await listener.close();
+    await rm(directory,{recursive:true,force:true});
   }
 });

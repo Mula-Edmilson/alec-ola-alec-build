@@ -153,9 +153,10 @@ function alecMaybeStartNativeMcp() {
   delete process.env.ALEC_NATIVE_MCP_SESSION_SECRET;
   const allowed = new Set((process.env.ALEC_NATIVE_MCP_TOOLS ?? '').split(','));
   const endpoint = createNativeMcpEndpoint({
-    authorize: name => allowed.has(name) && alecMissionAuthorized(),
+    authorize: name => allowed.has(name) && alecMissionAuthorized() && (!name.startsWith('transform_')||alecTransformSkills().canObserve(name.slice(10))),
     audit: event => logLine('alec_native_mcp', event),
     tools: [
+      ...createNativeMcpTransformTools({ids:alecTransformContractsAtStartup.map(c=>c.id),getStore:alecTransformSkills}),
       ...createNativeMcpReadTools({ getWindowsOperations:alecMissionOperations, getMemory:alecMemory,
         allowedMemoryIds:(process.env.ALEC_NATIVE_MCP_MEMORY_IDS ?? '').split(',') }),
       {
@@ -329,13 +330,19 @@ function alecCognitiveToolList() {
   });
   if(alecTransformContractsAtStartup.length)alecCognitiveTools.push({
     name:'alec_transform_skill',
-    description:'Manage approved pure JSON data transformations. List configured contract IDs, inspect version state, activate a generated restricted JSON program after the independent host gate and local authorization, repair a defective restricted program with a bounded local search before activation, or run an active version on supplied flat JSON records. Programs have no I/O, arbitrary JavaScript, external dependencies or operating-system access. Version 1 source is a JSON object with columns [{name,expr}]. Expression operations: field(name), literal(value), trim/lower/upper/number(arg), concat(args), equal(left,right), choose(when,yes,no). Every expression uses an op property. Never invent a contract or claim successful execution when the gate rejects.',
-    parameters:z.object({action:z.enum(['list','inspect','activate','repair','run']),id:z.string().max(48).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
+    description:'Manage approved pure JSON data transformations. List configured contract IDs, inspect version state, activate a generated restricted JSON program after the independent host gate and local authorization, repair a defective restricted program with a bounded local search before activation, or run an active version on supplied flat JSON records. Programs have no I/O, arbitrary JavaScript, external dependencies or operating-system access. Version 1 source is a JSON object with columns [{name,expr}]. Expression operations: field(name), literal(value), trim/lower/upper/number(arg), concat(args), equal(left,right), choose(when,yes,no). Every expression uses an op property. Disable an active skill to revoke its use including native MCP calls. Never invent a contract or claim successful execution when the gate rejects.',
+    parameters:z.object({action:z.enum(['list','inspect','activate','repair','disable','run']),id:z.string().max(48).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
     execute:async({action,id,source,input},ctx)=>{
       if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||ctx?.signal?.aborted)throw Error('transform_not_authorized');
       const store=alecTransformSkills();
       if(action==='list')return {status:'observed',contracts:store.list()};
       if(action==='inspect')return {status:'observed',state:store.inspect(id)};
+      if(action==='disable'){
+        if(!store.list().includes(id))throw Error('transform_contract_not_approved');
+        await alecExtensionPermission('Revogar competência restrita',{id},ctx?.signal);
+        if(ctx?.signal?.aborted)throw Error('cancelled');
+        return {status:'observed',...store.disable(id)};
+      }
       if(action==='activate'||action==='repair'){
         if(!store.list().includes(id)||typeof source!=='string')throw Error('transform_contract_not_approved');
         await alecExtensionPermission('Autorizar activação da competência restrita',{id},ctx?.signal);

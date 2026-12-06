@@ -90,3 +90,21 @@ test('maintenance recovers a corrupt active version without a user invocation; d
   assert.equal(f.open().run('clean','[{"name":"Y"}]').output,'[{"name":"Y"}]');
   assert.equal(monitor.tick().status,'healthy');assert.equal(events.length,1);
 });
+
+test('read-only observation never activates or rolls back; revocation persists', t=>{
+  const f=fixture(t),store=f.open();
+  assert.equal(store.canObserve('clean'),false);
+  assert.throws(()=>store.observe('clean','[]'),/observation_unavailable/);
+  const a=store.activate('clean',v1),b=store.activate('clean',v2);
+  assert.equal(store.canObserve('clean'),true);
+  assert.deepEqual(store.observe('clean','[{"name":" Mula "}]'),{id:'clean',digest:b.digest,output:'[{"name":"MULA"}]'});
+  writeFileSync(join(f.storeRoot,'clean',b.digest+'.json'),'corrupt');
+  assert.throws(()=>store.observe('clean','[]'),/observation_unavailable/);
+  assert.equal(store.inspect('clean').active.digest,b.digest);
+  store.disable('clean');assert.equal(f.open().canObserve('clean'),false);
+  assert.throws(()=>f.open().observe('clean','[]'),/observation_unavailable/);
+  assert.equal(store.activate('clean',v1).digest,a.digest);
+  assert.equal(store.canObserve('clean'),true);
+  f.enable(false);assert.equal(store.canObserve('clean'),false);
+  assert.throws(()=>store.observe('clean','[]'),/not_authorized/);
+});

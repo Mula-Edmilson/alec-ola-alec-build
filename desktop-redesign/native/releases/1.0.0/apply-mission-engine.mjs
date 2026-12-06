@@ -25,7 +25,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
   "import { createWindowsMcpCredentialStore } from './alec-mcp-credential.mjs';\n" +
-  "import { createNativeMcpEndpoint, createNativeMcpReadTools } from './alec-native-mcp-server.mjs';\n" +
+  "import { createNativeMcpEndpoint, createNativeMcpReadTools, createNativeMcpTransformTools } from './alec-native-mcp-server.mjs';\n" +
   "import { createPlaywrightMcpObserver } from './alec-playwright-mcp.mjs';\n" +
   "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
   "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +

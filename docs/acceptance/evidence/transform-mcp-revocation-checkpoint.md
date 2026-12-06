@@ -1,0 +1,7 @@
+# Checkpoint — exposição MCP de competências restritas
+
+Base e86a78905da71ae7dfe1b4254b07fde6e1051dd4. 15/15 testes locais em Linux Node 22.16.0: `node --test desktop-redesign/native/releases/1.0.0/alec-transform-runtime.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-skills.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-repair.test.mjs`. A prova de observação usa dados e ficheiros reais, uma versão corrompida (rejeitada sem rollback), revogação persistente, reactivação após novo gate e negação de autorização.
+
+O servidor nativo HTTP existente pode expor uma competência restrita com nome transform_<id> (ID de até 38 caracteres), apenas se o host tiver aprovado o nome exacto na lista ALEC_NATIVE_MCP_TOOLS e se o contrato local estiver activo. A operação recebe registos JSON, não caminhos, comandos ou credenciais. A revogação pela ferramenta local desactiva o ponteiro; os artefactos históricos permanecem. A invocação não faz rollback, gravações ou activação. A autenticação e limites do endpoint permanecem.
+
+Foi acrescentado um teste real do cliente MCP SDK (HTTP loopback autenticado, descoberta antes/depois da activação, chamada, revogação persistente e recusa posterior) à suite Windows existente. Ainda não executado localmente devido à falta das dependências SDK no ambiente; a CI é a prova desse percurso. Não satisfaz sozinho o cenário 15 no Desktop instalado nem o requisito de geração por modelo real, isolamento OS ou autocorrecção geral. Não se declara nenhum gate final aprovado.
