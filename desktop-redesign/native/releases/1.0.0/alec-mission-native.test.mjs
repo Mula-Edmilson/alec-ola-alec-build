@@ -51,7 +51,7 @@ test('same mission verifies a real local file through the Normal and Live native
     await writeFile(contractsFile,JSON.stringify({version:1,contracts:[{id:'clean',training:[fixture(' Ana ','ANA'),fixture(' b ','B')],gate:[fixture(' c ','C'),fixture('d ','D')],trial:[fixture(' é ','É'),fixture(' f ','F')]}]}));
     const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary }; }');
-    const scope = { process: {platform:process.platform,env:{ALEC_TRANSFORM_CONTRACTS_FILE:contractsFile}}, alecContext: { getStore: () => undefined }, config: { allowActions: true },
+    const scope = { process: {platform:process.platform,env:{ALEC_TRANSFORM_CONTRACTS_FILE:contractsFile,ALEC_TRANSFORM_MODEL_FORGE:'1'}}, alecContext: { getStore: () => undefined }, config: { allowActions: true },
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
       createTransformSkills, readTransformContracts, logLine:()=>{}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async () => {},
@@ -93,6 +93,19 @@ test('same mission verifies a real local file through the Normal and Live native
       const skillResult=JSON.parse(sharedSkill.result.output);
       assert.equal(skillResult.output,'[{"name":"MULA"}]');
       assert.equal(skillResult.digest,createdSkill.digest);
+      live.beginObjective();
+      // A supplied candidate exercises the active-provider tool protocol. No
+      // remote model call is claimed in this credential-free acceptance.
+      const modelRequest=await forge.execute({action:'forge_model_prepare',id:'clean'},{...ctx,toolCallId:'normal-model-prepare'});
+      assert.equal(modelRequest.training.length,2);
+      assert.equal(Object.hasOwn(modelRequest,'gate'),false);
+      assert.equal(Object.hasOwn(modelRequest,'trial'),false);
+      const source=JSON.stringify({version:1,columns:[{name:'name',expr:{op:'trim',arg:{op:'upper',arg:{op:'field',name:'name'}}}}]});
+      const modelSubmission=await live.call({id:'live-model-submit',name:'alec_transform_skill',args:{action:'forge_model_submit',id:'clean',ticket:modelRequest.ticket,source}});
+      assert.equal(modelSubmission.status,'native_result');
+      const accepted=JSON.parse(modelSubmission.result.output);
+      assert.equal(accepted.generationMethod,'model_candidate');
+      assert.equal(accepted.changed,true);
       live.beginObjective();
       async function complete(id) {
         for (let attempt = 0; attempt < 50; attempt++) {

@@ -10,7 +10,7 @@ const example=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:
 const contract={id:'clean',training:[example(' Ana ','ANA'),example(' b ','B')],gate:[example(' c ','C'),example('d ','D')],trial:[example(' é ','É'),example(' f ','F')]};
 const sandbox=createWindowsTransformSandbox({helper,root:join(root,'jobs'),diagnostic:event=>console.error('sandbox diagnostic',JSON.stringify(event))});
 let allowed=true;
-const open=()=>createTransformSkills({root:join(root,'skills'),getContracts:()=>[contract],authorize:()=>allowed,sandbox});
+const open=()=>createTransformSkills({root:join(root,'skills'),getContracts:()=>[contract],authorize:()=>allowed,sandbox,modelForgeEnabled:()=>true});
 const initial=open();
 const activated=await initial.forge('clean');
 assert.equal(activated.generated,true);assert.equal(activated.isolation,'windows_appcontainer');
@@ -28,5 +28,13 @@ const broken=createTransformSkills({root:join(root,'skills'),getContracts:()=>[c
 await assert.rejects(broken.run('clean','[{"name":" x "}]'),/sandbox_unavailable_or_failed/);
 await assert.rejects(broken.forge('clean'),/sandbox_unavailable_or_failed/);
 assert.deepEqual(restarted.inspect('clean'),before);
+const ticket=restarted.prepareModelForge('clean');
+assert.equal(ticket.training.length,2);assert.equal(Object.hasOwn(ticket,'gate'),false);
+const source=JSON.stringify({version:1,columns:[{name:'name',expr:{op:'trim',arg:{op:'upper',arg:{op:'field',name:'name'}}}}]});
+const model=await restarted.submitModelForge('clean',ticket.ticket,source);
+assert.equal(model.generationMethod,'model_candidate');
+assert.equal(model.isolation,'windows_appcontainer');assert.equal(model.changed,true);
+assert.equal((await open().run('clean','[{"name":" y "}]')).output,'[{"name":"Y"}]');
+await assert.rejects(restarted.submitModelForge('clean',ticket.ticket,source),/ticket_invalid/);
 allowed=false;await assert.rejects(restarted.run('clean','[]'),/not_authorized/);
 console.log('PASS: actual generated skill validated and reused through the native Windows OS boundary; unavailable sandbox and revocation fail closed.');

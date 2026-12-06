@@ -151,3 +151,7 @@ O candidato `4012b6d` passou a validação Windows x64 e os 40 testes nativos de
 ## Continuação — Skill Forge local
 
 Base 9e1b8b0: integração e compilação Windows aprovadas. Síntese autónoma delimitada a partir de exemplos de aprendizagem, com gate e ensaio reservado independentes, persistência, integração no registo comum e regressões acrescentadas. Três testes locais do gerador passaram. A CI verificará armazenamento e registo Normal/Live; os critérios formais continuam abertos. Próximo passo: isolamento efectivo Windows do código geral e geração por fornecedor real, sem permitir que o runtime modifique os verificadores ou o Trust Kernel. Não foi alterado o canal de release.
+
+## Continuação — geração pelo modelo activo
+
+Base e6e48ad: sandbox integrada, CI e compilação Windows aprovadas. Novo protocolo de proposta pelo modelo activo com treino autorizado, ticket volátil de utilização única, controlo de expiração, revogação e versão. Aceitação com candidato fornecido em CI, sem alegar chamada real a fornecedor. Código geral continua em quarentena. Sem publicação.

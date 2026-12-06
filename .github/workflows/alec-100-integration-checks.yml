@@ -31,7 +31,7 @@ jobs:
       - name: Verify persistent evolution activation and rollback state
         run: node --test desktop-redesign/native/releases/1.0.0/alec-evolution-activation-state.test.mjs
       - name: Verify bounded generated data programs
-        run: node --test desktop-redesign/native/releases/1.0.0/alec-transform-runtime.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-skills.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-repair.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-forge.test.mjs
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-transform-runtime.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-skills.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-repair.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-forge.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-model-forge.test.mjs
       - name: Verify the generated Windows source against the pinned 0.8.5 base
         shell: bash
         run: |

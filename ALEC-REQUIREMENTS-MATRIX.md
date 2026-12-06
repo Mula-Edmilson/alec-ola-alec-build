@@ -63,8 +63,8 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | ID | Estado e dependência |
 | --- | --- |
 | 01 | Parcial · detecção de operações desconhecidas |
-| 02 | Parcial · síntese local delimitada de código declarativo a partir de exemplos de aprendizagem separados; geração por modelo real e testes autónomos gerais ainda por demonstrar. |
-| 03 | Parcial · prova fixa AppContainer/Job Object aprovada em Windows (a3834c6); integração do executor restrito e empacotamento submetidos a nova CI. Código geral e aceitação Desktop ainda pendentes. |
+| 02 | Parcial · síntese local delimitada e protocolo de geração pelo modelo activo nos registos Normal/Live, com dados autorizados, ticket único e gate reservado; ensaio com fornecedor real e testes autónomos gerais ainda pendentes. |
+| 03 | Parcial · prova fixa e ciclo de geração/execução restrita com isolamento real aprovados em Windows (e6e48ad); compilação e presença dos recursos na instalação verificadas. Código geral e aceitação Desktop ainda pendentes. |
 | 04 | Parcial · gate de receitas declarativas |
 | 05 | Parcial · replay de capacidades pré-existentes |
 | 06 | Parcial · geração local e persistência de competências restritas implementadas; prova da reutilização no Desktop após reinício pendente. |
@@ -107,3 +107,7 @@ A revisão 9e1b8b0 passou a [integração Windows](https://github.com/Mula-Edmil
 ### Integração do isolamento Windows
 
 A [prova de fronteira fixa](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47687268855) e a [compilação Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47687268828) passaram na revisão a3834c6. Esta continuação reutiliza a fronteira nativa para executar a linguagem restrita no Node empacotado, compara resultados no host e exige verificação antes de activar ou devolver resultados. A prova E2E standard e o empacotamento aguardam CI. Não executa JavaScript arbitrário, não prova o cenário 03 completo nem a integridade externa do Trust Kernel. Todos os critérios anteriores permanecem obrigatórios.
+
+### Geração pelo modelo activo — continuação
+
+A revisão e6e48ad passou [sandbox integrada](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47691115882), [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47691115907) e [compilação Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47691115829). A nova revisão permite o modelo activo propor código declarativo por duas operações do registo partilhado, com consentimento explícito para enviar apenas exemplos de treino ao modelo. O host mantém os casos reservados e aplica a sandbox existente antes da activação. A CI inclui testes de proposta fornecida, não uma chamada a um fornecedor externo; a aprovação integral permanece pendente.
