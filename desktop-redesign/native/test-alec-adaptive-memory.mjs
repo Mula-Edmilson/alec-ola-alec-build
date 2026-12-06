@@ -52,3 +52,29 @@ test('retention preserves old profiles by default and removes expired entries fr
   now += 365 * 86_400_000;
   assert.equal(createMemory(file, { clock }).snapshot().entries.length, 1);
 }));
+
+test('memory provenance survives restart and correction awaits fresh approval', () => lab(file => {
+  let now = 1000;
+  const config = { clock: () => now };
+  let mem = createMemory(file, config);
+  mem.propose('project', 'Resolve usa React', 'voice_request');
+  const { id } = mem.snapshot().entries[0];
+  assert.deepEqual(mem.snapshot().entries[0].provenance, { source: 'voice_request', createdAt: 1000 });
+  now = 2000;
+  mem.review(id, 'approved');
+  mem = createMemory(file, config);
+  assert.deepEqual(mem.snapshot().entries[0].provenance,
+    { source: 'voice_request', createdAt: 1000, reviewedAt: 2000 });
+  assert.doesNotMatch(mem.context('Resolve', { provider: 'local' }), /voice_request|reviewedAt/);
+  assert.throws(() => mem.propose('project', 'Outro projecto usa React', 'model'), /Origem/);
+  now = 3000;
+  mem.correct(id, 'Resolve usa Svelte');
+  assert.deepEqual(mem.snapshot().entries[0].provenance, { source: 'panel', createdAt: 3000 });
+  assert.equal(mem.context('Resolve', { provider: 'local' }), '');
+  mem.propose('project', 'AERION usa mapas', 'typed_request');
+  mem.propose('note', 'Legacy entry');
+  mem = createMemory(file, config);
+  assert.equal(mem.snapshot().problem, '');
+  assert.equal(mem.snapshot().entries[1].provenance.source, 'typed_request');
+  assert.equal(mem.snapshot().entries[2].provenance, undefined);
+}));

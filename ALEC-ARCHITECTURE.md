@@ -47,3 +47,5 @@ Na revisão de DOCX, o motor autoriza a leitura do documento e consulta o modelo
 O motor aceita até duas verificações independentes de cada vez quando a operação declara explicitamente que a leitura pode correr em paralelo. O lote só inclui etapas prontas e consecutivas. As verificações de janelas e de conteúdo de ficheiros de texto usam esse percurso. As etapas com efeito ficam em série. Os resultados do lote são gravados juntos no checkpoint v1 antes de iniciar qualquer dependente. As leituras que estavam em curso na altura de um encerramento voltam a pendentes ao carregar o checkpoint.
 
 O catálogo Windows consulta os App Paths da máquina e do utilizador activo. A resolução só usa um nome inequívoco após confirmar o executável no disco. Registos com o mesmo nome para caminhos diferentes ficam ambíguos.
+
+A proveniência das novas memórias é opcional no formato v1 e identifica o painel, o pedido escrito ou o pedido por voz no modo normal. O painel mostra a origem e exporta-a com as datas de criação e aprovação. O contexto enviado aos fornecedores continua limitado às categorias e ao texto das memórias aprovadas.

@@ -8,6 +8,21 @@ const CATEGORIES=['preference','project','identity','note'];
 const MAX=100, MAX_TEXT=240;
 const DAY_MS = 86_400_000;
 const RETENTION_DAYS = [0, 30, 90, 365];
+const MEMORY_SOURCES = ['panel', 'typed_request', 'voice_request'];
+
+function validateProvenance(value) {
+  if (value === undefined) return {};
+  if (!value || !MEMORY_SOURCES.includes(value.source) ||
+      !Number.isSafeInteger(value.createdAt) || value.createdAt < 0 ||
+      (value.reviewedAt !== undefined && (!Number.isSafeInteger(value.reviewedAt) || value.reviewedAt < value.createdAt))) {
+    throw Error('Origem da memória inválida.');
+  }
+  return { provenance: {
+    source: value.source,
+    createdAt: value.createdAt,
+    ...(value.reviewedAt === undefined ? {} : { reviewedAt: value.reviewedAt }),
+  } };
+}
 const secret=/(?:password|palavra.passe|senha|api.?key|chave.?api|access.?token|private.?key|segredo|cart[aã]o banc[aá]rio|sk-[a-z0-9_-]{10,}|Bearer\s+\S+|-----BEGIN |[a-z0-9_-]{40,})/i;
 const clean=s=>typeof s==='string'?s.trim().replace(/\s+/g,' '):'';
 const words=s=>new Set(clean(s).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]);
@@ -18,7 +33,7 @@ function validate(v){if(!v||v.version!==1||typeof v.cloud!=='boolean'||!Array.is
  if (!RETENTION_DAYS.includes(retentionDays)) throw Error('Retenção inválida.');
  const ids=new Set();return {version:1,traits:normalizeTraits(v.traits),cloud:v.cloud,retentionDays,entries:v.entries.map(e=>{if(!e||typeof e.id!=='string'||!/^[a-f0-9-]{36}$/.test(e.id)||ids.has(e.id)||!CATEGORIES.includes(e.category)||!['pending','approved','disabled'].includes(e.status))throw Error('Registo inválido.');ids.add(e.id);
   if (retentionDays && (!Number.isSafeInteger(e.expiresAt) || e.expiresAt < 1)) throw Error('Validade da memória inválida.');
-  return {id:e.id,category:e.category,status:e.status,text:safeText(e.text), ...(retentionDays ? {expiresAt:e.expiresAt} : {})};})};}
+  return {id:e.id,category:e.category,status:e.status,text:safeText(e.text), ...validateProvenance(e.provenance), ...(retentionDays ? {expiresAt:e.expiresAt} : {})};})};}
 export function createMemory(file, { clock = Date.now } = {}) {
  let state,problem='';
  try{if(fs.existsSync(file)){if(fs.statSync(file).size>150000)throw Error('Limite de memória.');state=validate(JSON.parse(fs.readFileSync(file,'utf8')));}else state=defaults();}catch{state=defaults();problem='Não foi possível ler a memória. O ficheiro original foi preservado; alterações bloqueadas.';}
@@ -47,7 +62,19 @@ export function createMemory(file, { clock = Date.now } = {}) {
   },
   setTraits(v){return commit({...state,traits:normalizeTraits(v)});},
   setCloud(v){if(typeof v!=='boolean')throw Error('Opção inválida.');return commit({...state,cloud:v});},
-  propose(category,text){if(!CATEGORIES.includes(category))throw Error('Categoria inválida.');text=safeText(text);const entries=expireEntries();if(entries.some(e=>e.category===category&&e.text.toLowerCase()===text.toLowerCase()))return snapshot();if(entries.length>=MAX)throw Error('Limite de 100 memórias; elimina uma antes de acrescentar.');return commit({...state,entries:[...entries,{id:randomUUID(),category,text,status:'pending',expiresAt:clock()+state.retentionDays*DAY_MS}]});},
+  propose(category, text, source) {
+   if (!CATEGORIES.includes(category)) throw Error('Categoria inválida.');
+   if (source !== undefined && !MEMORY_SOURCES.includes(source)) throw Error('Origem da memória inválida.');
+   text = safeText(text);
+   const entries = expireEntries();
+   if (entries.some(entry => entry.category === category && entry.text.toLowerCase() === text.toLowerCase())) return snapshot();
+   if (entries.length >= MAX) throw Error('Limite de 100 memórias; elimina uma antes de acrescentar.');
+   const now = clock();
+   return commit({ ...state, entries: [...entries, {
+    id: randomUUID(), category, text, status: 'pending', expiresAt: now + state.retentionDays * DAY_MS,
+    ...(source ? { provenance: { source, createdAt: now } } : {}),
+   }] });
+  },
   correct(id, text) {
    const entries = expireEntries();
    const old = entries.find(entry => entry.id === id);
@@ -57,11 +84,29 @@ export function createMemory(file, { clock = Date.now } = {}) {
    if (entries.some(entry => entry.id !== id && entry.category === old.category && entry.text.toLowerCase() === text.toLowerCase())) {
     throw Error('Já existe uma memória com esse conteúdo.');
    }
+   const now = clock();
+   const provenance = old.provenance ? { source: 'panel', createdAt: Math.max(now, old.provenance.createdAt) } : undefined;
    return commit({ ...state, entries: entries.map(entry => entry.id === id
-    ? { ...entry, text, status: 'pending', expiresAt: clock() + state.retentionDays * DAY_MS }
+    ? { ...entry, text, status: 'pending', expiresAt: now + state.retentionDays * DAY_MS, provenance }
     : entry) });
   },
-  review(id,action){const entries=expireEntries();if(!['approved','disabled','delete'].includes(action)||!entries.some(e=>e.id===id))throw Error('Memória inexistente ou acção inválida.');return commit({...state,entries:action==='delete'?entries.filter(e=>e.id!==id):entries.map(e=>e.id===id?{...e,status:action}:e)});},
+  review(id, action) {
+   const entries = expireEntries();
+   if (!['approved', 'disabled', 'delete'].includes(action) || !entries.some(entry => entry.id === id)) {
+    throw Error('Memória inexistente ou acção inválida.');
+   }
+   if (action === 'delete') return commit({ ...state, entries: entries.filter(entry => entry.id !== id) });
+   const now = clock();
+   return commit({ ...state, entries: entries.map(entry => {
+    if (entry.id !== id) return entry;
+    const provenance = entry.provenance && {
+     source: entry.provenance.source,
+     createdAt: entry.provenance.createdAt,
+     ...(action === 'approved' ? { reviewedAt: Math.max(now, entry.provenance.createdAt) } : {}),
+    };
+    return { ...entry, status: action, provenance };
+   }) });
+  },
   context(query,{provider,remote=false,cc=false}={}){
    if(problem||remote||cc||!clean(query)||(provider!=='local'&&!state.cloud))return '';
    const q=words(query);

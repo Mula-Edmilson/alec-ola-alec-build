@@ -41,6 +41,12 @@ let updated = replaceOnce(source, importAnchor,
   "import { localIntent, runLocalIntent, localIntentMessage } from './alec-local-intent.mjs';\n" +
   'import {operationEvidence,createReliableRegistry,restrictedConversationRequest,');
 updated = replaceOnce(updated, promptAnchor, guard + promptAnchor);
+updated = replaceOnce(updated,
+  "alecMemory().propose(p.category,p.text);",
+  "alecMemory().propose(p.category,p.text,byVoice?'voice_request':'typed_request');");
+updated = replaceOnce(updated,
+  "mem.propose(m.category,m.text);",
+  "mem.propose(m.category,m.text,'panel');");
 const memoryReview = "else if(m.type==='alec_adaptive_review')mem.review(m.id,m.action);";
 updated = replaceOnce(updated, memoryReview, memoryReview +
   "else if(m.type==='alec_adaptive_correct')mem.correct(m.id,m.text);" +
@@ -51,7 +57,9 @@ const memoryList = "const list=el('div',{className:'alec-memory-list'});";
 panelSource = replaceOnce(panelSource, memoryList, memoryList +
   "\n    let editingMemory = null;");
 const memoryRow = "el('p',{textContent:e.text}),el('div',{className:'row-btns'},btn(e.status==='approved'";
-panelSource = replaceOnce(panelSource, memoryRow, `editingMemory===e.id ? editMemory(e) : el('p',{textContent:e.text}),el('div',{className:'row-btns'},
+panelSource = replaceOnce(panelSource, memoryRow, `editingMemory===e.id ? editMemory(e) : el('p',{textContent:e.text}),
+      el('small',{textContent:({panel:'Painel local',typed_request:'Pedido escrito',voice_request:'Pedido por voz'})[e.provenance?.source]||'Origem por registar'}),
+      el('div',{className:'row-btns'},
       btn('Corrigir',()=>{editingMemory=e.id;renderList();list.querySelector('textarea')?.focus();},{disabled:blocked}),
       btn(e.status==='approved'`);
 const memorySearch = "el('input',{type:'search',value:alecMemoryFilter,";

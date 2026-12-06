@@ -24,3 +24,5 @@
 - A missão documental procura uma correspondência exacta numa pasta autorizada e resume até seis páginas de PDF textual. OCR continua pendente. A abertura no Word exige autorização e prova do caminho completo numa janela visível. Falta o ensaio positivo numa sessão Windows com o Word instalado e acessível pelo mecanismo de automação.
 
 - As verificações de janelas e de conteúdo de ficheiros de texto podem correr em pares. A validação local de pausa, falha parcial e cancelamento do lote usa adaptadores controlados. Falta o ensaio interactivo no Desktop instalado.
+
+- As memórias antigas podem ter origem desconhecida. A proveniência das novas entradas abrange o painel e pedidos explícitos do modo normal. A memória dos eventos de missão e a resolução automática de contradições continuam pendentes.
