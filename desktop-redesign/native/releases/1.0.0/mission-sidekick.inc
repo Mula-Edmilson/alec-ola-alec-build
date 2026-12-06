@@ -13,6 +13,11 @@ function alecMcpPanelData(){
   try{return {servers:alecMcpGateway().list()};}
   catch{return {servers:[],unavailable:true};}
 }
+const alecPlaywrightProfileAtStartup={
+  cli:process.env.ALEC_PLAYWRIGHT_MCP_CLI,browser:process.env.ALEC_PLAYWRIGHT_MCP_BROWSER,
+  page:process.env.ALEC_PLAYWRIGHT_MCP_PAGE,
+};
+let alecPlaywrightObserver;
 const alecGitHubReposAtStartup=process.env.ALEC_APPROVED_GITHUB_REPOS;
 let alecGitHubReader;
 const alecInstalledApps=createApplicationCatalog();
@@ -290,6 +295,19 @@ function alecCognitiveToolList() {
     execute: async ({ server, tool }, ctx) => {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
       return { status: 'observed', ...await alecMcpGateway().readReceipt(server, tool, ctx?.signal) };
+    },
+  });
+  if (Object.values(alecPlaywrightProfileAtStartup).every(Boolean)) alecCognitiveTools.push({
+    name: 'alec_playwright_mcp_observe',
+    description: 'Read a snapshot of the single locally approved loopback page through Microsoft Playwright MCP and return its evidence digest.',
+    parameters: z.object({}).strict(),
+    execute: async (_, ctx) => {
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      alecPlaywrightObserver??=createPlaywrightMcpObserver(alecPlaywrightProfileAtStartup);
+      const {server,sha256}=await alecPlaywrightObserver.observe(ctx?.signal);
+      if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
+      logLine('alec_playwright_mcp',{status:'observed',sha256});
+      return {status:'observed',server,sha256};
     },
   });
   if (alecGitHubReposAtStartup) alecCognitiveTools.push({

@@ -1,0 +1,20 @@
+import { isAbsolute } from 'node:path';
+import { createApprovedMcpClient } from './alec-mcp-client.mjs';
+
+export function createPlaywrightMcpObserver({ cli, browser, page }) {
+  if (typeof cli !== 'string' || !isAbsolute(cli) || typeof browser !== 'string' || !isAbsolute(browser) ||
+      typeof page !== 'string' || page.length > 400) throw Error('invalid_playwright_mcp_profile');
+  const url = new URL(page);
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port ||
+      url.username || url.password || url.hash || url.search) throw Error('invalid_playwright_mcp_page');
+  const client = createApprovedMcpClient({
+    id: 'playwright', transport: 'stdio', command: process.execPath,
+    args: [cli, '--headless', '--isolated', '--browser', 'msedge', '--executable-path', browser,
+      '--allowed-origins', url.origin],
+    readTools: ['browser_navigate', 'browser_snapshot'],
+  });
+  return Object.freeze({
+    discover: signal => client.discover(signal),
+    observe: signal => client.observePlaywrightPage(url.href, signal),
+  });
+}

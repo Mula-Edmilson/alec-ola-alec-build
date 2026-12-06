@@ -52,6 +52,23 @@ jobs:
           ALEC_GITHUB_REST_ACCEPTANCE: '1'
           GITHUB_TOKEN: ${{ github.token }}
         run: node --test upstream/showcase/tauri/sidecar/test/alec-github-reader.test.mjs upstream/showcase/tauri/sidecar/test/alec-mcp-client.test.mjs upstream/showcase/tauri/sidecar/test/alec-native-mcp-server.test.mjs
+      - name: Verify Microsoft Playwright MCP with real Edge and a local page
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'alec-microsoft-playwright-mcp'
+          git clone --branch v0.0.86 --depth 1 https://github.com/microsoft/playwright-mcp.git $root
+          if ($LASTEXITCODE -ne 0 -or (git -C $root rev-parse HEAD) -ne '2337aff0213d28db41d3e3daf48cee19b3d0bd82') { throw 'Unexpected Microsoft Playwright MCP source revision' }
+          npm ci --prefix $root --omit=dev --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install Microsoft Playwright MCP locked dependencies' }
+          $edgeCandidates = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+            (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
+          )
+          $env:ALEC_PLAYWRIGHT_MCP_BROWSER = $edgeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (!$env:ALEC_PLAYWRIGHT_MCP_BROWSER) { throw 'Microsoft Edge is required for the real Windows browser test' }
+          $env:ALEC_PLAYWRIGHT_MCP_CLI = Join-Path $root 'cli.js'
+          node --test upstream/showcase/tauri/sidecar/test/alec-playwright-mcp.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Microsoft Playwright MCP integration failed' }
       - name: Verify actual PDF and DOCX mission
         shell: bash
         run: |

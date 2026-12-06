@@ -101,14 +101,14 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
   let busy = false;
   let failures = 0;
   let blockedUntil = 0;
-  async function invoke(operation, signal) {
+  async function invoke(operation, signal, timeout = TIMEOUT) {
     signal?.throwIfAborted();
     if (busy) throw Error('mcp_request_in_progress');
     if (clock() < blockedUntil) throw Error('mcp_cooldown');
     busy = true;
     const client = new Client({ name: 'ALEC MCP Client', version: '0.1.0' });
-    const deadline = AbortSignal.timeout(TIMEOUT);
-    const options = { timeout: TIMEOUT, signal: signal ? AbortSignal.any([signal, deadline]) : deadline };
+    const deadline = AbortSignal.timeout(timeout);
+    const options = { timeout, signal: signal ? AbortSignal.any([signal, deadline]) : deadline };
     try {
       let transport;
       if (settings.transport === 'stdio') {
@@ -170,6 +170,30 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
           ? await listApproved(client, 'prompts/list', 'prompts', 'name', settings.prompts, options) : [];
         return { server: settings.id, tools, resources, prompts };
       }, signal);
+    },
+    observePlaywrightPage(url, signal) {
+      if (settings.id !== 'playwright' || settings.transport !== 'stdio' ||
+          !settings.readTools.has('browser_navigate') || !settings.readTools.has('browser_snapshot')) {
+        throw Error('mcp_tool_not_approved');
+      }
+      const target = new URL(url);
+      if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port ||
+          target.username || target.password || target.search || target.hash) throw Error('invalid_playwright_mcp_page');
+      return invoke(async (client, options) => {
+        const navigation = await client.callTool({
+          name: 'browser_navigate', arguments: { url: target.href },
+        }, options);
+        if (navigation.isError || navigation.inputRequests?.length) throw Error('playwright_mcp_page_unconfirmed');
+        const snapshot = await client.callTool({ name: 'browser_snapshot', arguments: {} }, options);
+        const parts = snapshot.content ?? [];
+        if (snapshot.isError || snapshot.inputRequests?.length || !parts.length ||
+            parts.some(item => item.type !== 'text' || typeof item.text !== 'string')) throw Error('playwright_mcp_page_unconfirmed');
+        const text = parts.map(item => item.text).join('\n');
+        if (Buffer.byteLength(text) > 65_536 || !text.split('\n').some(line => line.trim() === '- Page URL: ' + target.href)) {
+          throw Error('playwright_mcp_page_unconfirmed');
+        }
+        return { server: settings.id, sha256: createHash('sha256').update(text).digest('hex'), snapshot: text };
+      }, signal, 15_000);
     },
     readTool,
     async readReceipt(name, signal) {
