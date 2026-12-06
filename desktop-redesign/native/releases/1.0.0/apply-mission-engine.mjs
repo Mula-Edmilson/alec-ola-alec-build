@@ -22,6 +22,7 @@ let shell = readFileSync(rust, 'utf8');
 const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
+  "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +
   "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
@@ -42,13 +43,13 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
 const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...tools,...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
-source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'||t.name==='alec_github_work'");
+source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'||t.name==='alec_github_work'||t.name==='alec_cognitive_context'");
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = replaceOnce(source, nativePermission, glue + nativePermission);
 const agents = 'alecAgents:alecNativeAgents.snapshot(),';
-source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecIntentAliases:alecIntentPanelData(), alecMcpGateway:alecMcpPanelData(), alecGitHubWrite:alecGitHubWriteProfile&&process.env.ALEC_GITHUB_WRITE_ENABLED===\'1\'?{repository:alecGitHubWriteProfile.repository}:null, ' + agents);
+source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecCognitiveProfile:alecCognitivePanelData(), alecIntentAliases:alecIntentPanelData(), alecMcpGateway:alecMcpPanelData(), alecGitHubWrite:alecGitHubWriteProfile&&process.env.ALEC_GITHUB_WRITE_ENABLED===\'1\'?{repository:alecGitHubWriteProfile.repository}:null, ' + agents);
 const ipc = "} else if(typeof m.type==='string'&&m.type.startsWith('alec_agents_')){";
 source = replaceOnce(source, ipc, [
   "} else if(m.type==='alec_demo_start'||m.type==='alec_demo_manual'||m.type==='alec_demo_stop'||m.type==='alec_demo_cancel'){",
@@ -71,6 +72,10 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
   "    try{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);panel();}",
   "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
+  "  } else if(m.type==='alec_cognitive_policy'){",
+  "    if(m.alecLocalPanel!==true||alecContext.getStore()||busy||queued)return;",
+  "    try{alecCognitiveProfile().setPolicy({learn:m.learn,share:m.share});panelNote('Política cognitiva guardada.');}",
+  "    catch{panelNote('Não foi possível alterar a política cognitiva. Confirma a autorização cloud na Memória.',true);}panel();",
   "  } else if(m.type==='alec_github_write_credential'){",
   "    if(m.alecLocalPanel!==true||!alecMissionAuthorized()||!alecGitHubWriteProfile||process.env.ALEC_GITHUB_WRITE_ENABLED!=='1')return;",
   "    const token=m.credential;delete m.credential;",
@@ -124,7 +129,7 @@ source = replaceOnce(source, ipc, [
   "  " + ipc,
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_github_write_credential" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_github_write_credential" || t == "alec_cognitive_policy" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
@@ -241,6 +246,23 @@ dashboard = replaceOnce(dashboard, renderer, [
   "      el('p',{textContent:'Usa um PDF, Word, Excel ou PowerPoint de uma pasta autorizada.'}),",
   "      source,destination,el('label',{},review,' Abrir no Word para revisão'),submit);",
   "  }",
+  "  function alecCognitiveProfileCard(){",
+  "    const d=state.alecCognitiveProfile;if(!d)return null;",
+  "    if(!d.available)return el('div',{className:'group'},el('h2',{textContent:'Núcleo cognitivo'}),el('p',{textContent:'Perfil indisponível. O original foi preservado.'}));",
+  "    const p=d.policy,cloud=d.semantic?.cloud===true;",
+  "    const policy=(learn,share)=>send({type:'alec_cognitive_policy',learn,share});",
+  "    const exportIndex=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const link=el('a',{href:url,download:'ALEC-indice-cognitivo.json'});document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};",
+  "    return el('div',{className:'group'},el('h2',{textContent:'Núcleo cognitivo persistente'}),",
+  "      el('p',{textContent:'Identidade ALEC · '+d.identity.id.slice(0,8)}),",
+  "      el('small',{textContent:'Memórias aprovadas: '+(d.semantic?.approved??'indisponível')+' · Competências activas: '+(d.procedural.recipes??'—')+' / '+(d.procedural.transforms??'—')+' · Experiências: '+d.episodes.length}),",
+  "      el('p',{textContent:'Aprendizagem operacional local, sem conversas, nomes de documentos ou segredos. Retenção: 30 dias.'}),",
+  "      btn(p.learn?'Desactivar e limpar experiências':'Activar aprendizagem operacional',()=>alecConfirm(p.learn?'Desactivar e eliminar o registo de experiências? As missões e memórias existentes são preservadas.':'Guardar apenas resultados operacionais das missões a partir de agora?',()=>policy(!p.learn,false))),",
+  "      p.learn?btn(p.share?'Suspender partilha cognitiva':'Autorizar estatísticas ao modelo',()=>alecConfirm(p.share?'Suspender partilha de estatísticas?':'Enviar apenas contagens e resultados por tipo de operação ao modelo activo?',()=>policy(true,!p.share)),{disabled:!p.share&&!cloud}):null,",
+  "      !cloud?el('small',{textContent:'A partilha exige também autorização cloud na Memória.'}):null,",
+  "      ...d.lessons.map(x=>el('small',{textContent:x.operation+' · '+x.verified+' verificadas / '+x.failed+' falhas / '+x.uncertain+' por confirmar'})),",
+  "      btn('Exportar índice local',exportIndex),",
+  "      el('details',{},el('summary',{textContent:'Localização dos dados'}),...Object.entries(d.paths||{}).map(([k,v])=>el('p',{textContent:k+': '+v})))));",
+  "  }",
   "  function alecMissionsCard(){",
   "    const data=state.alecMissions;if(!data)return null;",
   "    const labels={ready:'Pronta',running:'Em execução',paused:'Em pausa',failed:'Falhou',completed:'Verificada',cancelled:'Cancelada'};",
@@ -261,7 +283,7 @@ dashboard = replaceOnce(dashboard, renderer, [
   "  }",
   renderer,
 ].join('\n'));
-dashboard = replaceOnce(dashboard, 'body: [alecAgentsCard(),alecRecipeCard()', 'body: [alecMissionsCard(),alecDemonstrationCard(),alecIntentAliasesCard(),alecMcpGatewayCard(),alecAgentsCard(),alecRecipeCard()');
+dashboard = replaceOnce(dashboard, 'body: [alecAgentsCard(),alecRecipeCard()', 'body: [alecMissionsCard(),alecCognitiveProfileCard(),alecDemonstrationCard(),alecIntentAliasesCard(),alecMcpGatewayCard(),alecAgentsCard(),alecRecipeCard()');
 
 transport = replaceOnce(transport, '  if(m.setupComplete!==undefined', [
   "  if(m.error&&typeof m.error==='object'){",
@@ -357,6 +379,7 @@ copyFileSync(new URL('./alec-playwright-mcp.test.mjs', import.meta.url), resolve
 copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(root, 'test/alec-mcp-client.test.mjs'));
 copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root, 'alec-github-reader.mjs'));
 copyFileSync(new URL('./alec-github-work.mjs', import.meta.url), resolve(root, 'alec-github-work.mjs'));
+copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(root, 'alec-cognitive-profile.mjs'));
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);
 

@@ -57,7 +57,7 @@ function writeCheckpoint(file, data) {
   } finally { rmSync(temp, { force: true }); }
 }
 
-export function createMissionEngine({ file, operations, authorize, clock = Date.now, changed = () => {} }) {
+export function createMissionEngine({ file, operations, authorize, clock = Date.now, changed = () => {}, observed = () => {} }) {
   if (typeof authorize !== 'function') throw Error('missing_mission_authorizer');
   let missions = [];
   let active = null;
@@ -83,6 +83,8 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     if (Buffer.byteLength(data) > MAX_FILE) throw Error('mission_store_limit');
     writeCheckpoint(file, data);
     missions = next;
+    // Auxiliary cognitive observation can never change a verified mission outcome.
+    try { observed(missions.map(view)); } catch {}
     notify();
   }
   try {

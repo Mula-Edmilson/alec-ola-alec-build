@@ -16,6 +16,7 @@ import { createIntentContext } from '../alec-intent-context.mjs';
 import { createMissionSkills } from '../alec-mission-skills.mjs';
 import { createTransformSkills, readTransformContracts } from '../alec-transform-skills.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
+import { createPersistentCognitiveProfile } from '../alec-cognitive-profile.mjs';
 import { createMissionOperations } from '../alec-mission-operations.mjs';
 import { localIntent, localIntentMessage, runLocalIntent } from '../alec-local-intent.mjs';
 
@@ -49,14 +50,16 @@ test('same mission verifies a real local file through the Normal and Live native
     const fixture=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
     const contractsFile=path.join(root,'transform-contracts.json');
     await writeFile(contractsFile,JSON.stringify({version:1,contracts:[{id:'clean',training:[fixture(' Ana ','ANA'),fixture(' b ','B')],gate:[fixture(' c ','C'),fixture('d ','D')],trial:[fixture(' é ','É'),fixture(' f ','F')]}]}));
-    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
-      generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary }; }');
+    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
+      generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile }; }');
     const scope = { process: {platform:process.platform,env:{ALEC_TRANSFORM_CONTRACTS_FILE:contractsFile,ALEC_TRANSFORM_MODEL_FORGE:'1'}}, alecContext: { getStore: () => undefined }, config: { allowActions: true },
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
+      createPersistentCognitiveProfile, alecMemory:()=>({snapshot:()=>({cloud:true,entries:[]})}),
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
       createTransformSkills, readTransformContracts, logLine:()=>{}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async () => {},
       alecSharedTools: () => wrapped.tools() };
-    const { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary } = expose(scope);
+    const { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile } = expose(scope);
+    alecCognitiveProfile().setPolicy({learn:true,share:true});
     const summaryInput = path.join(root, 'Report.xlsx');
     const summaryOutput = path.join(root, 'Review.docx');
     const summary = alecPlanDocumentSummary(summaryInput, summaryOutput, true);
@@ -123,6 +126,16 @@ test('same mission verifies a real local file through the Normal and Live native
       const started = await live.call({ id: 'live-start', name: 'alec_mission', args: { action: 'start', id: mission.id } });
       assert.equal(started.status, 'native_result');
       assert.equal((await complete(mission.id)).steps[0].state, 'verified');
+      const cognition=wrapped.tools().find(t=>t.name==='alec_cognitive_context');
+      const localContext=await cognition.execute({},{...ctx,toolCallId:'normal-cognitive-context'});
+      assert.equal(localContext.identity,'ALEC');
+      assert.equal(localContext.lessons.find(x=>x.operation==='verify_text_file').verified,2);
+      const liveContext=await live.call({id:'live-cognitive-context',name:'alec_cognitive_context',args:{}});
+      assert.equal(liveContext.status,'native_result');
+      assert.deepEqual(JSON.parse(liveContext.result.output),localContext);
+      assert.ok(!JSON.stringify(localContext).includes(file));
+      alecCognitiveProfile().setPolicy({learn:false,share:false});
+      live.beginObjective();
       const recipe = alecMissionSkills().learn('Verified local document', mission.id);
       const lab = alecMissionSkills().laboratory(recipe.id);
       await alecMissions().start(lab.id).finished;

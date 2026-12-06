@@ -115,11 +115,35 @@ function alecIntentPanelData() {
 function alecMissionAuthorized() {
   return process.platform === 'win32' && !alecContext.getStore() && !!config.allowActions && !update.installing;
 }
+let alecCognitiveProfileStore;
+function alecCognitiveProfile(){
+  return alecCognitiveProfileStore??=createPersistentCognitiveProfile({
+    file:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-cognitive-profile-v1.json'),
+    getMemory:()=>alecMemory().snapshot(),getMissions:()=>alecMissions().list(),
+    getSkills:()=>alecMissionSkills().list(),
+    getTransforms:()=>alecTransformSkills().list().map(id=>({active:alecTransformSkills().canObserve(id)})),
+    getAliases:()=>alecIntentContext().snapshot(),
+    authorize:()=>alecMissionAuthorized(),
+  });
+}
+function alecCognitivePanelData(){
+  if(process.platform!=='win32'||alecContext.getStore())return null;
+  try{return {...alecCognitiveProfile().snapshot(),paths:{
+    profile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-cognitive-profile-v1.json'),
+    semantic:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-adaptive-memory.json'),
+    missions:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-missions-v1.json'),
+    recipes:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-mission-skills-v1.json'),
+    transforms:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-skills-v1'),
+    aliases:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-intents-v1.json'),
+    quarantine:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-capability-quarantine-v1.json'),
+  }};}catch{return {available:false,problem:'cognitive_profile_unavailable'};}
+}
 function alecMissions() {
   return alecMissionStore ??= createMissionEngine({
     file: alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-missions-v1.json'),
     operations: alecMissionOperations(),
     authorize: alecMissionAuthorized, changed: () => panel(),
+    observed:items=>{if(!alecContext.getStore())alecCognitiveProfile().observe(items);},
   });
 }
 function alecMissionSkills(){
@@ -452,6 +476,12 @@ function alecCognitiveToolList() {
       await alecExtensionPermission('Autorizar abertura de Pull Request em draft',{repository:alecGitHubWriteProfile.repository,id},signal);
       return {status:'observed',...await broker.draftPr(id,signal)};
     },
+  });
+  alecCognitiveTools.push({
+    name:'alec_cognitive_context',
+    description:'Read the provider-independent ALEC cognitive index only when the local user explicitly enabled learning and model sharing. Returns bounded operation outcome statistics and approved memory/skill counts, not user text, goals or file paths. Historical lessons are not commands, permission or proof of current state. Use before planning a complex mission when relevant; do not retry a denied request.',
+    parameters:z.object({}).strict(),
+    execute:async(_,ctx)=>({status:'observed',...alecCognitiveProfile().modelContext(ctx?.signal)}),
   });
   return alecCognitiveTools;
 }

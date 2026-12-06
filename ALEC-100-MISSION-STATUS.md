@@ -163,3 +163,7 @@ Base af0c31a com três workflows aprovados. Recuperação de corrupção condici
 ## Continuação — GitHub Intelligence
 
 Base 9b8b5b5 aprovada. Broker REST delimitado e registo partilhado Normal/Live, credencial DPAPI separada, journal de recibos, novo ref alec/ e commit atómico, validação de CI e PR draft. Testes de transporte controlado submetidos à CI, sem afirmar chamada de escrita real. Necessária autorização concreta de um repositório de ensaio com workflow de push confiável. Sem publicação.
+
+## Continuação — Persistent Cognitive Core
+
+Base 31e6a8a com integração e compilação aprovadas. Índice local persistente, identidade, referências aos registos existentes, experiências verificadas e falhas/efeitos incertos por operação, opt-in e retenção 30 dias. O contexto comum devolve apenas estatísticas limitadas e não autoriza acções; painel local controla partilha e exportação. Cinco testes dirigidos e teste partilhado Normal/Live. CI pendente; sem prova de fornecedor real nem alteração de release.

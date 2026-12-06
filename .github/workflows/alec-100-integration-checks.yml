@@ -32,6 +32,8 @@ jobs:
         run: node --test desktop-redesign/native/releases/1.0.0/alec-evolution-activation-state.test.mjs
       - name: Verify bounded generated data programs
         run: node --test desktop-redesign/native/releases/1.0.0/alec-transform-runtime.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-skills.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-repair.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-forge.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-model-forge.test.mjs desktop-redesign/native/releases/1.0.0/alec-transform-autoheal.test.mjs
+      - name: Verify provider-independent persistent cognitive profile
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-cognitive-profile.test.mjs
       - name: Verify scoped GitHub write broker and uncertain response recovery
         run: node --test desktop-redesign/native/releases/1.0.0/alec-github-work.test.mjs
       - name: Verify the generated Windows source against the pinned 0.8.5 base

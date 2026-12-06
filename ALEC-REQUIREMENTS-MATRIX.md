@@ -74,7 +74,7 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 10 | Parcial · broker REST de escrita separado com âmbito local, branch nova, commit verificado, CI exacta, PR draft e reconciliação de efeitos incertos; testes unitários submetidos à CI. Falta ensaio autenticado real em repositório autorizado e GitHub MCP oficial. |
 | 11 | Parcial · composição de leitura no motor partilhado com verificação local, MCP e GitHub; falta aceitação no Desktop e a integração de escrita autorizada |
 | 12 | Parcial · execução partilhada e Live controlado |
-| 13 | Bloqueado · dois fornecedores reais e estado verificável |
+| 13 | Bloqueado · índice cognitivo persistente local, aprendizagem operacional opt-in e contexto limitado comum Normal/Live implementados; ensaios submetidos a CI. Faltam dois fornecedores reais e continuidade durante troca. |
 | 14 | Parcial · manutenção opt-in de competências restritas com temporizador e rollback em ficheiros reais; falta provar o ciclo no Desktop instalado e proactividade geral. |
 | 15 | Parcial · servidor autenticado, exposição de competências restritas e revogação persistente implementadas; ensaio MCP na nova CI e aceitação Desktop pendentes. |
 | 16 | Parcial · observação de foco UIA |
@@ -119,3 +119,7 @@ Base af0c31a: [sandbox](https://github.com/Mula-Edmilson/alec-ola-alec-build/act
 ### GitHub Intelligence — escrita delimitada
 
 Base 9b8b5b5: [Auto-Heal real](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47695110370), [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47695110375) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47695110377) aprovados. Nova etapa: broker REST de escrita independente do MCP read-only, com perfil de host exacto, credencial DPAPI própria, commit e branch verificados, CI de push existente e PR draft. A recepção incerta de uma escrita exige reconciliação por leitura. Não inclui merge, dispatch, alteração de workflows, auto-edição ALEC ou teste real com credencial de escrita. Nova CI pendente.
+
+### Persistent Cognitive Core — continuação
+
+Base 31e6a8a: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47697544369) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47697544402) aprovadas. Novo índice de perfil com identidade local estável, fontes semânticas e procedurais existentes sem duplicação, episódios de passos persistidos e lições limitadas. Aprendizagem e partilha desactivadas por defeito, consentimento local separado e cloud adicional; retenção 30 dias e eliminação de referências de missões esquecidas. Painel mostra caminhos e exporta índice, sem alterar ficheiros antigos. Testes de persistência, corrupção, consentimento, recuperação de missão real e percurso comum Normal/Live submetidos à CI. Não prova troca entre fornecedores, migração do instalador ou autonomia geral.
