@@ -22,6 +22,7 @@ let shell = readFileSync(rust, 'utf8');
 const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
+  "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
   "import { createWindowsMcpCredentialStore } from './alec-mcp-credential.mjs';\n" +
@@ -41,13 +42,13 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
 const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...tools,...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
-source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'");
+source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'||t.name==='alec_github_work'");
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = replaceOnce(source, nativePermission, glue + nativePermission);
 const agents = 'alecAgents:alecNativeAgents.snapshot(),';
-source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecIntentAliases:alecIntentPanelData(), alecMcpGateway:alecMcpPanelData(), ' + agents);
+source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecIntentAliases:alecIntentPanelData(), alecMcpGateway:alecMcpPanelData(), alecGitHubWrite:alecGitHubWriteProfile&&process.env.ALEC_GITHUB_WRITE_ENABLED===\'1\'?{repository:alecGitHubWriteProfile.repository}:null, ' + agents);
 const ipc = "} else if(typeof m.type==='string'&&m.type.startsWith('alec_agents_')){";
 source = replaceOnce(source, ipc, [
   "} else if(m.type==='alec_demo_start'||m.type==='alec_demo_manual'||m.type==='alec_demo_stop'||m.type==='alec_demo_cancel'){",
@@ -70,6 +71,10 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
   "    try{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);panel();}",
   "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
+  "  } else if(m.type==='alec_github_write_credential'){",
+  "    if(m.alecLocalPanel!==true||!alecMissionAuthorized()||!alecGitHubWriteProfile||process.env.ALEC_GITHUB_WRITE_ENABLED!=='1')return;",
+  "    const token=m.credential;delete m.credential;",
+  "    void alecGitHubWriteCredentials().save('github-write',gitHubWriteCredentialTarget(alecGitHubWriteProfile),token).then(()=>panelNote('Credencial GitHub de escrita guardada.'),()=>panelNote('Não foi possível guardar a credencial GitHub.',true)).finally(()=>panel());",
   "  } else if(m.type==='alec_mcp_save'||m.type==='alec_mcp_enable'||m.type==='alec_mcp_diagnose'||m.type==='alec_mcp_credential'){",
   "    if(m.alecLocalPanel!==true||!alecMissionAuthorized())return;",
   "    try{",
@@ -119,7 +124,7 @@ source = replaceOnce(source, ipc, [
   "  " + ipc,
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_github_write_credential" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
@@ -185,6 +190,7 @@ dashboard = replaceOnce(dashboard, renderer, [
   "    const labels={available:'Ligação verificada',credentials_required:'Credencial em falta',unavailable:'Ligação por verificar'};",
   "    return el('details',{className:'group',open:alecMcpOpen,on:{toggle:event=>{alecMcpOpen=event.target.open;}}},",
   "      el('summary',{textContent:'Servidores MCP'}),",
+  "      state.alecGitHubWrite?(()=>{const input=el('input',{type:'password',autoComplete:'off',maxLength:4096,'aria-label':'Credencial GitHub de escrita'});return el('details',{},el('summary',{textContent:'GitHub Intelligence · '+state.alecGitHubWrite.repository}),input,btn('Guardar credencial de escrita',()=>{if(input.value.trim())send({type:'alec_github_write_credential',credential:input.value.trim()});input.value='';}));})():null,",
   "      data.unavailable?el('p',{textContent:'Configuração MCP indisponível.'}):null,",
   "      ...data.servers.map(item=>el('div',{className:'alec-memory-entry'},",
   "        el('p',{textContent:item.id+' · '+item.transport+' · '+(item.enabled?'Activo':'Desactivado')}),",
@@ -350,6 +356,7 @@ mkdirSync(resolve(root, 'acceptance'), { recursive: true });
 copyFileSync(new URL('./alec-playwright-mcp.test.mjs', import.meta.url), resolve(root, 'acceptance/alec-playwright-mcp.test.mjs'));
 copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(root, 'test/alec-mcp-client.test.mjs'));
 copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root, 'alec-github-reader.mjs'));
+copyFileSync(new URL('./alec-github-work.mjs', import.meta.url), resolve(root, 'alec-github-work.mjs'));
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);
 

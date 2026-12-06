@@ -71,7 +71,7 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 07 | Parcial · reparação delimitada e recuperação de corrupção com prova OS antes de restaurar o estado activo; ensaio de falha real e manutenção assíncrona submetidos à CI. Falta autocorrecção de código geral e prova no Desktop. |
 | 08 | Parcial · rollback restrito com prova OS prévia, verificação de geração, revogação e recuperação de candidato interrompido; nova CI pendente. Falta código geral e aceitação no Desktop. |
 | 09 | Parcial · Gateway comum, cofre DPAPI e Playwright oficial verificados em Windows. Falta validar o servidor GitHub MCP autorizado e o painel no Desktop instalado. |
-| 10 | Parcial · leitura REST de repositório, branch e Actions, com validação do âmbito dos recibos de ficheiro no GitHub MCP oficial. Faltam o ensaio autenticado desse servidor e branch de trabalho, commit, testes e PR pelo ALEC. |
+| 10 | Parcial · broker REST de escrita separado com âmbito local, branch nova, commit verificado, CI exacta, PR draft e reconciliação de efeitos incertos; testes unitários submetidos à CI. Falta ensaio autenticado real em repositório autorizado e GitHub MCP oficial. |
 | 11 | Parcial · composição de leitura no motor partilhado com verificação local, MCP e GitHub; falta aceitação no Desktop e a integração de escrita autorizada |
 | 12 | Parcial · execução partilhada e Live controlado |
 | 13 | Bloqueado · dois fornecedores reais e estado verificável |
@@ -115,3 +115,7 @@ A revisão e6e48ad passou [sandbox integrada](https://github.com/Mula-Edmilson/a
 ### Auto-Heal isolado — continuação
 
 Base af0c31a: [sandbox](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47693054205), [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47693054243) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47693054214) aprovadas. A recuperação de uma versão restrita corrupta passa a validar a versão anterior em AppContainer antes de alterar o ledger, inclusive com candidato interrompido. A manutenção opt-in aceita execução assíncrona, mantém o lock, revalida consentimento e aborta ao parar. A CI recebe um cenário real de corrupção e recuperação automática, com controlo negativo de sandbox ausente. Resultados da nova revisão pendentes; não constitui autocorrecção geral.
+
+### GitHub Intelligence — escrita delimitada
+
+Base 9b8b5b5: [Auto-Heal real](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47695110370), [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47695110375) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47695110377) aprovados. Nova etapa: broker REST de escrita independente do MCP read-only, com perfil de host exacto, credencial DPAPI própria, commit e branch verificados, CI de push existente e PR draft. A recepção incerta de uma escrita exige reconciliação por leitura. Não inclui merge, dispatch, alteração de workflows, auto-edição ALEC ou teste real com credencial de escrita. Nova CI pendente.

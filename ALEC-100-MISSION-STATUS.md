@@ -159,3 +159,7 @@ Base e6e48ad: sandbox integrada, CI e compilação Windows aprovadas. Novo proto
 ## Continuação — Auto-Heal isolado
 
 Base af0c31a com três workflows aprovados. Recuperação de corrupção condicionada a prova AppContainer da versão anterior, sem activar candidato interrompido; guarda de geração, revogação e contrato; manutenção assíncrona, cancelável e sem sobreposição. Cinco testes dirigidos e falha injectada na prova Windows. Nova CI pendente. Sem alteração do canal de release.
+
+## Continuação — GitHub Intelligence
+
+Base 9b8b5b5 aprovada. Broker REST delimitado e registo partilhado Normal/Live, credencial DPAPI separada, journal de recibos, novo ref alec/ e commit atómico, validação de CI e PR draft. Testes de transporte controlado submetidos à CI, sem afirmar chamada de escrita real. Necessária autorização concreta de um repositório de ensaio com workflow de push confiável. Sem publicação.

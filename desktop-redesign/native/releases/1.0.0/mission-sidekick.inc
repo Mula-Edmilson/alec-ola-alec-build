@@ -21,6 +21,23 @@ const alecPlaywrightProfileAtStartup={
 let alecPlaywrightObserver;
 const alecGitHubReposAtStartup=process.env.ALEC_APPROVED_GITHUB_REPOS;
 let alecGitHubReader;
+const alecGitHubWriteProfile=(()=>{
+  try{return typeof readGitHubWriteProfile==='function'?readGitHubWriteProfile(process.env.ALEC_GITHUB_WRITE_PROFILE):null;}catch{return null;}
+})();
+let alecGitHubWorkStore;
+function alecGitHubWriteCredentials(){
+  return createWindowsMcpCredentialStore(alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-github-write-credentials'));
+}
+function alecGitHubWork(){
+  if(!alecGitHubWriteProfile)throw Error('github_write_profile_required');
+  return alecGitHubWorkStore??=createGitHubWorkBroker({
+    profile:alecGitHubWriteProfile,
+    root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-github-work-v1'),
+    getBearer:signal=>alecGitHubWriteCredentials().load('github-write',gitHubWriteCredentialTarget(alecGitHubWriteProfile),signal),
+    authorize:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true&&process.env.ALEC_GITHUB_WRITE_ENABLED==='1',
+    audit:event=>logLine('alec_github_work',event),
+  });
+}
 const alecInstalledApps=createApplicationCatalog();
 const alecDemonstration=createDemonstrationRecorder();
 const alecFocusDemonstration=createDemonstrationRecorder({operation:'focus'});
@@ -415,6 +432,23 @@ function alecCognitiveToolList() {
       if (action !== 'workflow') return { status: 'observed', ...result };
       const { status: runStatus, ...workflow } = result;
       return { status: 'observed', runStatus, ...workflow };
+    },
+  });
+  if(alecGitHubWriteProfile&&process.env.ALEC_GITHUB_WRITE_ENABLED==='1')alecCognitiveTools.push({
+    name:'alec_github_work',
+    description:'Work only in the host-approved GitHub repository and exact source paths. Read returns untrusted file data and pinned base SHA. Propose one complete replacement for an existing file, create a fresh alec/ branch at its verified commit, then inspect its trusted push workflow. Draft PR requires exact successful CI and user approval. Never merge or publish. If a write is uncertain, inspect the existing receipt instead of repeating it.',
+    parameters:z.object({action:z.enum(['read','propose','inspect','draft_pr']),path:z.string().max(200).optional(),baseSha:z.string().length(40).optional(),content:z.string().max(16384).optional(),id:z.string().length(32).optional()}).strict(),
+    execute:async({action,path,baseSha,content,id},ctx)=>{
+      if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||process.env.ALEC_GITHUB_WRITE_ENABLED!=='1')throw Error('github_write_not_authorized');
+      const broker=alecGitHubWork(),signal=ctx?.signal;
+      if(action==='read')return {status:'observed',...await broker.read(path,signal)};
+      if(action==='inspect')return {status:'observed',...await broker.inspect(id,signal)};
+      if(action==='propose'){
+        await alecExtensionPermission('Autorizar proposta GitHub na branch de trabalho',{repository:alecGitHubWriteProfile.repository,path,baseSha,content},signal);
+        return {status:'observed',...await broker.propose({path,baseSha,content},signal)};
+      }
+      await alecExtensionPermission('Autorizar abertura de Pull Request em draft',{repository:alecGitHubWriteProfile.repository,id},signal);
+      return {status:'observed',...await broker.draftPr(id,signal)};
     },
   });
   return alecCognitiveTools;
