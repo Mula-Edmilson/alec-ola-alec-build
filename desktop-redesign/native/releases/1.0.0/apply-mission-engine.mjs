@@ -19,6 +19,7 @@ let shell = readFileSync(rust, 'utf8');
 const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
+  "import { createIntentContext } from './alec-intent-context.mjs';\n" +
   "import { createMissionSkills } from './alec-mission-skills.mjs';\n" +
   "import { createMissionOperations } from './alec-mission-operations.mjs';\n" + source;
 const raw = ' const raw=()=>tools.filter(';
@@ -28,21 +29,29 @@ source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = replaceOnce(source, nativePermission, glue + nativePermission);
 const agents = 'alecAgents:alecNativeAgents.snapshot(),';
-source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), ' + agents);
+source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecIntentAliases:alecIntentPanelData(), ' + agents);
 const ipc = "} else if(typeof m.type==='string'&&m.type.startsWith('alec_agents_')){";
 source = replaceOnce(source, ipc, [
-  "} else if(m.type==='alec_mission_cancel'){",
+  "} else if(m.type==='alec_intent_learn'||m.type==='alec_intent_forget'){",
+  "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
+  "    try{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);panel();}",
+  "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
+  "  } else if(m.type==='alec_mission_cancel'){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore())return;",
   "    try{alecMissions().cancel(m.id);panel();}catch{panelNote('Não foi possível cancelar a missão.',true);}",
   "  " + ipc,
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel" || t == "alec_intent_learn" || t == "alec_intent_forget"');
 
+source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = alecResolveIntent(turnWords);');
+source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
+const direct = 'createDirectLiveActions({core,context,authorize:authorized,requireUserInput:true,';
+source = replaceOnce(source, direct, direct + 'resolveIntent:alecResolveIntent,');
 const liveTyped = 'function alecLiveTyped(text){';
 source = replaceOnce(source, liveTyped, [
   liveTyped,
-  " const intent=localIntent(text);",
+  " const intent=alecResolveIntent(text);",
   " if(intent&&alecLiveState==='ready'&&alecLiveTurnEnded&&!alecLivePlayback&&!alecLiveTranscript?.pending&&",
   "     !alecLiveActions?.pending&&!alecLiveCoreInFlight&&alecMissionAuthorized()&&alecLiveActions){",
   "  const generation=alecLiveGeneration;",
@@ -62,6 +71,15 @@ source += "\nfunction alecLiveLocalReply(response){\n" +
 
 const renderer = '  function alecRecipeCard(){';
 dashboard = replaceOnce(dashboard, renderer, [
+  "  function alecIntentAliasesCard(){",
+  "    const data=state.alecIntentAliases;if(!data||data.unavailable)return null;",
+  "    const alias=el('input',{type:'text',maxLength:36,placeholder:'Nome curto', 'aria-label':'Nova expressão para abrir aplicação'});",
+  "    return el('div',{className:'group'},el('h2',{textContent:'Nomes de aplicações'}),",
+  "      data.last?el('p',{textContent:'Última abertura confirmada · '+data.last}):null,",
+  "      data.last?alias:null,data.last?btn('Associar nome',()=>{if(alias.value.trim())send({type:'alec_intent_learn',name:alias.value.trim()});}):null,",
+  "      ...data.aliases.map(item=>el('div',{className:'alec-memory-entry'},el('p',{textContent:item.name+' · '+item.app}),",
+  "        btn('Eliminar nome',()=>send({type:'alec_intent_forget',name:item.name})))));",
+  "  }",
   "  function alecMissionsCard(){",
   "    const data=state.alecMissions;if(!data)return null;",
   "    const labels={ready:'Pronta',running:'Em execução',paused:'Em revisão',failed:'Falhou',completed:'Verificada',cancelled:'Cancelada'};",
@@ -76,7 +94,7 @@ dashboard = replaceOnce(dashboard, renderer, [
   "  }",
   renderer,
 ].join('\n'));
-dashboard = replaceOnce(dashboard, 'body: [alecAgentsCard(),alecRecipeCard()', 'body: [alecMissionsCard(),alecAgentsCard(),alecRecipeCard()');
+dashboard = replaceOnce(dashboard, 'body: [alecAgentsCard(),alecRecipeCard()', 'body: [alecMissionsCard(),alecIntentAliasesCard(),alecAgentsCard(),alecRecipeCard()');
 
 transport = replaceOnce(transport, '  if(m.setupComplete!==undefined', [
   "  if(m.error&&typeof m.error==='object'){",
@@ -114,11 +132,15 @@ transport = replaceOnce(transport, "  clearTimers();\n  if(!['connection_error'"
   "  if(!['connection_error'",
 ].join('\n'));
 transport = replaceOnce(transport, "current=createLiveSession({...opts,resume:true", "current=createLiveSession({...opts,model:selectedModel,resume:true");
+const liveLimits = 'clock=Date.now,requireUserInput=false}={})';
+transport = replaceOnce(transport, liveLimits, 'clock=Date.now,requireUserInput=false,resolveIntent=localIntent}={})');
+const liveClaim = '    attempt=claimOperation(turn,c.name,args);';
+transport = replaceOnce(transport, liveClaim, "    const intent=c.name==='alec_local_reflex'?resolveIntent(args.request):null;\n    attempt=claimOperation(turn,intent?.tool??c.name,intent?.args??args);");
 const retry = "  state='connecting';current=null;attempts++;emit(";
 transport = replaceOnce(transport, retry, "  ++epoch;state='connecting';current=null;attempts++;emit(");
 transport = replaceOnce(transport, "És ALEC. Fala português natural e mantém a conversa fluida. Tens ferramentas nativas reais:", "És ALEC. Fala português natural e mantém a conversa fluida. Usa alec_local_reflex para pedidos explícitos de abertura simples, sem repetir com open. Usa alec_mission para missões locais solicitadas e continua a conversar enquanto correm. Só confirma passos verificados. Tens ferramentas nativas reais:");
 
-for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs']) {
+for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs']) {
   copyFileSync(new URL('./'+file, import.meta.url), resolve(root, file));
 }
 copyFileSync(new URL('./alec-mission-native.test.mjs', import.meta.url), resolve(root, 'test/alec-mission-native.test.mjs'));

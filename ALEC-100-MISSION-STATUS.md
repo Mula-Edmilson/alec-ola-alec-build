@@ -12,7 +12,7 @@ Base funcional `alec-085-voice-activation@057987da6c32375c20e1cda7fb59a37b95bd9b
 | V — Memory | IN_PROGRESS | Correcção de memórias no painel, persistência do ID e suspensão de contexto até aprovação. Quatro testes do armazenamento passaram. Exportação, retenção e testes visuais do fluxo ficam pendentes. |
 | VI — Live | IN_PROGRESS | Reflexos partilhados, execução de missões em segundo plano, classificação de erros e descoberta limitada a uma alternativa Gemini Live anunciada pelo catálogo. Ensaios acústicos e teste com fornecedor real pendentes. |
 | VII — Missions | IN_PROGRESS | Grafo validado, observação independente, checkpoints, retoma, replaneamento de passos pendentes e cancelamento. Portas Normal/Live e painel ligados. |
-| VIII — Resources | NOT_STARTED | Baseline medida da 0.8.5 e comparação no equipamento de referência. |
+| VIII — Resources | IN_PROGRESS | Medição comparativa de CPU e RAM no runner Windows, com a 0.8.5 assinada como referência e a mesma carga de painel ocioso. Dell de referência e Live sob carga pendentes. |
 | IX — Trust | IN_PROGRESS | Recuperada do ramo Vision a correcção de passagem do script DPAPI. O teste Windows detectou uma resolução incorrecta do módulo Security quando o processo era iniciado a partir de PowerShell 7. O processo carrega agora o módulo da própria instalação PowerShell 5.1; o ciclo DPAPI sintético passou localmente e no Windows CI. |
 | X — Interface | NOT_STARTED | Painéis de missão, competências e memória. |
 | XI — Ecosystem | NOT_STARTED | Verificação de Desktop, Bridge, Remote e integrações. |
@@ -38,3 +38,6 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 - A captura instalada tem alternativa Win32 com verificação de processo, geometria e conteúdo; o runner deve produzir PNG antes de considerar esta evidência disponível.
 
 - [Primeira validação P0](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47613183429) · 21/21 testes de unidades e serviços; 14/14 testes de integração, incluindo leitura real do mesmo ficheiro pelas rotas Normal e Live num runner Windows. A rota Live usa um controlador de teste e ferramentas reais, sem ligação acústica ou ao fornecedor.
+
+- [Missões e competências](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47613597785) · 24/24 testes de núcleo e 15/15 da integração Windows, incluindo o laboratório e replay sobre ficheiro local. A troca Live foi ensaiada com transporte controlado.
+- Expressões ensinadas no painel local apontam para a última aplicação cuja abertura foi confirmada. O modo normal e Live partilham resolução, estado recente e deduplicação.

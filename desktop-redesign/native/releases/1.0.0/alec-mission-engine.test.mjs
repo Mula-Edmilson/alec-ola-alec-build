@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createMissionEngine, normalizeMission } from './alec-mission-engine.mjs';
+import { createIntentContext } from './alec-intent-context.mjs';
 import { createMissionSkills } from './alec-mission-skills.mjs';
 import { createMissionOperations } from './alec-mission-operations.mjs';
 import { classifyLiveProviderError, discoverCompatibleLiveModel } from './alec-live-provider-error.mjs';
@@ -189,4 +192,66 @@ test('model discovery selects only an advertised bidirectional alternative and n
   assert.equal(await discoverCompatibleLiveModel({ apiKey: 'test', current: 'gemini-current', signal, request }), 'gemini-alternative');
   assert.equal(await discoverCompatibleLiveModel({ apiKey: 'test', current: 'gemini-current', signal,
     request: async () => new Response('quota', { status: 429 }) }), null);
+});
+
+test('context and learned aliases require a verified opening and stay bounded to explicit requests', t => {
+  const file = path.join(workspace(t), 'intents.json');
+  let time = 1000;
+  let engine = createIntentContext(file, () => time);
+  assert.throws(() => engine.learn('Editor rápido'), /unavailable/);
+  assert.equal(engine.resolve('abre a última aplicação que abriste'), null);
+  engine.verified(localIntent('abre o Bloco de Notas'));
+  assert.equal(engine.resolve('abre a última aplicação que abriste').args.target, 'notepad.exe');
+  engine.learn('Editor rápido');
+  engine = createIntentContext(file, () => time);
+  assert.equal(engine.resolve('abre o Editor rápido').args.target, 'notepad.exe');
+  assert.equal(engine.resolve('porque abrir o Editor rápido'), null);
+  assert.equal(engine.resolve('abre Editor rápido e escreve'), null);
+  assert.equal(engine.resolve('abre a última aplicação que abriste'), null);
+  engine.verified(localIntent('abre o Paint'));
+  time += 10 * 60_000;
+  assert.equal(engine.resolve('abre a última aplicação que abriste'), null);
+  engine.remove('Editor rápido');
+  assert.equal(createIntentContext(file).resolve('abre o Editor rápido'), null);
+});
+
+test('a real process exit leaves a durable checkpoint that another process can complete', async t => {
+  const root = workspace(t);
+  const store = path.join(root, 'missions.json');
+  const evidence = path.join(root, 'readback.txt');
+  writeFileSync(evidence, 'verified across process shutdown');
+  const source = [
+    'import { readFile } from "node:fs/promises";',
+    'import { createMissionEngine } from ' + JSON.stringify(new URL('./alec-mission-engine.mjs', import.meta.url).href) + ';',
+    'const [file,evidence,mode,id]=process.argv.slice(1);',
+    'const engine=createMissionEngine({file,authorize:()=>true,operations:{inspect:{effect:false,normalize:()=>({}),',
+    'verify:async()=>{if(mode==="initial"){process.stdout.write("checkpoint\\n");await new Promise(()=>{});} return await readFile(evidence,"utf8")==="verified across process shutdown";}}}});',
+    'if(mode==="initial"){const mission=engine.create("Read evidence",[{id:"check",operation:"inspect",args:{},dependsOn:[]}]);',
+    'engine.start(mission.id);setInterval(()=>{},1000);}else{await engine.start(id).finished;process.stdout.write(engine.status(id).state);}',
+  ].join('\n');
+  const run = (...args) => spawn(process.execPath, ['--input-type=module', '--eval', source, store, evidence, ...args], {
+    stdio: ['ignore','pipe','pipe'], windowsHide: true,
+  });
+  const worker = run('initial');
+  try {
+    const signal = AbortSignal.timeout(5000);
+    const checkpoint = Promise.race([
+      once(worker.stdout, 'data', { signal }).then(([data]) => data.toString()),
+      once(worker, 'exit', { signal }).then(() => { throw Error('worker exited before creating a checkpoint'); }),
+    ]);
+    assert.match(await checkpoint, /checkpoint/);
+    const interrupted = JSON.parse(readFileSync(store, 'utf8')).missions[0];
+    assert.equal(interrupted.steps[0].state, 'running');
+    const stopped = once(worker, 'exit');
+    worker.kill();
+    await stopped;
+    const resumed = run('resume', interrupted.id);
+    let output = '';
+    resumed.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
+    const [exitCode] = await once(resumed, 'close', { signal: AbortSignal.timeout(5000) });
+    assert.equal(exitCode, 0);
+    assert.equal(output, 'completed');
+  } finally {
+    if (worker.exitCode === null && worker.signalCode === null) worker.kill();
+  }
 });

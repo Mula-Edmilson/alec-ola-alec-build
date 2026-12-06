@@ -268,6 +268,47 @@ jobs:
             foreach ($file in $created) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
             Remove-Item -LiteralPath $old -ErrorAction SilentlyContinue
           }
+      - name: Measure signed 0.8.5 baseline on this Windows runner
+        if: github.ref_name == 'alec-100-cognitive-intelligence'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'candidate'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $result = Join-Path $out 'ALEC-performance-baseline.json'
+          $baseline = Join-Path $env:RUNNER_TEMP 'ALEC-baseline-0.8.5.exe'
+          $appProcess = $null
+          try {
+            gh release download v0.8.5 --repo $env:GITHUB_REPOSITORY --pattern 'ALEC-Desktop-0.8.5-Preview-x64-setup.exe' --output $baseline
+            if ($LASTEXITCODE -or (Get-FileHash $baseline -Algorithm SHA256).Hash.ToLowerInvariant() -ne '691fb1098f0bc35b33586cd69fdd8e3713d5b6a088c2e1a488de60434b2210bf') { throw 'Could not verify signed baseline installer' }
+            $install = Start-Process -FilePath $baseline -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+            if ($install.ExitCode) { throw 'Baseline installation failed' }
+            $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ALEC'), (Join-Path $env:ProgramFiles 'ALEC') -Filter roamies.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $app) { throw 'Baseline installed application was not found' }
+            $data = Join-Path $env:RUNNER_TEMP 'alec-performance-baseline'
+            $config = Join-Path $data 'Roamies/Data'
+            New-Item -ItemType Directory -Force $config | Out-Null
+            Set-Content (Join-Path $config 'settings.json') '{"onboarded":true,"setupVersion":2,"voice":false,"alecRemoteEnabled":false,"seenVersion":"0.1.51"}' -Encoding utf8NoBOM
+            $env:ROAMIES_DATA_DIR = $data
+            $env:ALEC_UI_TEST = '1'
+            $appProcess = Start-Process -FilePath $app.FullName -ArgumentList '--panel' -PassThru
+            $report = Join-Path $data 'alec-native-visual-report.json'
+            for ($i=0; $i -lt 45 -and -not (Test-Path $report); $i++) {
+              if ($appProcess.HasExited) { throw 'Baseline application exited' }
+              Start-Sleep -Seconds 1
+            }
+            if (-not (Test-Path $report)) { throw 'Baseline dashboard did not become visible' }
+            Start-Sleep -Seconds 4
+            & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/measure-alec-runtime.ps1') -ProcessId $appProcess.Id -Destination $result -Variant 'baseline-0.8.5'
+          } catch {
+            Write-Warning $_.Exception.Message
+            @{ state='unavailable'; variant='baseline-0.8.5'; reason=$_.Exception.Message } |
+              ConvertTo-Json | Set-Content -LiteralPath $result -Encoding utf8NoBOM
+          } finally {
+            if ($appProcess -and -not $appProcess.HasExited) { taskkill /PID $appProcess.Id /T /F | Out-Null }
+          }
       - name: Install and verify native helpers and runtime
         working-directory: upstream/showcase/tauri
         shell: pwsh
@@ -382,6 +423,17 @@ jobs:
             New-Item -ItemType Directory -Force $visualOut | Out-Null
             Copy-Item $reportPath (Join-Path $visualOut 'ALEC-native-visual-report.json')
             Get-Content $reportPath
+            if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+              $performance = Join-Path $visualOut 'ALEC-performance-integration.json'
+              try {
+                Start-Sleep -Seconds 4
+                & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/measure-alec-runtime.ps1') -ProcessId $run.Id -Destination $performance -Variant 'integration'
+              } catch {
+                Write-Warning $_.Exception.Message
+                @{ state='unavailable'; variant='integration'; reason=$_.Exception.Message } |
+                  ConvertTo-Json | Set-Content -LiteralPath $performance -Encoding utf8NoBOM
+              }
+            }
             # The embedded native WebView report is mandatory. CDP capture remains a separate evidence check.
             & node (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/verificar-visual-instalado.mjs') (Join-Path $visualOut 'ALEC-installed-dashboard.png')
             if ($LASTEXITCODE) {
@@ -507,7 +559,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ] || [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
             git -C upstream ls-files --others --exclude-standard | while IFS= read -r f; do
               case "$f" in
-                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-mission-skills.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs)
+                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-mission-skills.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs|*/alec-intent-context.mjs)
                   mkdir -p "candidate/new-source/$(dirname "$f")"
                   cp "upstream/$f" "candidate/new-source/$f"
                   ;;

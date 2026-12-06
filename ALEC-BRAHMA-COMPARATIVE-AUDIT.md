@@ -45,3 +45,5 @@ No Brahma foram lidos os módulos seleccionados do planeador, executor, tratamen
 O despacho distingue um reflexo inequívoco de um pedido delegado ao planeamento existente. A fila persistente é implementada no ALEC como grafo de ferramentas declaradas, com checkpoint antes do efeito e observação posterior. Para retoma, o ALEC privilegia a confirmação do estado exterior em vez de reenviar uma operação incerta. A equivalência comportamental com o Brahma ainda requer as tarefas de aprendizagem, percepção e recuperação de fornecedor descritas na missão.
 
 A componente de aprendizagem a partir de uma missão gere versões de competências declarativas no perfil. O laboratório do ALEC executa um grafo observacional correspondente e exige a validação dos passos. A versão pode ser desactivada ou substituída por outra já validada. Este isolamento de capacidades não equivale a isolar código arbitrário do utilizador.
+
+A aprendizagem de nomes no ALEC nasce de uma abertura verificada e de aprovação explícita no painel local. A referência contextual expira, e o despacho conserva o planeamento semântico para frases que a regra não consegue resolver inequivocamente.

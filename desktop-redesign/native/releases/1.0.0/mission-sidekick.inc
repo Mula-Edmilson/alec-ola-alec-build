@@ -1,5 +1,19 @@
-let alecMissionStore, alecCognitiveTools, alecMissionSkillStore;
+let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;
 const alecMissionOperations=()=>createMissionOperations({registry:alecSharedTools,evidence:operationEvidence,authorize:alecMissionAuthorized});
+function alecIntentContext() {
+  return alecIntentStore ??= createIntentContext(alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-intents-v1.json'));
+}
+function alecResolveIntent(text) {
+  try { return alecIntentContext().resolve(text); }
+  catch { return localIntent(text); }
+}
+function alecRecordVerifiedIntent(intent) {
+  try { alecIntentContext().verified(intent); } catch {}
+}
+function alecIntentPanelData() {
+  try { return alecIntentContext().snapshot(); }
+  catch { return { last: null, aliases: [], unavailable: true }; }
+}
 function alecMissionAuthorized() {
   return process.platform === 'win32' && !alecContext.getStore() && !!config.allowActions && !update.installing;
 }
@@ -49,10 +63,11 @@ function alecCognitiveToolList() {
     parameters: z.object({ request: z.string().max(160) }),
     execute: async ({ request }, ctx) => {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
-      const intent = localIntent(request);
+      const intent = alecResolveIntent(request);
       if (!intent) throw Error('no_local_intent');
       const result = await runLocalIntent(intent, alecSharedTools, operationEvidence, ctx.signal);
       if (!result) throw Error('reflex_unavailable');
+      if (result.state === 'COMPLETED') alecRecordVerifiedIntent(intent);
       return { status: result.state === 'COMPLETED' ? 'verified' : 'effect_unknown',
         state: result.state, message: localIntentMessage(intent.label, result.state) };
     },

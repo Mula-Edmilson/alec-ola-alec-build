@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { createTools } from '../tools.mjs';
 import { createDirectLiveActions, createLiveCore, createReliableRegistry, createResilientLiveSession, operationEvidence } from '../alec-live-transport.mjs';
+import { createIntentContext } from '../alec-intent-context.mjs';
 import { createMissionSkills } from '../alec-mission-skills.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createMissionOperations } from '../alec-mission-operations.mjs';
@@ -21,17 +22,17 @@ test('same mission verifies a real local file through the Normal and Live native
     await writeFile(file, text);
     const sha256 = createHash('sha256').update(text).digest('hex');
     const generated = await readFile(new URL('../sidekick.mjs', import.meta.url), 'utf8');
-    const begin = generated.indexOf('let alecMissionStore, alecCognitiveTools, alecMissionSkillStore;');
+    const begin = generated.indexOf('let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;');
     const end = generated.indexOf('async function alecExtensionPermission', begin);
     assert.ok(begin >= 0 && end > begin);
     const { tools } = createTools({ allowActions: () => true, skipAllow: () => true,
       workdir: root, userName: 'fixture', ui: () => {}, ask: async () => 'Allow', openUrl: () => {},
       onCommitments: () => {}, showList: () => {}, fmtWhen: () => '', commitmentsText: () => '' });
-    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
+    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills }; }');
     const scope = { process, alecContext: { getStore: () => undefined }, config: { allowActions: true },
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
-      createMissionEngine, createMissionOperations, createMissionSkills, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
+      createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
       panel: () => {}, panelNote: () => {}, alecExtensionPermission: async () => {},
       alecSharedTools: () => wrapped.tools() };
     const { alecCognitiveToolList, alecMissions, alecMissionSkills } = expose(scope);

@@ -26,13 +26,16 @@ export function windowsOpenOperation(args) {
   return app ? { ...args, target: app.target, app: undefined } : args;
 }
 
-export function localIntent(text) {
+export function applicationRequest(text) {
   if (typeof text !== 'string' || text.length > 160 || /[\p{C}]/u.test(text)) return null;
-  // Match complete, explicit requests. Paths, quotations and compound instructions use the normal planner.
   const normalized = text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
   const match = /^(?:alec[, ]+)?(?:por favor[, ]+)?(?:abre|abra|abrir|open)\s+(?:(?:o|a|the)\s+)?(.+?)(?:,? por favor)?[!.]?$/.exec(normalized);
-  if (!match) return null;
-  const app = apps.get(match[1].trim());
+  return match?.[1].trim() ?? null;
+}
+
+export function localIntent(text) {
+  // Match complete, explicit requests. Compound instructions use the normal planner.
+  const app = apps.get(applicationRequest(text));
   return app ? { tool: 'open', args: { target: app.target }, label: app.label } : null;
 }
 
