@@ -5,6 +5,8 @@
 #include <aclapi.h>
 #include <sddl.h>
 #include <objbase.h>
+#include <shlobj.h>
+#include <knownfolders.h>
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +18,8 @@
 #pragma comment(lib,"advapi32.lib")
 #pragma comment(lib,"ws2_32.lib")
 #pragma comment(lib,"ole32.lib")
+#pragma comment(lib,"shell32.lib")
+#pragma comment(lib,"uuid.lib")
 namespace fs = std::filesystem;
 
 static void require(bool ok, const char* message) {
@@ -54,12 +58,19 @@ struct Profile {
     ~Profile(){if(sid){DeleteAppContainerProfile(name.c_str());FreeSid(sid);}}
     Profile(const Profile&)=delete; Profile& operator=(const Profile&)=delete;
 };
+// Resolve directories for the actual security identity, never inherited TEMP or profile variables.
+static fs::path knownFolder(REFKNOWNFOLDERID id) {
+    PWSTR value=nullptr;
+    HRESULT hr=SHGetKnownFolderPath(id,KF_FLAG_CREATE,nullptr,&value);
+    if(FAILED(hr)||!value){if(value)CoTaskMemFree(value);throw std::runtime_error("Resolve current-user known folder HRESULT "+std::to_string(static_cast<long>(hr)));}
+    fs::path result(value);CoTaskMemFree(value);
+    require(result.is_absolute(),"Absolute current-user known folder");
+    return result;
+}
 struct Staging {
     fs::path root;
     explicit Staging(const std::wstring& id) {
-        wchar_t temp[32768]{};
-        DWORD n=GetTempPathW(32768,temp);require(n>0&&n<32768,"GetTempPath");
-        root=fs::path(temp)/id;
+        root=knownFolder(FOLDERID_LocalAppData)/id;
         require(CreateDirectoryW(root.c_str(),nullptr)!=FALSE,"Create exclusive staging directory");
     }
     ~Staging(){std::error_code ec;fs::remove_all(root,ec);}
@@ -252,16 +263,13 @@ static int host() {
     wchar_t windows[MAX_PATH]{};UINT wn=GetWindowsDirectoryW(windows,MAX_PATH);require(wn>0&&wn<MAX_PATH,"Windows directory");
     // Windows creates the AppContainer profile environment during CreateProcess.
     // Supply only explicit OS/profile paths needed for that operation, not the parent's block.
-    const auto profilePath=[](const wchar_t* name){
-        wchar_t value[32768]{};
-        DWORD size=GetEnvironmentVariableW(name,value,32768);
-        require(size>0&&size<32768&&fs::path(value).is_absolute(),"Required Windows profile path");
-        return std::wstring(name)+L"="+value;
+    const auto profilePath=[](const wchar_t* name,REFKNOWNFOLDERID folder){
+        return std::wstring(name)+L"="+knownFolder(folder).wstring();
     };
     std::wstring environment;
-    for(const auto& entry:std::vector<std::wstring>{profilePath(L"APPDATA"),profilePath(L"LOCALAPPDATA"),
+    for(const auto& entry:std::vector<std::wstring>{profilePath(L"APPDATA",FOLDERID_RoamingAppData),profilePath(L"LOCALAPPDATA",FOLDERID_LocalAppData),
         L"SystemRoot="+std::wstring(windows),L"TEMP="+work.wstring(),L"TMP="+work.wstring(),
-        profilePath(L"USERPROFILE"),L"WINDIR="+std::wstring(windows)}){environment+=entry;environment.push_back(L'\0');}
+        profilePath(L"USERPROFILE",FOLDERID_Profile),L"WINDIR="+std::wstring(windows)}){environment+=entry;environment.push_back(L'\0');}
     environment.push_back(L'\0');
     require(SetEnvironmentVariableW(L"ALEC_BOUNDARY_HOST_CANARY",L"synthetic-host-only")!=FALSE,"Host environment fixture");
     PROCESS_INFORMATION pi{};
