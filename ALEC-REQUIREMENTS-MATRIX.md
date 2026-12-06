@@ -81,3 +81,5 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 17 | Bloqueado · migração e recuperação de versões evolutivas |
 | 18 | Parcial · testes Windows e roteiro físico já disponíveis |
 | 19 | Bloqueado · gates funcionais e autorização de assinatura |
+
+A revisão `039abd9` aprovou 73 testes Windows. A [evidência da revisão](docs/acceptance/evidence/039abd9-windows.md) cobre suspensão persistente, aplicação inexistente e testes controlados de MCP e GitHub ligados à mesma missão. Os cenários 09 a 12 mantêm os estados indicados até à aceitação prevista. [Modelo de ameaças](docs/THREAT-MODEL.md) e [roteiro de suspensão e recuperação](docs/MISSION-RECOVERY.md).
