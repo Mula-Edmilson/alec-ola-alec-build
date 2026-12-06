@@ -29,3 +29,7 @@ A resolução contextual distingue o pedido explícito para voltar a abrir a úl
 Operações de foco e maximização seleccionam uma janela não ambígua e usam os estados por HWND do auxiliar nativo. Uma leitura separada confirma o efeito. A aquisição de microfone e as frases de activação ficam nas sessões nativas existentes. O estado visual de fala volta a escuta se o playback está parado e já não chegou áudio durante o limite definido.
 
 Uma demonstração local tem duração limitada. Regista apenas recibos verificados de abertura de aplicações conhecidas e transforma-os num grafo dependente. O replay fica sujeito à validação observacional e à política de missões. Durante uma sessão Live, um resultado de missão é comunicado como evento interno em pausa de conversa. O fornecedor recebe o identificador e consulta o checkpoint em vez de repetir a missão.
+
+## Contratos da Continuação III
+
+As etapas documentais usam referências `from` para passos de que dependem explicitamente. O motor só aceita provas com o tipo esperado. Guarda no checkpoint v1 metadados limitados com o caminho, digest e contagem de páginas. Reconstitui a análise a partir do PDF ao retomar e verifica o DOCX através de releitura separada. A resolução comum de aplicações consulta App Paths e exige nome inequívoco e executável existente. A observação UIA de foco é voluntária e regista apenas nomes de processos reconhecidos.

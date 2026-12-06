@@ -11,3 +11,5 @@ Medição comparativa do painel em repouso, com voz e Remote desligados. A refer
 O working set somado pode contar páginas partilhadas mais de uma vez. Esta amostra em repouso observou aumento de memória no candidato; o resultado não estabelece melhoria de desempenho. Não houve ensaio de Live, transcrição, visão, missões sob carga ou do Latitude de 8 GB.
 
 [Medição e artefacto de evidência](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614490952/artifacts/15972624919) · [Build Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614397096).
+
+O [protocolo para o Latitude 5420](ALEC-RESOURCE-PROTOCOL.md) fixa as cargas, a recolha de latências e a configuração das duas versões. O colector separa categorias de processos, memória privada, CPU, picos e variação durante o ensaio.

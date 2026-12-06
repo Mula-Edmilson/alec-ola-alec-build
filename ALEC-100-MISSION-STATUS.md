@@ -69,3 +69,6 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 - A observação manual de foco é activada pelo painel. O assistente UI Automation transmite apenas nomes de processos da janela em primeiro plano, sem títulos, conteúdo ou teclas. Só as aplicações reconhecidas entram na receita de foco. O ambiente local compilou o assistente, mas a inscrição COM falhou em sessão não interactiva; o runner tem um ensaio separado com janelas próprias.
 - A detecção de lacunas e quarentena guardam especificações, permissões, casos de teste e fonte inerte com hash. Activação de código arbitrário continua bloqueada até existir isolamento verificável.
 - A medição PowerShell passou a distinguir carga em repouso, Live, visão, missões, simultaneidade, Remote e sessão prolongada. Reutiliza-se a extracção PDF no processo entre criação e verificação, com nova extracção se houver retoma.
+
+- A revisão `8b9acc3` passou 32 testes de núcleo, 16 de integração e o ensaio real de PDF → DOCX no Windows. [CI Windows da Continuação III](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47618250053).
+- [Matriz de requisitos e limitações](ALEC-REQUIREMENTS-MATRIX.md) · [Protocolo de recursos do Latitude](ALEC-RESOURCE-PROTOCOL.md).

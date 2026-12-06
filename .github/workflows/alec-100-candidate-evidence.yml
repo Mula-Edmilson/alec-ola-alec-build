@@ -1,4 +1,4 @@
-name: ALEC 1.0 candidate evidence
+name: ALEC 1.0 Continuation III evidence
 on:
   push:
     branches: [alec-100-cognitive-intelligence]
@@ -12,8 +12,8 @@ jobs:
     timeout-minutes: 85
     env:
       GH_TOKEN: ${{ github.token }}
-      BUILD_RUN: '47614397096'
-      BUILD_COMMIT: '6fcb8824777ea8652c44c8e9d882b0afbf62a63b'
+      BUILD_RUN: '47618250040'
+      BUILD_COMMIT: '8b9acc3d5c9a86278735321e2d1bbc108eec38ef'
     steps:
       - name: Wait for the exact candidate
         run: |
@@ -54,12 +54,13 @@ jobs:
             file candidate/ALEC-installed-dashboard.png
             cp candidate/ALEC-installed-dashboard.png evidence/
           fi
-          for item in ALEC-native-capture.json ALEC-visual-check.json ALEC-native-visual-report.json ALEC-native-window-operation.json SCREENSHOT-UNAVAILABLE.txt; do
+          for item in ALEC-native-capture.json ALEC-visual-check.json ALEC-native-visual-report.json ALEC-native-window-operation.json ALEC-native-uia-focus.json SCREENSHOT-UNAVAILABLE.txt; do
             if [[ -f "candidate/$item" ]]; then cp "candidate/$item" evidence/; fi
           done
           if [[ -f evidence/ALEC-native-window-operation.json ]]; then
             cat evidence/ALEC-native-window-operation.json
           fi
+          if [[ -f evidence/ALEC-native-uia-focus.json ]]; then cat evidence/ALEC-native-uia-focus.json; fi
           if [[ -f evidence/ALEC-native-capture.json ]]; then cat evidence/ALEC-native-capture.json; fi
       - uses: actions/upload-artifact@v4
         with:

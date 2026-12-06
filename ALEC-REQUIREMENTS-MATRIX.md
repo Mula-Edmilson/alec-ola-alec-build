@@ -1,0 +1,22 @@
+# Matriz de requisitos — Continuação III
+
+Revisão testada `8b9acc3d5c9a86278735321e2d1bbc108eec38ef`, com implementação documental introduzida em `f4c9557e9351ad51c99010d84f394fdaeccd5f49`. Os ficheiros `alec-*.mjs` abaixo estão em `desktop-redesign/native/releases/1.0.0/`.
+
+| Critério | Implementação e teste | Estado e limitação |
+| --- | --- | --- |
+| 1. Missão com várias ferramentas | `alec-document-mission.mjs`, `alec-mission-engine.mjs`, `test-document-mission-windows.mjs`. Enumeração de ficheiros, leitura do PDF, gravação exclusiva e releitura do DOCX no Windows. | Verificado até ao DOCX. A pesquisa é por nome numa pasta especificada; faltam abertura real no Word e expansão a Excel, PowerPoint, visão, web e integrações. |
+| 2. Retoma após encerramento completo | `alec-mission-engine.mjs`. Checkpoint em disco e teste anterior com dois processos. | Verificado no motor. Falta fechar e reiniciar todo o Desktop durante uma missão. |
+| 3. Aprendizagem manual | `alec-manual-focus.mjs` e sonda UIA para janelas WinForms reais. | Observação de foco introduzida. Falta aprender passos de uma tarefa através de elementos semânticos. |
+| 4. Reprodução de competência aprendida | Receitas versionadas, laboratório observacional e replay no motor de missões. | Validada para receitas declarativas/assistidas. Falta ensaio de reprodução de um procedimento observado manualmente no Desktop. |
+| 5. Detecção de lacuna | `alec-capability-gaps.mjs`. Teste de comparação contra o registo de operações. | Verificada para operação não registada. Falta reconhecimento de lacunas em objectivos abertos. |
+| 6. Engenharia segura | `alec-capability-gaps.mjs`. Teste de manifesto, fonte inerte e quarentena. | Composição declarativa activa. Execução arbitrária em quarentena até haver limites e isolamento verificados de ficheiros, rede e processos. |
+| 7. Recuperação após falha | Motor de missões, testes de replaneamento e confirmação de efeitos incertos. | Exercitado no motor. Faltam estratégias alternativas semânticas para as novas ferramentas e execução independente em paralelo. |
+| 8. Paridade Normal/Live | `alec-installed-apps.mjs`, `alec-local-intent.mjs` e registo de execução; teste dos adaptadores com ficheiro Windows real. | Caminho partilhado de execução e resolução. Falta conduzir a mesma missão documental integral pela voz e pelo painel. |
+| 9. Conversação durante missão | Sessão de voz nativa, teste PCM/socket e notificações do motor em paralelo. | Transporte controlado verificado na revisão anterior. Faltam conversação acústica, barge-in e fornecedor alternativo com capacidades verificadas. |
+| 10. Cancelamento efectivo | Checkpoint e sinal de cancelamento de missões, incluindo corrida antes de despachar. | Testado no motor. Faltam testes nos pontos de entrada do painel e Live instalado e casos de efeito em curso. |
+| 11. Verificação visual | Captura Win32 do painel instalado, janela por HWND e sonda UIA de foco. | Evidência da revisão anterior no runner. Faltam DPI, múltiplos monitores, coordenadas de desenho, OCR e percepção multimodal integrada. |
+| 12. Persistência de memória | Correcção de preferências, aliases aprovados, receitas e resultados tipados no perfil. | Persistência testada para esses dados. Faltam cobertura integral de memória episódica, proveniência, exportação, eliminação e contradições. |
+| Recursos | `measure-alec-runtime.ps1`. [Protocolo do Latitude](ALEC-RESOURCE-PROTOCOL.md). | Medição anterior num runner; falta comparação sob carga no Latitude 5420. |
+| Ecossistema e release | Painel e instalação interna Windows, canal 0.8.5 Preview. | Validação de Bridge, Remote, Sigma, fornecedores e integrações ainda parcial. Numeração final, migração certificada, assinatura 1.0.0 e draft dependem dos critérios originais. |
+
+[CI Windows da Continuação III](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47618250053) · [Build Windows da Continuação III](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47618250040) · [Relatório de testes](ALEC-TEST-REPORT.md).

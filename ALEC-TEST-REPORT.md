@@ -25,3 +25,8 @@ O workflow registou 28/28 testes de núcleo e 16/16 de integração Windows. A p
 - O WebView2 não ofereceu o alvo esperado por CDP no ensaio. Win32 `PrintWindow` capturou o painel instalado, 400 × 470 px. A origem da janela, a geometria e a presença de conteúdo foram verificadas.
 - O SHA-256 recalculado do instalador interno coincide com o manifesto do artefacto `076c90a858853457d0f5eea6c613cfa7243bbc9312012e97abeaa389f23c8cab`.
 - [Comparação de desempenho](ALEC-PERFORMANCE-REPORT.md) · [PNG e relatórios nativos](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614490952/artifacts/15972624919).
+
+## Continuação III — revisão `8b9acc3`
+
+- O GitHub Actions confirmou 32/32 testes de núcleo, 16/16 testes de integração e um ensaio Windows separado com PDF e DOCX reais. O ensaio releu os parágrafos, reabriu o checkpoint e verificou recusa fora da pasta autorizada e a preservação de um destino existente. A abertura do documento no Word exige validação separada. [CI Windows da Continuação III](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47618250053).
+- A sonda de foco manual mede a inscrição UIA e a chegada de um evento correlacionado com a janela WinForms activa. A compilação local passou. A inscrição COM local devolveu `0x8007029C` na sessão não interactiva. [Build Windows da Continuação III](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47618250040).

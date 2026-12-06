@@ -51,3 +51,7 @@ A aprendizagem de nomes no ALEC nasce de uma abertura verificada e de aprovaçã
 O identificador HWND e o estado reportado pelo Windows constituem a prova operacional para foco e maximização. Um retorno da ferramenta, por si só, não é registado como conclusão.
 
 A demonstração aceita acções assistidas que produziram recibo nativo. O ALEC evita registar teclas, conteúdo de janelas e interacções sem prova. A aprendizagem observacional de operações manuais permanece pendente.
+
+## Continuação III
+
+O ALEC passou a transportar provas tipadas entre passos e a separar a detecção de capacidades em falta da execução de código. A aprendizagem manual foi iniciada pela observação semântica de foco, que produz receitas de foco para aplicações reconhecidas. Continuam pendentes a aprendizagem de procedimentos parametrizados, a validação e activação de código com isolamento efectivo e a comparação comportamental com o Brahma para estas tarefas. A comparação anterior permanece a referência de leitura.
