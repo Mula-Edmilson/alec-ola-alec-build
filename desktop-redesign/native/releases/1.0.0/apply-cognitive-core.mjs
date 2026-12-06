@@ -59,6 +59,8 @@ panelSource = replaceOnce(panelSource, memoryList, memoryList +
 const memoryRow = "el('p',{textContent:e.text}),el('div',{className:'row-btns'},btn(e.status==='approved'";
 panelSource = replaceOnce(panelSource, memoryRow, `editingMemory===e.id ? editMemory(e) : el('p',{textContent:e.text}),
       el('small',{textContent:({panel:'Painel local',typed_request:'Pedido escrito',voice_request:'Pedido por voz'})[e.provenance?.source]||'Origem por registar'}),
+      m.conflictIds?.includes(e.id)?el('p',{textContent:'Preferência contraditória em revisão. Desactiva a que deixou de se aplicar.'}):
+        m.replacementIds?.includes(e.id)?el('p',{textContent:'A aprovação desactiva a preferência contraditória.'}):null,
       el('div',{className:'row-btns'},
       btn('Corrigir',()=>{editingMemory=e.id;renderList();list.querySelector('textarea')?.focus();},{disabled:blocked}),
       btn(e.status==='approved'`);

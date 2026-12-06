@@ -1,5 +1,6 @@
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { applyVisionCapture } from './apply-vision-capture.mjs';
 
 const root = resolve(process.argv[2] ?? 'upstream', 'showcase/tauri/sidecar');
 function replaceOnce(source, anchor, replacement) {
@@ -270,4 +271,6 @@ nativeUpdated = replaceOnce(nativeUpdated, '  for (let i = 0; i < 30; i++) {\n  
 nativeUpdated = replaceOnce(nativeUpdated, 'await launchApp(plan.app, scopedHands))', 'await launchApp(plan.app, scopedHands, ctx?.signal))');
 copyFileSync(new URL('./alec-windows-launch.mjs', import.meta.url), resolve(root, 'alec-windows-launch.mjs'));
 copyFileSync(new URL('./alec-windows-launch.test.mjs', import.meta.url), resolve(root, 'test/alec-windows-launch.test.mjs'));
+nativeUpdated = applyVisionCapture(nativeUpdated);
+copyFileSync(new URL('./alec-vision-capture.test.mjs', import.meta.url), resolve(root, 'test/alec-vision-capture.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);

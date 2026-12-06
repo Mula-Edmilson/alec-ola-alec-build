@@ -78,3 +78,27 @@ test('memory provenance survives restart and correction awaits fresh approval', 
   assert.equal(mem.snapshot().entries[1].provenance.source, 'typed_request');
   assert.equal(mem.snapshot().entries[2].provenance, undefined);
 }));
+test('opposite approved preferences are withheld until the user decides and stay resolved after restart', () => lab(file => {
+  const context = { provider: 'local' };
+  const store = createMemory(file);
+  const original = store.propose('preference', 'Gosto de interfaces escuras.', 'panel').entries[0];
+  store.review(original.id, 'approved');
+  const request = explicitMemory('memoriza que não gosto de interfaces escuras');
+  const snapshot = store.propose(request.category, request.text, 'typed_request');
+  const later = snapshot.entries[1];
+  assert.deepEqual(snapshot.replacementIds, [later.id]);
+  assert.match(store.context('interfaces', context), /Gosto de interfaces escuras/);
+  const legacy = JSON.parse(fs.readFileSync(file, 'utf8'));
+  legacy.entries[1].status = 'approved';
+  fs.writeFileSync(file, JSON.stringify(legacy));
+  const reopened = createMemory(file);
+  assert.deepEqual(reopened.snapshot().conflictIds, [original.id, later.id]);
+  assert.equal(reopened.context('interfaces', context), '');
+  reopened.review(later.id, 'approved');
+  const after = createMemory(file);
+  assert.equal(after.snapshot().entries[0].status, 'disabled');
+  assert.equal(after.snapshot().entries[0].text, original.text);
+  assert.equal(after.snapshot().conflictIds, undefined);
+  assert.match(after.context('interfaces', context), /não gosto de interfaces escuras/);
+  assert.doesNotMatch(after.context('interfaces', context), /Gosto de interfaces escuras/);
+}));

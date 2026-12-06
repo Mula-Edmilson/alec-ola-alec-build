@@ -483,6 +483,36 @@ jobs:
             $manifest = @{ version=$version; notes='ALEC Preview'; pub_date=(Get-Date).ToUniversalTime().ToString('o'); platforms=@{'windows-x86_64'=@{signature=(Get-Content $sig -Raw).Trim();url=('https://github.com/Mula-Edmilson/alec-ola-alec-build/releases/download/v'+$version+'/'+(Split-Path $dest -Leaf))}} }
             $manifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $out 'latest.json') -Encoding utf8NoBOM
           }
+      - name: Report comparable idle measurements
+        if: github.ref_name == 'alec-100-cognitive-intelligence'
+        shell: pwsh
+        run: |
+          $candidate = Join-Path $env:GITHUB_WORKSPACE 'candidate'
+          $variants = [ordered]@{
+            '0.8.5' = 'ALEC-performance-baseline.json'
+            'integration' = 'ALEC-performance-integration.json'
+          }
+          $table = @('### Idle performance on this Windows runner','',
+            '| Version | Sample count | Mean CPU (%) | Mean private memory (MiB) | Peak private memory (MiB) | Mean working set (MiB) | Process tree |',
+            '| --- | ---: | ---: | ---: | ---: | ---: | --- |')
+          foreach ($variant in $variants.Keys) {
+            $file = Join-Path $candidate $variants[$variant]
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
+              $table += "| $variant | unavailable | | | | | |"
+              continue
+            }
+            $measurement = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+            if ($measurement.state -ne 'measured' -or $measurement.sampleCount -lt 2) {
+              $table += "| $variant | unavailable | | | | | |"
+              continue
+            }
+            $table += ('| {0} | {1} | {2} | {3} | {4} | {5} | {6} |' -f
+              $variant, $measurement.sampleCount, $measurement.cpuMeanPercentMachine,
+              $measurement.privateMeanMiB, $measurement.privatePeakMiB,
+              $measurement.workingSetMeanMiB, $measurement.processTreeSource)
+          }
+          $table | ForEach-Object { Write-Host $_ }
+          $table | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8NoBOM
       - name: Validate signed release package before upload
         if: env.ALEC_UPDATER_PUBLIC_KEY != ''
         shell: bash
