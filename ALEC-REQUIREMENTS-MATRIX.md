@@ -70,13 +70,13 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 06 | Parcial · receitas persistidas, falta competência gerada |
 | 07 | Não iniciado · auto-heal de código |
 | 08 | Não iniciado · rollback automático da activação |
-| 09 | Parcial · cliente stdio e HTTP, descoberta ligada ao registo comum, falta servidor autorizado do utilizador e aceitação no Desktop |
-| 10 | Parcial · leitura partilhada de repositório, branch e Actions. Faltam branch de trabalho, commit, testes e PR pelo ALEC |
+| 09 | Parcial · Gateway comum, cofre DPAPI e Playwright oficial verificados em Windows. Falta validar o servidor GitHub MCP autorizado e o painel no Desktop instalado. |
+| 10 | Parcial · leitura REST de repositório, branch e Actions, com validação do âmbito dos recibos de ficheiro no GitHub MCP oficial. Faltam o ensaio autenticado desse servidor e branch de trabalho, commit, testes e PR pelo ALEC. |
 | 11 | Parcial · composição de leitura no motor partilhado com verificação local, MCP e GitHub; falta aceitação no Desktop e a integração de escrita autorizada |
 | 12 | Parcial · execução partilhada e Live controlado |
 | 13 | Bloqueado · dois fornecedores reais e estado verificável |
 | 14 | Parcial · proactividade existente, prova da manutenção pendente |
-| 15 | Parcial · servidor autenticado em loopback e stdio verificados em CI; exposição e revogação de competência evolutiva no Desktop pendentes |
+| 15 | Parcial · servidor autenticado em loopback e stdio verificados, incluindo revogação de memória. Exposição e revogação de competência evolutiva no Desktop pendentes. |
 | 16 | Parcial · observação de foco UIA |
 | 17 | Bloqueado · migração e recuperação de versões evolutivas |
 | 18 | Parcial · testes Windows e roteiro físico já disponíveis |
@@ -85,3 +85,5 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 A revisão `039abd9` aprovou 73 testes Windows. A [evidência da revisão](docs/acceptance/evidence/039abd9-windows.md) cobre suspensão persistente, aplicação inexistente e testes controlados de MCP e GitHub ligados à mesma missão. Os cenários 09 a 12 mantêm os estados indicados até à aceitação prevista. [Modelo de ameaças](docs/THREAT-MODEL.md) e [roteiro de suspensão e recuperação](docs/MISSION-RECOVERY.md).
 
 Os novos requisitos do [ecossistema MCP](docs/MCP-ECOSYSTEM.md) são obrigatórios. A [evidência MCP de `a72b7ec`](docs/acceptance/evidence/a72b7ec-mcp-ecosystem.md) cobre 79 testes Windows. O Gateway e os transportes do servidor nativo passaram em integração; falta a aceitação instalada. O servidor Microsoft e Edge observaram uma página local real. O GitHub MCP oficial aguarda credencial e repositório autorizados para o ensaio completo.
+
+A [prova Windows de `6e97972`](docs/acceptance/evidence/6e97972-windows.md) regista 87 testes aprovados e o ensaio positivo do GitHub MCP por executar. O [workflow de `4012b6d`](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47667046634/job/146137312261) confirmou também o teste Microsoft e o runtime Playwright incluído no ALEC com Edge real. A [pipeline do candidato](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47667046621/job/146137312837) exige o mesmo ensaio antes da regressão geral.

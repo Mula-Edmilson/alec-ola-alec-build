@@ -15,3 +15,5 @@ O Gateway guarda perfis no ficheiro `alec-mcp-gateway-v1.json` ao lado da config
 Para preparar o GitHub MCP oficial, usa **Adicionar GitHub MCP**, configura no JSON do perfil o campo `githubRepos` com os repositórios aprovados, guarda a credencial no campo protegido **Autenticação**, activa e usa **Diagnosticar**. O identificador padrão é `github`. O adaptador restringe a verificação de ficheiros a um caminho e a um SHA de commit exactos, devolvendo um recibo. O procedimento de escrita com branch, commit e PR tem aceitação própria.
 
 [Provas da integração Windows](acceptance/evidence/a72b7ec-mcp-ecosystem.md).
+
+O ensaio de navegador usa uma página local explícita, Edge real e um perfil de navegador isolado com sandbox. Tanto o MCP Microsoft `v0.0.86` como o modo MCP do Playwright `1.65.1` já empacotado pelo ALEC passaram a mesma prova no Windows. O percurso do instalador usa o runtime empacotado e o perfil Windows padrão do runner. O gate do browser continua independente dos testes que isolam a directoria pessoal. [Job de integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47667046634/job/146137312261).

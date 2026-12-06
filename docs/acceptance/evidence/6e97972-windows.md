@@ -17,3 +17,5 @@ O servidor Microsoft `v0.0.86` e a interface MCP do Playwright `1.65.1` empacota
 O ensaio do servidor nativo leu memória aprovada e explicitamente partilhada a partir de um perfil persistente. Recusou a leitura de outra memória aprovada e recusou nova leitura depois de revogar a primeira. Outros testes no mesmo job exercitaram a missão nativa, autenticação HTTP loopback e stdio real. O cofre DPAPI persistiu a credencial sintética cifrada e recusou a reutilização para um endpoint diferente.
 
 O GitHub MCP recusou pedidos com caminho ou referência inválidos e pedidos fora do repositório autorizado antes de obter a credencial. O caso positivo exige uma credencial real e foi identificado como por executar no log.
+
+No [job de `4012b6d`](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47667046634/job/146137312261), as provas oficiais e empacotadas continuam obrigatórias. A pipeline do instalador executa a mesma prova na sessão de Windows usada pelo Edge e conserva o contexto de navegador isolado. O runner das restantes regressões continua a criar uma directoria pessoal de teste por suite.
