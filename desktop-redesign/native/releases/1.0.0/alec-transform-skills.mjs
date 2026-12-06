@@ -57,7 +57,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
   if(typeof modelForgeEnabled!=='function'||typeof clock!=='function')fail('model_forge_host_required');
   // Host-owned, bounded, in-memory requests. Never persist training or tickets
   // in logs, and never send reserved acceptance examples to the active model.
-  const tickets=new Map(), cooldown=new Map();
+  const tickets=new Map(), cooldown=new Map(), inflight=new Map();
   const MAX_TICKETS=16, TTL=120000, COOLDOWN=60000;
   const fingerprint=spec=>createHash('sha256').update(JSON.stringify(spec)).digest('hex');
   function modelContext(id,signal){
@@ -71,7 +71,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     const ctx=modelContext(id,signal),now=clock();
     for(const [key,value] of tickets)if(value.expires<=now)tickets.delete(key);
     for(const [key,until] of cooldown)if(until<=now)cooldown.delete(key);
-    if(tickets.has(id)||cooldown.has(id))fail('model_forge_rate_limited');
+    if(tickets.has(id)||cooldown.has(id)||inflight.has(id))fail('model_forge_rate_limited');
     if(tickets.size>=MAX_TICKETS||cooldown.size>=MAX_TICKETS)fail('model_forge_budget_exhausted');
     const training=structuredClone(ctx.spec.training);
     if(Buffer.byteLength(JSON.stringify(training))>6000)fail('model_forge_training_limit');
@@ -90,12 +90,13 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     if(record.generation!==ctx.ledger.inspect().generation||record.fingerprint!==fingerprint(ctx.spec))fail('model_forge_stale_state');
     // Revocation or a change of host approval during asynchronous isolation
     // invalidates this operation. Never return fixture details to the model.
+    inflight.set(id,record);
     try{
       if(typeof source!=='string'||Buffer.byteLength(source)>MAX_SOURCE)fail('model_forge_invalid_source');
       verifyTransform(source,ctx.spec.training);
       signal?.throwIfAborted();
       if(modelForgeEnabled()!==true)fail('model_forge_disabled');
-      const result=sandbox?await activateIsolated(id,source,signal,()=>modelForgeEnabled()===true&&record.fingerprint===fingerprint(access(id,'activate').spec)):activate(id,source);
+      const result=sandbox?await activateIsolated(id,source,signal,()=>inflight.get(id)===record&&modelForgeEnabled()===true&&record.fingerprint===fingerprint(access(id,'activate').spec)):activate(id,source);
       signal?.throwIfAborted();
       audit({id,action:'model_forge_accepted',digest:result.digest});
       return {...result,generated:true,generationMethod:'model_candidate'};
@@ -103,7 +104,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
       audit({id,action:'model_forge_rejected'});
       if(signal?.aborted)fail('model_forge_cancelled');
       fail('model_forge_candidate_rejected');
-    }
+    }finally{if(inflight.get(id)===record)inflight.delete(id);}
   }
   function permitted(id, action) {
     if (!validId(id) || authorize(id, action) !== true) fail('transform_not_authorized');
@@ -223,7 +224,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     const ctx = access(id, 'disable');
     const before = ctx.ledger.inspect();
     permitted(id, 'disable');
-    tickets.delete(id);
+    tickets.delete(id);inflight.delete(id);
     ctx.ledger.deactivate();
     if (before.active || before.pending) audit({ id, action: 'disable', before: before.active?.digest ?? null, after: null });
     return { id, active: false };

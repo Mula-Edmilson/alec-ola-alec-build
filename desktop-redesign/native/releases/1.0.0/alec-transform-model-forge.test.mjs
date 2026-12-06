@@ -65,3 +65,17 @@ test('approval revoked during isolation refuses activation; a failed sandbox can
   await assert.rejects(blocked.store.submitModelForge('clean',r.ticket,source),{message:'model_forge_candidate_rejected'});
   assert.equal(blocked.store.inspect('clean').active,null);
 });
+
+test('disable of a still inactive skill invalidates an in-flight model activation',async t=>{
+  let release,entered;
+  const wait=new Promise(r=>release=r),started=new Promise(r=>entered=r);
+  const f=setup(t,{async verify(source,inputs){entered();await wait;const p=compileTransform(source);return {digest:p.digest,outputs:inputs.map(i=>p.run(i))};}});
+  const r=f.store.prepareModelForge('clean');
+  const work=f.store.submitModelForge('clean',r.ticket,source);
+  await started;
+  const generation=f.store.inspect('clean').generation;
+  f.store.disable('clean');
+  assert.equal(f.store.inspect('clean').generation,generation);
+  release();await assert.rejects(work,{message:'model_forge_candidate_rejected'});
+  assert.equal(f.store.inspect('clean').active,null);
+});
