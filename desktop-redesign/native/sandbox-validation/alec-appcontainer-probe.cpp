@@ -5,6 +5,7 @@
 #include <aclapi.h>
 #include <sddl.h>
 #include <objbase.h>
+#include <cwctype>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -40,7 +41,7 @@ static std::wstring uniqueName() {
     GUID guid{}; require(SUCCEEDED(CoCreateGuid(&guid)),"CoCreateGuid");
     wchar_t out[40]{}; require(StringFromGUID2(guid,out,40)>0,"StringFromGUID2");
     std::wstring result=L"ALECBoundary";
-    for(wchar_t c:std::wstring(out)) if(iswxdigit(c)) result+=c;
+    for(wchar_t c:std::wstring(out)) if(std::iswxdigit(c)) result+=c;
     return result;
 }
 struct Profile {
@@ -226,8 +227,18 @@ static int host() {
     STARTUPINFOEXW startup{};startup.StartupInfo.cb=sizeof(startup);startup.lpAttributeList=attributes.list;
     std::wstring command=quote(exe.wstring())+L" --child "+quote(work.wstring())+L" "+quote(outside.wstring())+L" "+std::to_wstring(port);
     wchar_t windows[MAX_PATH]{};UINT wn=GetWindowsDirectoryW(windows,MAX_PATH);require(wn>0&&wn<MAX_PATH,"Windows directory");
+    // Windows creates the AppContainer profile environment during CreateProcess.
+    // Supply only explicit OS/profile paths needed for that operation, not the parent's block.
+    const auto profilePath=[](const wchar_t* name){
+        wchar_t value[32768]{};
+        DWORD size=GetEnvironmentVariableW(name,value,32768);
+        require(size>0&&size<32768&&fs::path(value).is_absolute(),"Required Windows profile path");
+        return std::wstring(name)+L"="+value;
+    };
     std::wstring environment;
-    for(const auto& entry:std::vector<std::wstring>{L"SystemRoot="+std::wstring(windows),L"TEMP="+work.wstring(),L"TMP="+work.wstring(),L"WINDIR="+std::wstring(windows)}){environment+=entry;environment.push_back(L'\0');}
+    for(const auto& entry:std::vector<std::wstring>{profilePath(L"APPDATA"),profilePath(L"LOCALAPPDATA"),
+        L"SystemRoot="+std::wstring(windows),L"TEMP="+work.wstring(),L"TMP="+work.wstring(),
+        profilePath(L"USERPROFILE"),L"WINDIR="+std::wstring(windows)}){environment+=entry;environment.push_back(L'\0');}
     environment.push_back(L'\0');
     require(SetEnvironmentVariableW(L"ALEC_BOUNDARY_HOST_CANARY",L"synthetic-host-only")!=FALSE,"Host environment fixture");
     PROCESS_INFORMATION pi{};
