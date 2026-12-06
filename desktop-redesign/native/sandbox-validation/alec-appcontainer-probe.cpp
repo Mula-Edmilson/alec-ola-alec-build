@@ -261,10 +261,10 @@ static int child(int argc,wchar_t** argv) {
 }
 struct Attributes {
     LPPROC_THREAD_ATTRIBUTE_LIST list=nullptr;bool ready=false;
-    Attributes(){
-        SIZE_T size=0;InitializeProcThreadAttributeList(nullptr,2,0,&size);require(size>0,"Attribute list size");
+    explicit Attributes(DWORD count=2){
+        SIZE_T size=0;InitializeProcThreadAttributeList(nullptr,count,0,&size);require(size>0,"Attribute list size");
         list=static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(),0,size));require(list!=nullptr,"Attribute allocation");
-        ready=InitializeProcThreadAttributeList(list,2,0,&size)!=FALSE;
+        ready=InitializeProcThreadAttributeList(list,count,0,&size)!=FALSE;
         if(!ready){HeapFree(GetProcessHeap(),0,list);list=nullptr;throw std::runtime_error("Attribute initialization failed");}
     }
     ~Attributes(){if(ready)DeleteProcThreadAttributeList(list);if(list)HeapFree(GetProcessHeap(),0,list);}
@@ -295,10 +295,13 @@ static int host(const fs::path& fixtureParent,const fs::path& request={}) {
     if(!request.empty()){
         // Only fixed installation resources are executable. Request is inert JSON.
         const auto resources=fs::path(self).parent_path();
-        for(const auto& name:std::vector<std::wstring>{L"alec-transform-worker.mjs",L"alec-transform-runtime.mjs"}){
-            require(CopyFileW((resources/name).c_str(),(bin/name).c_str(),TRUE)!=FALSE,"Copy fixed interpreter");
-            grant(bin/name,profile.sid,FILE_GENERIC_READ|FILE_GENERIC_EXECUTE,NO_INHERITANCE);
-        }
+        // Compose only the two trusted, fixed installation modules. The request
+        // is never part of the executable stream. Stdin avoids ESM realpath
+        // lookups through the host-only ancestors of the staging directory.
+        const auto script=getBounded(resources/L"alec-transform-runtime.mjs")+"\n"+getBounded(resources/L"alec-transform-worker.mjs");
+        require(script.size()<=1200000,"Fixed interpreter size");
+        put(bin/L"worker-entry.mjs",script);
+        grant(bin/L"worker-entry.mjs",profile.sid,FILE_GENERIC_READ,NO_INHERITANCE);
         require(CopyFileW((resources.parent_path()/L"roamies-node.exe").c_str(),(bin/L"node.exe").c_str(),TRUE)!=FALSE,"Copy bundled Node");
         grant(bin/L"node.exe",profile.sid,FILE_GENERIC_READ|FILE_GENERIC_EXECUTE,NO_INHERITANCE);
         put(work/L"request.json",getBounded(request));
@@ -360,10 +363,30 @@ static int host(const fs::path& fixtureParent,const fs::path& request={}) {
     std::cout<<"PASS: real zero-capability AppContainer token, attached Job Object, allowed fixture I/O, denied protected host file read/write, no inherited host sentinel, denied loopback and descendant process attempts.\n";
     if(!request.empty()){
         const auto node=bin/L"node.exe";
-        std::wstring worker=quote(node.wstring())+L" --max-old-space-size=48 "+quote((bin/L"alec-transform-worker.mjs").wstring());
+        std::wstring worker=quote(node.wstring())+L" --max-old-space-size=48 --input-type=module -";
+        // Only these two explicitly allowlisted handles are inherited. They
+        // point to the fixed interpreter and a fresh staging log, never to the
+        // parent's console, a credential, a user document or an external pipe.
+        SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES),nullptr,TRUE};
+        Handle script(CreateFileW((bin/L"worker-entry.mjs").c_str(),GENERIC_READ,FILE_SHARE_READ,&inherit,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
+        require(script.h!=INVALID_HANDLE_VALUE,"Open fixed interpreter stream");
+        const auto logPath=work/L"worker-diagnostic.txt";
+        Handle log(CreateFileW(logPath.c_str(),GENERIC_WRITE,FILE_SHARE_READ,&inherit,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr));
+        require(log.h!=INVALID_HANDLE_VALUE,"Create isolated worker diagnostic stream");
+        Attributes workerAttributes(3);
+        require(UpdateProcThreadAttribute(workerAttributes.list,0,PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&capabilities,sizeof(capabilities),nullptr,nullptr)!=FALSE,"Set worker container");
+        require(UpdateProcThreadAttribute(workerAttributes.list,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,jobs,sizeof(jobs),nullptr,nullptr)!=FALSE,"Set worker job");
+        HANDLE streams[]={script.h,log.h};
+        require(UpdateProcThreadAttribute(workerAttributes.list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,streams,sizeof(streams),nullptr,nullptr)!=FALSE,"Set exclusive worker streams");
+        STARTUPINFOEXW workerStartup{};workerStartup.StartupInfo.cb=sizeof(workerStartup);
+        workerStartup.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
+        workerStartup.StartupInfo.hStdInput=script.h;
+        workerStartup.StartupInfo.hStdOutput=log.h;
+        workerStartup.StartupInfo.hStdError=log.h;
+        workerStartup.lpAttributeList=workerAttributes.list;
         PROCESS_INFORMATION wp{};
-        require(CreateProcessW(node.c_str(),worker.data(),nullptr,nullptr,FALSE,CREATE_SUSPENDED|CREATE_NO_WINDOW|
-            CREATE_UNICODE_ENVIRONMENT|EXTENDED_STARTUPINFO_PRESENT,environment.data(),work.c_str(),&startup.StartupInfo,&wp)!=FALSE,"Create isolated transformation worker");
+        require(CreateProcessW(node.c_str(),worker.data(),nullptr,nullptr,TRUE,CREATE_SUSPENDED|CREATE_NO_WINDOW|
+            CREATE_UNICODE_ENVIRONMENT|EXTENDED_STARTUPINFO_PRESENT,environment.data(),work.c_str(),&workerStartup.StartupInfo,&wp)!=FALSE,"Create isolated transformation worker");
         Handle workerProcess(wp.hProcess),workerThread(wp.hThread);BOOL attached=FALSE;
         require(IsProcessInJob(workerProcess.h,job.h,&attached)!=FALSE&&attached&&isContainer(workerProcess.h,profile.sid),"Confirm transformation worker token and job");
         require(ResumeThread(workerThread.h)!=static_cast<DWORD>(-1),"Resume verified worker");
@@ -371,7 +394,15 @@ static int host(const fs::path& fixtureParent,const fs::path& request={}) {
             TerminateJobObject(job.h,93);WaitForSingleObject(workerProcess.h,3000);throw std::runtime_error("Transformation worker deadline");
         }
         DWORD workerCode=0;require(GetExitCodeProcess(workerProcess.h,&workerCode)!=FALSE,"Worker exit code");
-        if(workerCode!=0)throw std::runtime_error("Transformation worker exited "+std::to_string(workerCode));
+        CloseHandle(log.h);log.h=nullptr;
+        if(workerCode!=0){
+            // Classify only fixed error identifiers; never emit the raw log.
+            const auto detail=getBounded(logPath);
+            for(const auto* code:{"ERR_MODULE_NOT_FOUND","ERR_ACCESS_DENIED","ERR_INVALID_ARG_VALUE","ERR_UNKNOWN_FILE_EXTENSION","EACCES","EPERM","ENOENT","FATAL ERROR"}){
+                if(detail.find(code)!=std::string::npos){std::cerr<<"Worker startup status "<<code<<"\n";break;}
+            }
+            throw std::runtime_error("Transformation worker exited "+std::to_string(workerCode));
+        }
         require(get(outside)=="host-only","Host canary remains unchanged");
         FD_ZERO(&pending);FD_SET(server.s,&pending);timeval after{0,0};
         require(select(0,&pending,nullptr,nullptr,&after)==0,"No transformation worker loopback connection");
