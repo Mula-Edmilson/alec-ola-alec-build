@@ -172,11 +172,22 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     save(missions.filter(entry => entry.id !== id));
     return true;
   }
+  function recordDemonstration(goal, verifiedOpenings) {
+    if (!Array.isArray(verifiedOpenings) || !verifiedOpenings.length || verifiedOpenings.length > LIMIT) throw Error('invalid_demonstration');
+    if (missions.length >= RETAIN) throw Error('mission_history_full');
+    const steps = verifiedOpenings.map((app, index) => ({
+      id: 'step-' + (index + 1), operation: 'open_application', args: { app },
+      dependsOn: index ? ['step-' + index] : [],
+    }));
+    const plan = normalizeMission(goal, steps, operations);
+    return put({ id: randomUUID(), goal: plan.goal, revision: 1, state: 'completed',
+      steps: plan.steps.map(step => ({ ...step, state: 'verified' })) });
+  }
   function demonstration(id) {
     const item = get(id);
     if (item.state !== 'completed' || item.steps.some(step => step.state !== 'verified')) throw Error('mission_demonstration_unverified');
     return normalizeMission(item.goal, item.steps, operations);
   }
-  return Object.freeze({ create, start, cancel, replan, forget, demonstration,
+  return Object.freeze({ create, start, cancel, replan, forget, demonstration, recordDemonstration,
     list: () => missions.map(view), status: id => view(get(id)), get active() { return active?.id ?? null; } });
 }

@@ -10,7 +10,7 @@
 - O motor persistente inicial suporta um conjunto limitado de operações Windows. A retoma requer pedido de reabertura da missão. Um efeito incerto permanece em revisão e não é repetido automaticamente. Não há ainda passos arbitrários, compensação de efeitos externos ou retoma automática.
 - Live recupera falhas transitórias e pode tentar uma alternativa anunciada pelo mesmo fornecedor quando o modelo é indicado como indisponível. A mudança entre fornecedores e a fluidez com áudio real continuam por validar.
 
-- A aprendizagem por demonstração cobre missões executadas e verificadas pelo próprio ALEC. O laboratório permite apenas observações de capacidades declaradas. A captura de acções manuais e um sandbox para código arbitrário continuam fora desta implementação.
+- A aprendizagem por demonstração cobre missões verificadas e gravação explícita de aberturas confirmadas pelo próprio ALEC. O laboratório permite apenas observações de capacidades declaradas. A captura de acções manuais e um sandbox para código arbitrário continuam fora desta implementação.
 
 - A resolução contextual é limitada a uma referência explícita à última aplicação confirmada e a nomes aprovados. A compreensão de referências visuais ou contextuais mais amplas continua no planeamento existente.
 - As medições automatizadas no runner Windows usam painel ocioso com voz e Remote desligados. Sessões Live e missões sob carga continuam por medir no Latitude 5420.

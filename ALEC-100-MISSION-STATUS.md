@@ -43,3 +43,6 @@ A ferramenta local devolve sucesso quando o registo partilhado confirma a janela
 - Expressões ensinadas no painel local apontam para a última aplicação cuja abertura foi confirmada. O modo normal e Live partilham resolução, estado recente e deduplicação.
 
 - Missões incluem foco e maximização quando existe uma única janela da aplicação. A bateria Live acrescenta áudio durante uma ferramenta pendente e descarte de frames interrompidos com socket de teste. Existe ensaio separado da interface Windows com duas janelas reais.
+
+- [Integração com retoma e áudio](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47614169426) · 27/27 testes de núcleo e 16/16 de integração. Exercitou retoma depois de terminar um processo, controlo lógico de cancelamento, rotas nativas Normal/Live e transporte de áudio com socket de teste.
+- O painel local pode iniciar uma demonstração de aberturas. O ALEC guarda uma competência em rascunho com as aberturas cuja janela foi verificada. As missões terminadas durante Live podem ser anunciadas quando a conversa fica inactiva.

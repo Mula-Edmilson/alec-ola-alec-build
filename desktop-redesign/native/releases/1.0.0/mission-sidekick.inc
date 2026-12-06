@@ -1,4 +1,6 @@
 let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;
+const alecDemonstration=createDemonstrationRecorder();
+const alecMissionAnnouncements=new Map();
 const alecMissionOperations=()=>createMissionOperations({registry:alecSharedTools,evidence:operationEvidence,authorize:alecMissionAuthorized});
 function alecIntentContext() {
   return alecIntentStore ??= createIntentContext(alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-intents-v1.json'));
@@ -37,6 +39,10 @@ function alecStartMission(id){
     const current=missions.status(id);
     const labels={completed:'Verificada',failed:'Falhou',paused:'Requer revisão',cancelled:'Cancelada'};
     panelNote((labels[current.state]||current.state)+' · '+current.goal,current.state!=='completed');
+    if(alecLiveLocked&&labels[current.state]){
+      if(alecMissionAnnouncements.size>=8)alecMissionAnnouncements.delete(alecMissionAnnouncements.keys().next().value);
+      alecMissionAnnouncements.set(id,current.state);
+    }
   }).catch(()=>panelNote('Falhou a gravação do estado da missão. O efeito pode estar por confirmar.',true));
   return receipt;
 }
@@ -45,7 +51,7 @@ function alecMissionPanelData() {
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
-  try { return { items, skills: alecMissionSkills().list() }; }
+  try { return { items, skills: alecMissionSkills().list(), demonstration: alecDemonstration.snapshot() }; }
   catch { return { items, skillsUnavailable: true }; }
 }
 function alecCognitiveToolList() {

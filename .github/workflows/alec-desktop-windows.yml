@@ -571,7 +571,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "alec-085-voice-activation" ] || [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
             git -C upstream ls-files --others --exclude-standard | while IFS= read -r f; do
               case "$f" in
-                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-mission-skills.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs|*/alec-intent-context.mjs)
+                */alec-voice-activation.mjs|*/voice-activation.test.mjs|*/voice_activation.rs|*/operational-precision.test.mjs|*/alec-media-control.mjs|*/alec-local-intent.mjs|*/alec-mission-engine.mjs|*/alec-mission-operations.mjs|*/alec-mission-skills.mjs|*/alec-live-provider-error.mjs|*/alec-mission-native.test.mjs|*/alec-intent-context.mjs|*/alec-demonstration.mjs)
                   mkdir -p "candidate/new-source/$(dirname "$f")"
                   cp "upstream/$f" "candidate/new-source/$f"
                   ;;

@@ -19,6 +19,7 @@ let shell = readFileSync(rust, 'utf8');
 const nativeSource = readFileSync(native, 'utf8');
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createMissionEngine } from './alec-mission-engine.mjs';\n" +
+  "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +
   "import { createIntentContext } from './alec-intent-context.mjs';\n" +
   "import { createMissionSkills } from './alec-mission-skills.mjs';\n" +
   "import { createMissionOperations } from './alec-mission-operations.mjs';\n" + source;
@@ -34,7 +35,20 @@ const agents = 'alecAgents:alecNativeAgents.snapshot(),';
 source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecIntentAliases:alecIntentPanelData(), ' + agents);
 const ipc = "} else if(typeof m.type==='string'&&m.type.startsWith('alec_agents_')){";
 source = replaceOnce(source, ipc, [
-  "} else if(m.type==='alec_intent_learn'||m.type==='alec_intent_forget'){",
+  "} else if(m.type==='alec_demo_start'||m.type==='alec_demo_stop'||m.type==='alec_demo_cancel'){",
+  "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
+  "    try{",
+  "      if(m.type==='alec_demo_start')alecDemonstration.start(m.name);",
+  "      if(m.type==='alec_demo_cancel')alecDemonstration.cancel();",
+  "      if(m.type==='alec_demo_stop'){",
+  "        const demo=alecDemonstration.stop();",
+  "        const observed=alecMissions().recordDemonstration(demo.name,demo.apps);",
+  "        alecMissionSkills().learn(demo.name,observed.id);",
+  "        panelNote('Demonstração registada. Valida a competência no laboratório antes de a usar.');",
+  "      }",
+  "      panel();",
+  "    }catch{panelNote('Não foi possível registar a demonstração com as acções verificadas.',true);}",
+  "  } else if(m.type==='alec_intent_learn'||m.type==='alec_intent_forget'){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
   "    try{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);panel();}",
   "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
@@ -44,7 +58,7 @@ source = replaceOnce(source, ipc, [
   "  " + ipc,
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel" || t == "alec_intent_learn" || t == "alec_intent_forget"');
+shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mission_cancel" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = alecResolveIntent(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
@@ -71,6 +85,22 @@ source += "\nfunction alecLiveLocalReply(response){\n" +
   " try { const output=JSON.parse(response.result?.output??''); if(typeof output.message==='string')return output.message; } catch {}\n" +
   " return 'O resultado da operação local ficou por confirmar.';\n}\n";
 
+const receiptLog = "function alecRecordReceipt(receipt){";
+source = replaceOnce(source, receiptLog, receiptLog + "\n if(alecMissionAuthorized())alecDemonstration.record(receipt);");
+const pendingAlerts = '(!alecLiveAnnouncements.size&&!alecLiveLocalAlerts.length)';
+source = replaceOnce(source, pendingAlerts, '(!alecLiveAnnouncements.size&&!alecLiveLocalAlerts.length&&!alecMissionAnnouncements.size)');
+const liveNow = " const now=Date.now();if(now-alecLiveLastPing>4500||now-alecLiveLastVoice<2500||now-alecLiveLastAudio<3500)return;";
+source = replaceOnce(source, liveNow, liveNow + [
+  "",
+  " if(alecMissionAnnouncements.size){",
+  "  const [id,state]=alecMissionAnnouncements.entries().next().value;",
+  "  if(alecLiveSession?.text('ALEC_INTERNAL_MISSION_EVENT: id='+id+'; state='+state+'; consulta alec_mission e comunica o estado verificado.')){",
+  "   alecMissionAnnouncements.delete(id);alecLiveLastAudio=now;",
+  "  }",
+  "  return;",
+  " }",
+].join('\n'));
+source = replaceOnce(source, 'alecLiveAnnouncements.clear();clearInterval', 'alecLiveAnnouncements.clear();alecMissionAnnouncements.clear();clearInterval');
 const livePing = "alecLivePlayback=m.playing===true;alecNativeEvent({type:'pong'});";
 source = replaceOnce(source, livePing, "alecLivePlayback=m.playing===true;" +
   "if(!alecLivePlayback&&alecLiveMode==='talk'&&Date.now()-alecLiveLastAudio>8000){" +
@@ -87,6 +117,15 @@ dashboard = replaceOnce(dashboard, renderer, [
   "      ...data.aliases.map(item=>el('div',{className:'alec-memory-entry'},el('p',{textContent:item.name+' · '+item.app}),",
   "        btn('Eliminar nome',()=>send({type:'alec_intent_forget',name:item.name})))));",
   "  }",
+  "  function alecDemonstrationCard(){",
+  "    const demo=state.alecMissions?.demonstration;if(!demo)return null;",
+  "    const name=el('input',{type:'text',maxLength:80,placeholder:'Nome da demonstração','aria-label':'Nome da demonstração'});",
+  "    return el('div',{className:'group'},el('h2',{textContent:'Demonstração'}),",
+  "      demo.recording?el('p',{textContent:demo.count+' aberturas confirmadas'}):name,",
+  "      demo.recording?btn('Guardar demonstração',()=>send({type:'alec_demo_stop'}),{disabled:!demo.count}):",
+  "        btn('Registar aberturas',()=>{if(name.value.trim())send({type:'alec_demo_start',name:name.value.trim()});}),",
+  "      demo.recording?btn('Cancelar demonstração',()=>send({type:'alec_demo_cancel'})):null);",
+  "  }",
   "  function alecMissionsCard(){",
   "    const data=state.alecMissions;if(!data)return null;",
   "    const labels={ready:'Pronta',running:'Em execução',paused:'Em revisão',failed:'Falhou',completed:'Verificada',cancelled:'Cancelada'};",
@@ -101,7 +140,7 @@ dashboard = replaceOnce(dashboard, renderer, [
   "  }",
   renderer,
 ].join('\n'));
-dashboard = replaceOnce(dashboard, 'body: [alecAgentsCard(),alecRecipeCard()', 'body: [alecMissionsCard(),alecIntentAliasesCard(),alecAgentsCard(),alecRecipeCard()');
+dashboard = replaceOnce(dashboard, 'body: [alecAgentsCard(),alecRecipeCard()', 'body: [alecMissionsCard(),alecDemonstrationCard(),alecIntentAliasesCard(),alecAgentsCard(),alecRecipeCard()');
 
 transport = replaceOnce(transport, '  if(m.setupComplete!==undefined', [
   "  if(m.error&&typeof m.error==='object'){",
@@ -111,6 +150,12 @@ transport = replaceOnce(transport, '  if(m.setupComplete!==undefined', [
   "  if(m.setupComplete!==undefined",
 ].join('\n'));
 transport = "import { classifyLiveProviderError, discoverCompatibleLiveModel } from './alec-live-provider-error.mjs';\n" + transport;
+const openReceipt = "   report({tool,id,state});\n   if(state==='verified')return result;";
+transport = replaceOnce(transport, openReceipt, [
+  "   const application=state==='verified'?localIntent('abre '+windowsOpenOperation(args)?.target)?.args.target:undefined;",
+  "   report({tool,id,state,...(application?{application}:{})});",
+  "   if(state==='verified')return result;",
+].join('\n'));
 const operationKey = 'function operationKey(name,args={}){';
 transport = replaceOnce(transport, operationKey, operationKey + "\n if(name==='alec_local_reflex'){const intent=localIntent(args.request);if(intent){name=intent.tool;args=intent.args;}}");
 transport = replaceOnce(transport, 'import { windowsOpenOperation }', 'import { localIntent, windowsOpenOperation }');
@@ -145,9 +190,9 @@ const liveClaim = '    attempt=claimOperation(turn,c.name,args);';
 transport = replaceOnce(transport, liveClaim, "    const intent=c.name==='alec_local_reflex'?resolveIntent(args.request):null;\n    attempt=claimOperation(turn,intent?.tool??c.name,intent?.args??args);");
 const retry = "  state='connecting';current=null;attempts++;emit(";
 transport = replaceOnce(transport, retry, "  ++epoch;state='connecting';current=null;attempts++;emit(");
-transport = replaceOnce(transport, "És ALEC. Fala português natural e mantém a conversa fluida. Tens ferramentas nativas reais:", "És ALEC. Fala português natural e mantém a conversa fluida. Usa alec_local_reflex para pedidos explícitos de abertura simples, sem repetir com open. Usa alec_mission para missões locais solicitadas e continua a conversar enquanto correm. Só confirma passos verificados. Tens ferramentas nativas reais:");
+transport = replaceOnce(transport, "És ALEC. Fala português natural e mantém a conversa fluida. Tens ferramentas nativas reais:", "És ALEC. Fala português natural e mantém a conversa fluida. Usa alec_local_reflex para pedidos explícitos de abertura simples, sem repetir com open. Usa alec_mission para missões locais solicitadas e continua a conversar enquanto correm. Só confirma passos verificados. Ao receber ALEC_INTERNAL_MISSION_EVENT, consulta o estado pelo ID e comunica-o sem reexecutar a missão. Tens ferramentas nativas reais:");
 
-for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs']) {
+for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','alec-live-provider-error.mjs','alec-mission-skills.mjs','alec-intent-context.mjs','alec-demonstration.mjs']) {
   copyFileSync(new URL('./'+file, import.meta.url), resolve(root, file));
 }
 copyFileSync(new URL('./alec-mission-native.test.mjs', import.meta.url), resolve(root, 'test/alec-mission-native.test.mjs'));

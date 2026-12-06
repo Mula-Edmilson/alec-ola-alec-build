@@ -49,3 +49,5 @@ A componente de aprendizagem a partir de uma missão gere versões de competênc
 A aprendizagem de nomes no ALEC nasce de uma abertura verificada e de aprovação explícita no painel local. A referência contextual expira, e o despacho conserva o planeamento semântico para frases que a regra não consegue resolver inequivocamente.
 
 O identificador HWND e o estado reportado pelo Windows constituem a prova operacional para foco e maximização. Um retorno da ferramenta, por si só, não é registado como conclusão.
+
+A demonstração aceita acções assistidas que produziram recibo nativo. O ALEC evita registar teclas, conteúdo de janelas e interacções sem prova. A aprendizagem observacional de operações manuais permanece pendente.

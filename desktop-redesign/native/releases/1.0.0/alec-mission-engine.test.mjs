@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createMissionEngine, normalizeMission } from './alec-mission-engine.mjs';
+import { createDemonstrationRecorder } from './alec-demonstration.mjs';
 import { createIntentContext } from './alec-intent-context.mjs';
 import { createMissionSkills } from './alec-mission-skills.mjs';
 import { createMissionOperations } from './alec-mission-operations.mjs';
@@ -280,4 +281,29 @@ test('focused and maximized receipts use an exact unambiguous window and a fresh
   await assert.rejects(op.execute(args, signal), /ambiguous/);
   assert.equal(await op.verify(args, signal), false);
   assert.equal(calls.length, 3);
+});
+
+test('a locally started demonstration retains only verified allowed app openings', t => {
+  let now = 1;
+  const recorder = createDemonstrationRecorder({ clock: () => now });
+  recorder.record({ tool: 'open', application: 'notepad.exe', state: 'verified' });
+  assert.throws(() => recorder.stop(), /no_verified/);
+  recorder.start('Demo');
+  recorder.record({ tool: 'open', application: 'vlc.exe', state: 'effect_unknown' });
+  recorder.record({ tool: 'read_file', application: 'vlc.exe', state: 'verified' });
+  recorder.record({ tool: 'open', application: 'C:\\Private\\notepad.exe', state: 'verified' });
+  recorder.record({ tool: 'open', application: 'notepad.exe', state: 'verified' });
+  recorder.record({ tool: 'open', application: 'notepad.exe', state: 'verified' });
+  recorder.record({ tool: 'open', application: 'vlc.exe', state: 'verified' });
+  assert.deepEqual(recorder.snapshot(), { recording: true, count: 2 });
+  const demo = recorder.stop();
+  assert.deepEqual(demo, { name: 'Demo', apps: ['notepad.exe','vlc.exe'] });
+  const operations = { open_application: { normalize: args => ({ app: args.app }), effect: true } };
+  const mission = createMissionEngine({ file: path.join(workspace(t), 'missions.json'), operations, authorize: () => true });
+  const recorded = mission.recordDemonstration(demo.name, demo.apps);
+  assert.equal(recorded.state, 'completed');
+  assert.deepEqual(mission.demonstration(recorded.id).steps[1].dependsOn, ['step-1']);
+  recorder.start('Expiry');
+  now += 5 * 60_000;
+  assert.equal(recorder.snapshot().recording, false);
 });
