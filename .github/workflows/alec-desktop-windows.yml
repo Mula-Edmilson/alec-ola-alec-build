@@ -248,6 +248,10 @@ jobs:
             unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
           fi
           ./build.sh release --target x86_64-pc-windows-msvc
+      - name: Verify independent compiled native trust guard
+        if: github.ref_name == 'alec-100-cognitive-intelligence'
+        shell: bash
+        run: cargo test --manifest-path upstream/showcase/tauri/src-tauri/Cargo.toml --release --bin roamies alec_native_trust::tests::checks_actual_bytes_and_refuses_missing_or_adulterated_runtime
       - name: Verify in-place upgrade preserves existing local profile
         if: env.ALEC_UPDATER_PUBLIC_KEY != ''
         working-directory: upstream/showcase/tauri

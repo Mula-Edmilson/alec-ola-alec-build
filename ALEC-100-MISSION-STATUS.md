@@ -187,3 +187,5 @@ Base a6eb622: os três workflows passaram (131 testes de integração aprovados,
 ## Trust Kernel Hardening — correcções autorizadas
 
 Autorização explícita recebida. Base 114c183 aprovada. Primeira intervenção: adapter obrigatório sem heurística de nome, referência de hashes da Sandbox gerada pela build, validação antes/depois, aviso e bloqueio; grants de acções reservadas via createTrust e consentimento explícito mesmo em autonomia total, escopos por recurso, isolamento async, revogação; GitHub verifica grants no transporte, MCP nativo respeita suspensão. Nova CI pendente. Faltam integridade assinada independente de todo o kernel, mediação universal, auditoria protegida, validações físicas/externas. Sem publicação.
+
+Segunda intervenção autorizada: referência SHA-256 de Node e sidekick completo compilada no host Rust; verificação independente antes de cada spawn Windows e alerta local. SHA2 já existente no lock upstream, dependência directa fixada. Teste Rust real de adulteração/ausência adicionado. CI pendente; não constitui assinatura do kernel completo. Sem release.

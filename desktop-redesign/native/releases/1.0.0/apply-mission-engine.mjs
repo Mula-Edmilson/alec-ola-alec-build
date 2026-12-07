@@ -431,6 +431,38 @@ const isolatedRuntime=resolve(root,'../sandbox-runtime');
 mkdirSync(isolatedRuntime,{recursive:true});
 for(const file of ['alec-transform-worker.mjs','alec-transform-runtime.mjs'])
   copyFileSync(new URL('./'+file,import.meta.url),resolve(isolatedRuntime,file));
+// Native host anchors the bundle and Node bytes independently from JavaScript.
+const nativeRoot=resolve(root,'../src-tauri');
+const cargoPath=resolve(nativeRoot,'Cargo.toml');
+let cargo=readFileSync(cargoPath,'utf8');
+cargo=replaceOnce(cargo,'[build-dependencies]\n','[build-dependencies]\nsha2 = "=0.10.9"\n');
+cargo=replaceOnce(cargo,'[dependencies]\n','[dependencies]\nsha2 = "=0.10.9"\n');
+writeFileSync(cargoPath,cargo);
+const lockPath=resolve(nativeRoot,'Cargo.lock');
+let lock=readFileSync(lockPath,'utf8');
+const lockMatch=lock.match(/\[\[package\]\]\nname = "roamies"\nversion = "[^"]+"\ndependencies = \[\n[\s\S]*?\n\]/u);
+if(!lockMatch||lockMatch[0].includes('"sha2 0.10.9"'))throw Error('Unexpected native lock root package');
+lock=replaceOnce(lock,lockMatch[0],lockMatch[0].replace(' "serde_json",',' "serde_json",\n "sha2 0.10.9",'));
+writeFileSync(lockPath,lock);
+const buildRust=resolve(nativeRoot,'build.rs');
+let buildSource=readFileSync(buildRust,'utf8');
+buildSource=replaceOnce(buildSource,'fn main() {','fn main() {\n    alec_pin_trust_reference();');
+buildSource+='\n'+readFileSync(new URL('./alec-trust-build.inc',import.meta.url),'utf8');
+writeFileSync(buildRust,buildSource);
+const launchRust=resolve(nativeRoot,'src/sidecar.rs');
+let launch=readFileSync(launchRust,'utf8');
+launch=replaceOnce(launch,'    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;',[
+  '    #[cfg(windows)]',
+  '    if !crate::alec_native_trust::verify(&node,&script) {',
+  '        fallback_menu(app,"ALEC: integridade do runtime não confirmada. Reinstala a versão verificada.");',
+  '        return;',
+  '    }',
+  '    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;',
+].join('\n'));
+writeFileSync(launchRust,launch);
+const mainRust=readFileSync(rust,'utf8');
+writeFileSync(rust,replaceOnce(mainRust,'mod sidecar;','mod sidecar;\n#[cfg(windows)]\nmod alec_native_trust;'));
+copyFileSync(new URL('./alec-native-trust.rs',import.meta.url),resolve(nativeRoot,'src/alec_native_trust.rs'));
 const sandboxConfigPath=resolve(root,'../src-tauri/tauri.conf.json');
 const sandboxConfig=JSON.parse(readFileSync(sandboxConfigPath,'utf8'));
 if(!sandboxConfig.bundle?.resources||Array.isArray(sandboxConfig.bundle.resources))throw Error('Expected resource mapping');

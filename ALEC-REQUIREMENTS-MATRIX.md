@@ -151,3 +151,5 @@ Base a6eb622: três pipelines aprovadas; recuperação conservadora no Desktop e
 ### Trust Kernel Hardening — primeira intervenção autorizada
 
 Base 114c183: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47781793433) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47781793551) aprovadas. Sem fallback local no produto, referência de integridade da Sandbox incorporada no bundle, grants reservados de transformação e GitHub, suspensão do MCP nativo. Testes negativos submetidos; integridade de todo o kernel, mediação universal e auditoria protegida não certificadas. Matriz e limiares preservados; nenhuma release.
+
+Segunda intervenção Trust Kernel: referência independente de Node e bundle compilada no Desktop Rust, verificação a cada arranque antes de executar JavaScript, complementando hashes da Sandbox. Testes Rust e instalação existentes exigidos na build. A raiz nativa final assinada, protecção contra adulteração pelo host, mediação universal e auditoria persistente continuam abertas.
