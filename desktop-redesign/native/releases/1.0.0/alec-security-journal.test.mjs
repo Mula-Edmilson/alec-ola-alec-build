@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtempSync,readFileSync,writeFileSync,rmSync,appendFileSync,unlinkSync} from 'node:fs';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync,appendFileSync,unlinkSync,mkdirSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
@@ -113,4 +113,45 @@ test('declarative activation and deletion grants are distinct, auditable and can
  const events=readFileSync(f.log,'utf8').trimEnd().split('\n').map(l=>JSON.parse(l).body);
  assert.equal(events.filter(e=>e.outcome==='completed').length,4);
  assert.equal(events.at(-1).outcome,'denied');
+});
+
+test('separate continuity record prevents silent bootstrap after the journal directory is removed',t=>{
+ const f=setup(t);f.open().append({action:'activate'});
+ const anchor=f.root+'.continuity.json',before=readFileSync(anchor,'utf8');
+ rmSync(f.root,{recursive:true});
+ const j=f.open();assert.equal(j.status().available,false);
+ assert.throws(()=>j.append({action:'rollback'}),/blocked/);
+ assert.equal(existsSync(f.root),false);
+ assert.equal(readFileSync(anchor,'utf8'),before);
+});
+test('rolling back both journal files to an earlier valid state cannot roll back the separate continuity record',t=>{
+ const f=setup(t),j=f.open();j.append({action:'activate'});
+ const log=readFileSync(f.log,'utf8'),head=readFileSync(f.head,'utf8');
+ j.append({action:'disable'});
+ writeFileSync(f.log,log);writeFileSync(f.head,head);
+ const reopened=f.open();assert.equal(reopened.status().available,false);
+ assert.throws(()=>reopened.append({action:'rollback'}),/blocked/);
+ assert.equal(readFileSync(f.log,'utf8'),log);assert.equal(readFileSync(f.head,'utf8'),head);
+});
+test('legacy v1 continuity upgrade preserves existing bytes and rejects a missing half after restart',t=>{
+ const f=setup(t);mkdirSync(f.root);
+ // A previously valid empty v1 journal predates the separate anchor.
+ const head=JSON.stringify({version:1,count:0,last:'0'.repeat(64),bytes:0});
+ writeFileSync(f.log,'');writeFileSync(f.head,head);
+ const j=f.open();assert.equal(j.status().available,true);
+ assert.equal(readFileSync(f.head,'utf8'),head);assert.equal(readFileSync(f.log,'utf8'),'');
+ j.append({action:'activate'});
+ unlinkSync(f.root+'.continuity.json');
+ assert.equal(f.open().status().available,false);
+ assert.equal(existsSync(f.root+'.continuity.json'),false);
+});
+test('removing the internal continuity marker or restoring an older continuity record blocks the journal',t=>{
+ for(const mode of ['marker','anchor']){
+  const f=setup(t),j=f.open();j.append({action:'activate'});
+  const file=f.root+'.continuity.json',old=readFileSync(file,'utf8');
+  j.append({action:'disable'});
+  if(mode==='marker')unlinkSync(join(f.root,'continuity-id'));else writeFileSync(file,old);
+  const fresh=f.open();assert.equal(fresh.status().available,false);
+  assert.throws(()=>fresh.append({action:'rollback'}),/blocked/);
+ }
 });

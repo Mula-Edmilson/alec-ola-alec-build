@@ -60,3 +60,8 @@ As quatro acções recipe_activate, recipe_disable, mission_forget e quarantine_
 ### Engineering Completion — recibos de invocações MCP
 
 O endpoint de produção exige auditoria persistente das chamadas autenticadas autorizadas (início e resultado), além de revalidar autorização antes do despacho e após leitura. Se o diário falhar, não devolve conteúdo e impede novos despachos. Não há persistência de argumentos, credenciais, resultados ou pedidos anónimos; este último limite evita exaustão por tráfego não autenticado. O limite do diário permanece fixo e a rotação autenticada é necessária para operação prolongada. Não é auditoria universal do cliente MCP nem prova de resistência contra adulteração coordenada. CI pendente.
+
+
+### Engineering Completion — continuidade fora do directório do diário
+
+O checkpoint irmão `<audit-root>.continuity.json` associa identificador, número de eventos, bytes e hash de cabeça ao marcador interno `continuity-id`. A criação e validação são exclusivas sob o lock. A perda do directório com o checkpoint irmão presente não permite bootstrap; rollback dos dois ficheiros originais, perda de um marcador e inconsistência após interrupção falham em segurança. Um diário legado v1 intacto é adoptado sem reescrever histórico. Não é autenticação criptográfica ou ACL independente: um atacante com a mesma identidade capaz de substituir todos os ficheiros e marcadores pode contornar o mecanismo, incluindo simular um estado legado. Não representa encerramento de TK-04. A recuperação requer preservação dos ficheiros e análise autorizada; nunca apagar marcadores para desbloquear automaticamente. Quatro regressões novas submetidas à CI.

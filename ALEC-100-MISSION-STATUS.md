@@ -220,3 +220,8 @@ Activação/restauro e revogação de receitas declarativas, eliminação do his
 ## Engineering Completion — auditoria do MCP nativo
 
 As invocações autenticadas e autorizadas do MCP nativo passam a exigir recibo persistente antes de executar a ferramenta e antes de devolver o resultado. Registam-se apenas acção, hash do nome da ferramenta, correlação e resultado; nenhum argumento, credencial ou conteúdo. Sem diário válido não se inicia a ferramenta nem se expõe uma resposta. Falhas de autenticação continuam no diagnóstico transitório para não permitir que pedidos anónimos encham o diário limitado. Ensaio novo usa cliente e HTTP real, journal em disco e eliminação controlada do checkpoint durante leitura. CI pendente. Sem release.
+
+
+## Engineering Completion — continuidade do diário
+
+Base 0a7461b: integração aprovada; Windows ultrapassou as regressões e compila NSIS. A nova intervenção acrescenta um identificador interno e um checkpoint de continuidade irmão, verificado sob o lock em cada acesso. Um rollback coordenado dos dois ficheiros originais, remoção do directório ou perda de apenas um dos marcadores bloqueia o diário; migração de diário v1 válido preserva bytes existentes. Quatro regressões em armazenamento real. Interrupção entre gravações bloqueia sem reparar evidência. Não é uma âncora assinada nem uma fronteira de segurança contra o mesmo utilizador que consiga substituir todos os ficheiros, incluindo os novos marcadores; a remoção de todos os marcadores pode tornar o estado indistinguível do legado. Rotação autenticada e mediação universal permanecem abertas. CI pendente; sem publicação.

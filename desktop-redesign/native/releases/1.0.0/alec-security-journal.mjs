@@ -1,6 +1,7 @@
 // Host-owned security journal. Append-only API; separate checkpoint detects
-// tail loss. Not a signature or defence against a privileged same-user rewrite
-// of both files. Never silently repair an interrupted append.
+// tail loss. A separate continuity record detects journal directory loss or
+// coordinated replacement of its log and checkpoint. Not a signature or an
+// independent OS security principal. Never silently repair interrupted writes.
 import {createHash,randomUUID} from 'node:crypto';
 import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,rmdirSync,writeFileSync} from 'node:fs';
 import {dirname,isAbsolute,join} from 'node:path';
@@ -43,7 +44,8 @@ function parseState(log,head){
 export function createSecurityJournal({root,clock=Date.now}){
  if(!isAbsolute(root))throw Error('security_audit_root_required');
  const log=join(root,'events.jsonl'),head=join(root,'checkpoint.json');
- let blocked=false,known=null;
+ const continuity=root+'.continuity.json',marker=join(root,'continuity-id');
+ let blocked=false,known=null,journalId=null;
  // A sibling lock covers bootstrap, validation, append and checkpoint replacement.
  // An interrupted owner leaves the lock intact: never infer ownership from PID or age.
  const lock=root+'.writer-lock';
@@ -60,10 +62,31 @@ export function createSecurityJournal({root,clock=Date.now}){
    catch{blocked=true;throw Error('security_audit_lock_release_unconfirmed');}
   }
  }
+ function continuityRecord(id,end){
+  return {version:1,id,count:end.count,last:end.last,bytes:end.bytes};
+ }
+ function verifyContinuity(end){
+  const hasMarker=existsSync(marker),hasAnchor=existsSync(continuity);
+  if(hasMarker!==hasAnchor)throw Error('security_audit_continuity_missing');
+  if(!hasMarker){
+   if(journalId!==null||known!==null)throw Error('security_audit_continuity_missing');
+   // One-time upgrade of an intact v1 journal; never modify its history.
+   const id=randomUUID();
+   syncWrite(marker,id,'wx');
+   syncWrite(continuity,JSON.stringify(continuityRecord(id,end)),'wx');
+  }
+  const id=regular(marker,64),anchor=JSON.parse(regular(continuity,1024));
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id)||
+    !exact(anchor,['version','id','count','last','bytes'])||
+    anchor.version!==1||anchor.id!==id||anchor.count!==end.count||anchor.last!==end.last||anchor.bytes!==end.bytes||
+    journalId!==null&&journalId!==id)throw Error('security_audit_continuity_mismatch');
+  journalId=id;
+ }
  function checked(){
   if(blocked)throw Error('security_audit_blocked');
   try{
    if(!known&&!existsSync(root)){
+    if(existsSync(continuity))throw Error('security_audit_history_missing');
     mkdirSync(dirname(root),{recursive:true});
     mkdirSync(root); // exclusive bootstrap; partial initialization fails closed
     syncWrite(log,'','wx');syncWrite(head,JSON.stringify({version:1,count:0,last:ZERO,bytes:0}),'wx');
@@ -71,6 +94,7 @@ export function createSecurityJournal({root,clock=Date.now}){
    const stat=lstatSync(root);if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('security_audit_root_invalid');
    const actual=parseState(log,head);
    if(known&&(actual.count!==known.count||actual.last!==known.last||actual.bytes!==known.bytes))throw Error('security_audit_external_change');
+   verifyContinuity(actual);
    known=actual;return actual;
   }catch{blocked=true;throw Error('security_audit_blocked');}
  }
@@ -86,6 +110,7 @@ export function createSecurityJournal({root,clock=Date.now}){
    syncWrite(log,line,'a');
    const updated={version:1,count:body.seq,last:next,bytes};
    atomic(head,JSON.stringify(updated));
+   atomic(continuity,JSON.stringify(continuityRecord(journalId,updated)));
    known=updated;return Object.freeze({sequence:body.seq,hash:next});
   }catch{blocked=true;throw Error('security_audit_write_unconfirmed');}
   });
