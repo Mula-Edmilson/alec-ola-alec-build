@@ -128,3 +128,6 @@ O administrador pode adoptar um baseline somente por inicialização exclusiva o
 ### Engineering Completion — candidato SCM Guardian
 
 Provisionamento separado e explícito, nunca pelo modelo. Executável SCM fixo inicia Node/servidor a partir de Program Files protegido sob conta virtual específica, não aceita argumentos de execução do cliente. ACL de raiz admin/Guardian/agent RX, privada sem agent, ledger Modify apenas Guardian e administradores; cliente read-only. HKLM só criado após atestação assinada do baseline. O manifesto exige verificação independente pelo administrador; não substitui assinatura de engenharia. Falhas conservam evidências e não removem a política. Requer ensaio real de instalação, token, ACL e downgrade e integração assinada; não constitui certificação TK-03/TK-04. O processo filho é encerrado no stop normal, falhas abruptas ainda requerem prova de Job Object. Nenhuma release.
+
+
+Prova de serviço instalada na CI: requer conta standard real, serviço virtual SCM real, política HKLM de leitura para agent e chave privada inacessível, migração sem mudança de bytes e novo checkpoint persistente após reinício. A fixture usa hashes do checkout, não prova assinatura de distribuição. Não inclui teste de adulteração do host/admin nem integração de instalador assinado. CI pendente.

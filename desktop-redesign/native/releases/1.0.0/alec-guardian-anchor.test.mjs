@@ -98,6 +98,6 @@ test('offline migration signs an existing verified head without rewriting prior 
 test('migration refuses altered legacy history without producing a baseline',t=>{
  const f=setup(t),root=join(dirname(f.file),'legacy');
  createSecurityJournal({root}).append({action:'activate'});
- const file=join(root,'events.jsonl');writeFileSync(file,readFileSync(file,'utf8').replace('activate','disable'));
+ const file=join(root,'events.jsonl');writeFileSync(file,readFileSync(file,'utf8').replace('activate','rollback'));
  assert.throws(()=>inspectLegacyJournalForGuardian({root}),/chain_invalid/);
 });

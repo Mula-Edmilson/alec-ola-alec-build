@@ -290,3 +290,8 @@ Base ae191f8 integração aprovada, incluindo separação ACL real e processo Gu
 ## Engineering Completion — candidato de serviço Windows Guardian
 
 Adicionado host SCM C# fixo, conta virtual NT SERVICE\\ALECGuardian, provisionamento explícito elevado com manifesto SHA-256 fornecido por engenharia, ACL de Program Files/admin, chave privada separada, ledger gravável apenas pelo Guardian/admin, configuração cliente read-only ao agente standard. Verificação assinada do baseline antes de activar HKLM Registry64 e arranque automático. Migração invoca inspecção offline; novo modo recusa histórico existente. Não executado no PC pessoal, nem integrado automaticamente no instalador; requer CI real de serviço/ACL/registry, assinatura da cadeia de fornecimento, política contra downgrade por administrador fora do threat model, migração rodada e medição de latência. CI anterior do protocolo e ACL aprovadas, nova revisão pendente. Sem release.
+
+
+## Engineering Completion — correcção de regressões e prova do serviço instalado
+
+9845218 e b531671: teste de adulteração alterou comprimento e foi correctamente rejeitado por truncamento antes do hash; a fixture passa a trocar acções de igual comprimento, preservando a exigência de rejeição por hash. Inserção Rust corrigida para o ponto de spawn único, sem alterar a política. CI inclui prova obrigatória de instalação SCM real sob conta virtual, migração de histórico fixture sem alteração dos bytes, nova gravação autenticada por conta standard, impossibilidade de ler chave privada ou abrir config/registry em escrita, e continuidade após reinício de serviço. Ambiente efémero, sem instalação pessoal. CI pendente. Sem release.

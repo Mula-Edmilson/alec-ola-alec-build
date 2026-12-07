@@ -505,7 +505,7 @@ launch=replaceOnce(launch,'    let generation = GENERATION.fetch_add(1, Ordering
   '    };',
   '    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;',
 ].join('\n'));
-launch=replaceOnce(launch,'    own_group(&mut cmd);\n    let mut child = match cmd.spawn() {',[
+launch=replaceOnce(launch,'    let mut child = match cmd.spawn() {',[
   '    #[cfg(windows)]',
   '    {',
   '        cmd.env_remove("ALEC_GUARDIAN_CONFIG");',
@@ -516,7 +516,6 @@ launch=replaceOnce(launch,'    own_group(&mut cmd);\n    let mut child = match c
   '            Err(_)=>{fallback_menu(app,"ALEC: política Guardian inválida. Contacta o administrador.");return;}',
   '        }',
   '    }',
-  '    own_group(&mut cmd);',
   '    let mut child = match cmd.spawn() {',
 ].join('\n'));
 writeFileSync(launchRust,launch);
