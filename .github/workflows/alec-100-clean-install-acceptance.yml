@@ -16,11 +16,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     env:
-      CANDIDATE_COMMIT: 843f7263bd9abb576d6cf60b648a66f616fbb55e
-      CANDIDATE_RUN: '47904832740'
-      CANDIDATE_ARTIFACT: '16099154435'
-      CANDIDATE_SHA256: 5cc23d25092f51b933ec4a47b79101bfdfd151f56ce6b3753796557829d66d57
-      CANDIDATE_ZIP_DIGEST: sha256:340d9587c3d1b96114aabf34cd7620570ee7abd6deebbc379d16eab537a83ad6
+      CANDIDATE_COMMIT: 404a3c4fd022f74faa45f0fd6b5fbd0f7dba0563
+      CANDIDATE_RUN: '47912778112'
+      CANDIDATE_ARTIFACT: '16103141735'
+      CANDIDATE_SHA256: 51a25a764e8272564bab7191af7ef9e6fc53f3c2798b3c1b2c553880a15494b7
+      CANDIDATE_ZIP_DIGEST: sha256:3da10835f50fc3ac329277efc2ba8859bc8bf7a48ac0af1741920d21a7410b4a
     steps:
       - name: Verify origin of fixed candidate
         shell: pwsh
@@ -35,12 +35,12 @@ jobs:
           if ($LASTEXITCODE -or $artifact.expired -or $artifact.name -ne 'ALEC-100-Windows-x64-internal' -or "$($artifact.workflow_run.id)" -ne $env:CANDIDATE_RUN -or $artifact.digest -ne $env:CANDIDATE_ZIP_DIGEST) { throw 'Candidate artifact identity or digest metadata mismatch' }
       - uses: actions/checkout@v7
         with:
-          ref: 843f7263bd9abb576d6cf60b648a66f616fbb55e
+          ref: 404a3c4fd022f74faa45f0fd6b5fbd0f7dba0563
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: ALEC-100-Windows-x64-internal
-          run-id: '47904832740'
+          run-id: '47912778112'
           github-token: ${{ github.token }}
           path: fixed-candidate
       - name: Verify exact unsigned installer and clean installation

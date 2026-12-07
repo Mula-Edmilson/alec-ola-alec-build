@@ -174,3 +174,6 @@ TK-02: continuidade de grants e revalidação de autorização após recibo subm
 
 
 Revisão 843f726: onze regressões de orçamento persistente, grant reservado e MCP aprovadas na CI cumulativa; prova de sandbox 9ec3a69 aprovada. Melhoria incremental TK-02 e Fases 04–05 no âmbito restrito; sem encerramento universal ou de evolução geral. Gates físicos e externos mantidos. Nova instalação limpa pendente. Ver docs/acceptance/FINAL-ACCEPTANCE.md.
+
+
+Revisão 404a3c4: paridade controlada de ficheiros auditada nos dois adaptadores, com perda de checkpoint e revogação no recibo. 250 PASS/0 FAIL/1 SKIP. Actualização de prova 08/12, não encerra paridade integral. Cenários 01–19 e limiares originais mantidos; instalação limpa do novo artefacto pendente. Ver FINAL-ACCEPTANCE.md e FINAL-BUILD.md.

@@ -424,3 +424,6 @@ Certificação operacional: instalação limpa do candidato 843f726 aprovada 479
 
 
 Correcção imediata de a071249: quatro falhas em ambos workflows (47911560977/47911561155) originadas por criação prematura da raiz de journal na fixture, que activa fail-closed; corrigidos parent temporário + filho inexistente e asserts de bootstrap, limpeza de continuidade, leitura de resourceHash em vez de campo inexistente. Mantidos testes reais Normal/Live e revogação/negação; runtime de segurança inalterado. CI pendente.
+
+
+404a3c4 aprovado nos workflows 47912777954/47912778112, 250 PASS/0 FAIL/1 SKIP, quatro regressões corrigidas confirmadas. Refixada instalação limpa independente ao artefacto 16103141735 (SHA e digest registados). Sem alterações runtime. Matriz permanece 17 parciais/2 bloqueados, nenhum cenário integralmente certificado; ensaios físicos 0/100 por modo. Sem assinatura/publicação.
