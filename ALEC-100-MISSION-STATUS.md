@@ -427,3 +427,10 @@ Correcção imediata de a071249: quatro falhas em ambos workflows (47911560977/4
 
 
 404a3c4 aprovado nos workflows 47912777954/47912778112, 250 PASS/0 FAIL/1 SKIP, quatro regressões corrigidas confirmadas. Refixada instalação limpa independente ao artefacto 16103141735 (SHA e digest registados). Sem alterações runtime. Matriz permanece 17 parciais/2 bloqueados, nenhum cenário integralmente certificado; ensaios físicos 0/100 por modo. Sem assinatura/publicação.
+
+
+## Certificação operacional — gate independente de instalação limpa
+
+A revisão documental 4c2d45c confirmou a instalação limpa do candidato 404a3c4: [run 47916125764](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47916125764), job 146966375647, conclusão success. Logs de 7 de Dezembro de 2026 às 20:51:43 UTC confirmam os bytes exactos do instalador interno (SHA-256 51a25a764e8272564bab7191af7ef9e6fc53f3c2798b3c1b2c553880a15494b7), PE x64 1.0.0, manifesto Guardian e self-tests nativos Hands, Voice e Conversation. [Evidência 16103475405](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47916125764/artifacts/16103475405), digest ZIP 098940a41ccc65078e305c41b0d4ff59e50af2db2a9d777478db9d1b7a2077b6. Não é prova GUI, acústica, actualização assinada nem certificação física.
+
+Próximo requisito executável seleccionado: alargar a paridade controlada do registo partilhado Normal/Live além dos dez IDs TXT, começando pelos documentos reais (032–039, 049–050, 094 e 099), com leitura independente, verificação de efeito e recusas de autorização/auditoria. Inspeccionar primeiro os handlers materializados a partir do upstream e respectivos contratos; não inferir esquemas ausentes nem creditar a campanha física. Manter TK-02/TK-04 abertos, 17 cenários parciais e 2 bloqueados, 0/100 tentativas físicas documentadas por modo. Este checkpoint é documental; nenhuma nova implementação, recompilação, assinatura ou release. O gate de instalação limpa aplica-se somente aos bytes 404a3c4.
