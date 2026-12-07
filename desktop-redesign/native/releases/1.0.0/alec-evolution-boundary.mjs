@@ -103,7 +103,7 @@ const cognitivePolicy=Object.freeze({
  alec_mission:Object.freeze(['create','start','status','list','pause','cancel','replan','forget']),
  alec_mission_skill:Object.freeze(['list','learn','rehearse','activate','disable','restore','replay']),
  alec_capability_review:Object.freeze(['inspect','list','quarantine','discard']),
- alec_transform_skill:Object.freeze(['list','inspect','forge','forge_model_prepare','forge_model_submit','activate','repair','disable','run']),
+ alec_transform_skill:Object.freeze(['status','list','inspect','forge','forge_model_prepare','forge_model_submit','activate','repair','disable','run']),
  alec_mcp_catalog:null,alec_mcp_read_receipt:null,alec_playwright_mcp_observe:null,alec_github_mcp_file:null,
  alec_github_inspect:Object.freeze(['repository','branch','workflow','diagnose']),
  alec_github_work:Object.freeze(['list','read','propose','inspect','diagnose','draft_pr']),

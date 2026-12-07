@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,writeFileSync,readFileSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createTransformSkills} from './alec-transform-skills.mjs';
-import {createTransformMaintenance} from './alec-transform-repair.mjs';
+import {createTransformMaintenance,transformMaintenanceEnabled} from './alec-transform-repair.mjs';
 import {createEvolutionActivationState} from './alec-evolution-activation-state.mjs';
 import {compileTransform} from './alec-transform-runtime.mjs';
 const example=(n,y)=>({input:JSON.stringify([{name:n}]),expected:JSON.stringify([{name:y}])});
@@ -143,4 +143,56 @@ test('corrupted budget and unavailable audit prevent recovery without resetting 
  writeFileSync(budgetFile,JSON.stringify({version:1,entries:[]}));
  assert.equal(open().tick().status,'blocked');assert.equal(calls,0);
  assert.equal(JSON.parse(readFileSync(budgetFile,'utf8')).entries[0].count,1);
+});
+
+test('maintenance defaults on, invalid or explicit off disables, and diagnostics report actual work',async()=>{
+ assert.equal(transformMaintenanceEnabled(undefined),true);
+ assert.equal(transformMaintenanceEnabled('1'),true);
+ for(const value of ['0','false','',null])assert.equal(transformMaintenanceEnabled(value),false);
+ const monitor=createTransformMaintenance({enabled:()=>transformMaintenanceEnabled(undefined),canRun:()=>true,store:{list:()=>['clean'],maintain:id=>({id,status:'healthy'})}});
+ try{
+  assert.equal(monitor.status().running,false);
+  assert.equal(monitor.start(),true);
+  assert.equal(monitor.status().running,true);
+  assert.equal((await monitor.tick()).status,'healthy');
+  assert.equal(monitor.status().last.status,'healthy');
+ }finally{monitor.stop();}
+ assert.equal(monitor.status().running,false);
+});
+
+test('first approved isolated version recovers exact corrupted bytes from verified recovery copy',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-first-recovery-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ let allowed=true,sandboxWorks=true;const events=[];
+ const open=()=>createTransformSkills({root,getContracts:()=>[spec],authorize:()=>allowed,audit:e=>events.push(e),
+  sandbox:{async verify(source,inputs){if(!sandboxWorks)throw Error('sandbox offline');return receipt(source,inputs);}}});
+ const store=open(),version=await store.activate('clean',a);
+ const file=join(root,'clean',version.digest+'.json');
+ const before=store.inspect('clean');assert.equal(before.previous,null);
+ assert.equal(readFileSync(file+'.recovery','utf8'),a);
+ writeFileSync(file,'damaged');
+ sandboxWorks=false;
+ await assert.rejects(open().maintain('clean'),/sandbox offline/);
+ assert.equal(readFileSync(file,'utf8'),'damaged');
+ assert.deepEqual(store.inspect('clean'),before);
+ sandboxWorks=true;
+ const monitor=createTransformMaintenance({store:open(),enabled:()=>true,canRun:()=>allowed});
+ const result=await monitor.tick();
+ assert.equal(result.status,'restored');
+ assert.equal(result.digest,version.digest);
+ assert.equal(readFileSync(file,'utf8'),a);
+ assert.equal(readFileSync(file+'.damaged','utf8'),'damaged');
+ assert.deepEqual(store.inspect('clean'),before);
+ assert.equal((await open().run('clean','[{"name":" X "}]')).output,'[{"name":"X"}]');
+ assert.ok(events.some(e=>e.action==='exact_recovery'&&e.after===version.digest));
+ allowed=false;assert.equal(monitor.tick().status,'disabled_or_busy');
+});
+
+test('first isolated version cannot be recovered from a corrupted recovery copy',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-bad-recovery-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const store=createTransformSkills({root,getContracts:()=>[spec],authorize:()=>true,sandbox:{verify:async(source,inputs)=>receipt(source,inputs)}});
+ const version=await store.activate('clean',a),file=join(root,'clean',version.digest+'.json');
+ writeFileSync(file,'corrupt');writeFileSync(file+'.recovery',b);
+ await assert.rejects(store.maintain('clean'),/no_verified_recovery/);
+ assert.equal(readFileSync(file,'utf8'),'corrupt');
+ assert.equal(store.inspect('clean').active.digest,version.digest);
 });

@@ -103,14 +103,20 @@ function createMaintenanceBudget(file){
  return {acquire};
 }
 
-// One contract per tick; no model calls, network or arbitrary actions. Host opt-in only.
+// Default-on only for host-approved contracts; explicit disable or invalid
+// configuration fails closed. No new permissions or contracts are inferred.
+export function transformMaintenanceEnabled(value){
+ return value===undefined||value==='1';
+}
+// One contract per tick; no model calls, network or arbitrary actions.
 export function createTransformMaintenance({ store, enabled, canRun, audit = () => {}, auditAttempt=()=>{}, intervalMs = 60000, clock=Date.now, budgetFile=null }) {
   if (!store || typeof enabled !== 'function' || typeof canRun !== 'function' || typeof auditAttempt!=='function'||
       (budgetFile!==null&&(typeof budgetFile!=='string'||!budgetFile))||
       typeof clock!=='function'||!Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
   let index = 0, timer = null, busy = false, current = null, budgetBlocked=false;
+  let last=null;
   const memory=new Map(),disk=budgetFile?createMaintenanceBudget(budgetFile):null;
-  function tick() {
+  function runTick() {
     if (busy || enabled() !== true || canRun() !== true) return {status:'disabled_or_busy'};
     if(budgetBlocked)return {status:'budget_unavailable'};
     let lease;
@@ -178,6 +184,14 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     }catch{return blocked();}
     finally{if(!asyncPending)release();}
   }
+  function tick(){
+    const result=runTick();
+    const observe=value=>{last={status:value.status,id:value.id??null,at:clock()};return value;};
+    return result&&typeof result.then==='function'?result.then(observe):observe(result);
+  }
+  function status(){
+    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked,last:last?{...last}:null};
+  }
   function start() {
     if (timer || enabled() !== true) return false;
     timer = setInterval(() => { try { Promise.resolve(tick()).catch(()=>{}); } catch {} }, intervalMs);
@@ -185,5 +199,5 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     return true;
   }
   function stop() { if (timer) clearInterval(timer); timer = null; current?.abort(); }
-  return Object.freeze({tick,start,stop});
+  return Object.freeze({tick,start,stop,status});
 }

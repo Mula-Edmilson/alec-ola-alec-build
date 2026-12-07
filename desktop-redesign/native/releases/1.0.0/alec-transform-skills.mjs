@@ -1,6 +1,6 @@
 // Host-owned version store for restricted data programs; never executes arbitrary source.
 import { randomUUID, createHash } from 'node:crypto';
-import { closeSync, fsyncSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileTransform, verifyTransform } from './alec-transform-runtime.mjs';
 import { repairTransform } from './alec-transform-repair.mjs';
@@ -140,12 +140,47 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
       verifyVersion: v => check(v), verifyTrial: v => check(v, true) });
     return { spec, folder, versionPath, load, check, ledger };
   }
+  // Exact version redundancy, never an alternative unverified candidate.
+  // Only installed isolated activations create this recovery copy.
+  function recoveryPath(ctx,digest){
+    return ctx.versionPath(digest)+'.recovery';
+  }
+  function atomicBytes(file,bytes){
+    const temp=file+'.'+randomUUID()+'.tmp';let fd;
+    try{
+      fd=openSync(temp,'wx',0o600);writeFileSync(fd,bytes);fsyncSync(fd);closeSync(fd);fd=undefined;
+      renameSync(temp,file);
+    }finally{if(fd!==undefined)closeSync(fd);rmSync(temp,{force:true});}
+  }
+  function regularBytes(file){
+    const before=lstatSync(file);
+    if(!before.isFile()||before.isSymbolicLink()||before.nlink!==1||before.size>MAX_SOURCE)fail('transform_recovery_file_invalid');
+    const fd=openSync(file,'r');
+    try{
+      const stat=fstatSync(fd);
+      if(!stat.isFile()||stat.nlink!==1||stat.ino!==before.ino||stat.dev!==before.dev||stat.size!==before.size)fail('transform_recovery_file_invalid');
+      const buffer=Buffer.alloc(MAX_SOURCE+1);let count=0;
+      while(count<buffer.length){const n=readSync(fd,buffer,count,buffer.length-count,null);if(!n)break;count+=n;}
+      if(count!==stat.size)fail('transform_recovery_file_invalid');
+      return buffer.subarray(0,count);
+    }finally{closeSync(fd);}
+  }
+  function saveRecovery(ctx,source,digest){
+    const file=recoveryPath(ctx,digest);
+    try{
+      if(!regularBytes(file).equals(Buffer.from(source,'utf8')))fail('transform_recovery_copy_invalid');
+    }catch(error){
+      if(error.code!=='ENOENT')throw error;
+      atomicBytes(file,Buffer.from(source,'utf8'));
+    }
+  }
   function saveVersion(ctx, source, digest) {
     mkdirSync(ctx.folder, { recursive: true, mode: 0o700 });
     const file = ctx.versionPath(digest);
     try {
       const existing = readBounded(file, MAX_SOURCE);
       if (existing !== source) fail('transform_version_integrity');
+      if(sandbox)saveRecovery(ctx,source,digest);
       return;
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (readdirSync(ctx.folder).filter(n => /^[a-f0-9]{64}\.json$/u.test(n)).length >= MAX_VERSIONS) fail('transform_version_limit');
@@ -155,6 +190,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
       fd = openSync(temp, 'wx', 0o600); writeFileSync(fd, source, 'utf8'); fsyncSync(fd);
       closeSync(fd); fd = undefined; renameSync(temp, file);
     } finally { if (fd !== undefined) closeSync(fd); rmSync(temp, { force: true }); }
+    if(sandbox)saveRecovery(ctx,source,digest);
   }
   function activate(id, source) {
     const ctx = access(id, 'activate');
@@ -164,7 +200,10 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     permitted(id, 'activate');
     ctx.ledger.recoverInterrupted();
     const current = ctx.ledger.stable();
-    if (current?.digest === digest) return { id, digest, changed: false };
+    if (current?.digest === digest) {
+      if(sandbox)saveRecovery(ctx,source,digest);
+      return { id, digest, changed: false };
+    }
     saveVersion(ctx, source, digest);
     const candidate = { id, digest };
     ctx.ledger.begin(candidate);
@@ -303,7 +342,47 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     }
     // A failed OS sandbox is not a defective program. Do not change the
     // active pointer unless independent recovery tests actually succeed.
-    if(!state.previous||!ctx.check(state.previous,true))fail('transform_no_verified_recovery');
+    if(!state.previous||!ctx.check(state.previous,true)){
+      // No rollback target: recover only the exact already-approved digest,
+      // using an isolated backup or independently approved training. Never
+      // activate a different program or execute damaged bytes.
+      permitted(id,'maintain');
+      let source;
+      try{
+        const raw=regularBytes(recoveryPath(ctx,state.active.digest));
+        source=raw.toString('utf8');
+        if(!Buffer.from(source,'utf8').equals(raw))fail('transform_recovery_copy_invalid');
+        if(verifyTransform(source,fixtures).digest!==state.active.digest)fail('transform_recovery_copy_invalid');
+      }catch(error){
+        if(error.code!=='ENOENT'||!ctx.spec.training)fail('transform_no_verified_recovery');
+        source=forgeTransform(ctx.spec.training).source;
+        if(verifyTransform(source,fixtures).digest!==state.active.digest)fail('transform_no_verified_recovery');
+      }
+      const {stamp}=await prove(ctx,id,action,source,fixtures.map(f=>f.input),signal);
+      confirmProof(ctx,id,action,stamp,signal);permitted(id,'maintain');
+      if(guard()!==true)fail('transform_recovery_not_authorized');
+      const target=ctx.versionPath(state.active.digest);
+      let damaged=null;
+      try{damaged=regularBytes(target);}catch(error){if(error.code!=='ENOENT')throw error;}
+      const before=damaged===null?null:createHash('sha256').update(damaged).digest('hex');
+      // Preserve the first damaged bytes as evidence. A different subsequent
+      // corruption is fail-closed rather than overwriting existing evidence.
+      if(damaged!==null){
+        const evidence=target+'.damaged';
+        try{if(!regularBytes(evidence).equals(damaged))fail('transform_recovery_evidence_exists');}
+        catch(error){if(error.code!=='ENOENT')throw error;atomicBytes(evidence,damaged);}
+      }
+      audit({id,action:'recovery_detected',before,after:state.active.digest});
+      confirmProof(ctx,id,action,stamp,signal);permitted(id,'maintain');
+      if(guard()!==true)fail('transform_recovery_not_authorized');
+      atomicBytes(target,Buffer.from(source,'utf8'));
+      if(!ctx.check(state.active,true))fail('transform_recovery_not_verified');
+      if(state.pending)ctx.ledger.recoverInterrupted();
+      audit({id,action:'exact_recovery',before,after:state.active.digest});
+      permitted(id,'maintain');signal?.throwIfAborted();
+      if(guard()!==true)fail('transform_recovery_not_authorized');
+      return {version:state.active,rolledBack:false,restored:true};
+    }
     permitted(id,'maintain');
     audit({id,action:'recovery_detected',digest:state.active.digest});
     const {stamp}=await prove(ctx,id,action,ctx.load(state.previous),fixtures.map(f=>f.input),signal);
@@ -321,19 +400,19 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
       if(state.pending){audit({id,action:'pending_recovery',before:state.pending.digest});ctx.ledger.recoverInterrupted();}
       return {id,status:'inactive'};
     }
-    const {version,rolledBack}=await healthyIsolated(ctx,id,'maintain',signal,guard,true);
-    return {id,status:rolledBack?'restored':'healthy',digest:version.digest,isolation:'windows_appcontainer'};
+    const {version,rolledBack,restored}=await healthyIsolated(ctx,id,'maintain',signal,guard,true);
+    return {id,status:rolledBack||restored?'restored':'healthy',digest:version.digest,isolation:'windows_appcontainer'};
   }
   async function runIsolated(id,input,signal){
     const ctx=access(id,'run');signal?.throwIfAborted();
-    const {version,rolledBack}=await healthyIsolated(ctx,id,'run',signal);
+    const {version,rolledBack,restored}=await healthyIsolated(ctx,id,'run',signal);
     // A state change between the health check and dispatch must not run a
     // version which has since been revoked or replaced.
     const current=ctx.ledger.inspect();
     if(!current.active||current.active.digest!==version.digest||current.pending)fail('transform_sandbox_stale_state');
     const {receipt,stamp}=await prove(ctx,id,'run',ctx.load(version),[input],signal);
     confirmProof(ctx,id,'run',stamp,signal);
-    return {id,digest:version.digest,rolledBack,output:receipt.outputs[0],isolation:'windows_appcontainer'};
+    return {id,digest:version.digest,rolledBack,...(restored?{restored:true}:{}),output:receipt.outputs[0],isolation:'windows_appcontainer'};
   }
   async function observeIsolated(id,input,signal){
     const ctx=access(id,'observe'),state=ctx.ledger.inspect();
