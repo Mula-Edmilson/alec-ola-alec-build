@@ -824,3 +824,49 @@ test('persisted dispatch suspension from a separate writer prevents the next rea
  restored.setDispatchEnabled(true);await restored.start(mission.id).finished;
  assert.deepEqual(writes,['first','second']);assert.equal(restored.status(mission.id).state,'completed');
 });
+
+// Regression: audit admission/completion are not authorization snapshots.
+// Use real filesystem effects and the persistent security journal.
+for(const event of ['started','completed']){
+ for(const mode of ['revoke','cancel']){
+  test('mission '+mode+' during durable '+event+' receipt cannot falsely confirm or repeat an effect',async t=>{
+   const root=workspace(t),file=path.join(root,'state.json'),target=path.join(root,'effect.txt'),auditRoot=path.join(root,'audit');
+   const journal=createSecurityJournal({root:auditRoot});
+   let allowed=true,inject=true,writes=0,engine,id;
+   const config={file,authorize:()=>allowed,audit:receipt=>{
+    journal.append(receipt);
+    if(inject&&receipt.outcome===event){
+     inject=false;
+     if(mode==='revoke')allowed=false;else engine.cancel(id);
+    }
+   },operations:{effect:{
+    effect:true,normalize:()=>({}),
+    async execute(){writes++;writeFileSync(target,'exact effect',{flag:'wx'});},
+    async verify(){return readFileSync(target,'utf8')==='exact effect';}
+   }}};
+   engine=createMissionEngine(config);
+   id=engine.create('One audited effect',[fixture('first','effect')]).id;
+   await engine.start(id).finished;
+   const result=engine.status(id);
+   assert.notEqual(result.state,'completed');
+   assert.notEqual(result.steps[0].state,'verified');
+   assert.equal(writes,event==='started'?0:1);
+   if(event==='started')assert.throws(()=>readFileSync(target),{code:'ENOENT'});
+   else assert.equal(readFileSync(target,'utf8'),'exact effect');
+   const rows=readFileSync(path.join(auditRoot,'events.jsonl'),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line).body);
+   assert.deepEqual(rows.map(r=>r.outcome),event==='started'?['started','failed_or_uncertain']:['started','completed','failed_or_uncertain']);
+   assert.equal(new Set(rows.map(r=>r.correlation)).size,1);
+   allowed=true;
+   engine=createMissionEngine(config);
+   assert.equal(engine.status(id).steps[0].state,event==='completed'?'uncertain':mode==='cancel'?'pending':'failed');
+   if(mode==='cancel'){
+    assert.equal(engine.status(id).state,'cancelled');
+    assert.throws(()=>engine.start(id),/mission_not_authorized/);
+   }else if(event==='completed'){
+    await engine.start(id).finished;
+    assert.equal(engine.status(id).state,'completed');
+    assert.equal(writes,1);
+   }
+  });
+ }
+}

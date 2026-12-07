@@ -202,6 +202,10 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       if (authorize() !== true) throw Error('mission_not_authorized');
       stage='audit_start';record('started');started=true;
       if(!dispatchStatus().enabled){deferred=true;throw Error('mission_dispatch_suspended');}
+      // The durable admission may itself coincide with cancellation or revocation.
+      // Recheck before marking an effect uncertain or invoking any handler.
+      bounded.throwIfAborted();
+      if(authorize()!==true)throw Error('mission_not_authorized');
       stage='execute';
       let execution;
       if (!recovering) {
@@ -222,7 +226,20 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       report(bounded.aborted?(signal.aborted?'cancelled':'timeout'):allowed.has(error?.message)?error.message:'operation_error');
       verified = false;
     }
-    if(started){try{record(verified?'completed':deferred?'blocked':'failed_or_uncertain');}catch{stage='audit_finish';report('audit_unconfirmed');verified=false;deferred=false;}}
+    if(started){
+      try{
+        record(verified?'completed':deferred?'blocked':'failed_or_uncertain');
+        // A persisted receipt is not authority to expose a result after a
+        // concurrent revocation or cancellation. Preserve possible effects for
+        // verification-only recovery, never dispatch them a second time.
+        if(verified&&(bounded.aborted||authorize()!==true)){
+          verified=false;
+          stage='audit_finish';
+          report('authorization_or_cancel_after_audit');
+          record('failed_or_uncertain');
+        }
+      }catch{stage='audit_finish';report('audit_unconfirmed');verified=false;deferred=false;}
+    }
     const state = verified ? 'verified' : uncertain ? 'uncertain' : signal.aborted||deferred ? 'pending' : 'failed';
     return { id: step.id, state, checkpoint: verified ? checkpoint : undefined };
   }
