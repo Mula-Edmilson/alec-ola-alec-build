@@ -326,6 +326,7 @@ function alecCognitiveToolList() {
       if (action === 'create') return { status: 'observed', mission: missions.create(goal, steps) };
       if (action === 'replan') {
         await alecExtensionPermission('Rever plano de missão', { id, steps }, ctx.signal);
+        if(ctx.signal?.aborted||!alecMissionAuthorized()||!missions.dispatchStatus().enabled)throw Error('cancelled_or_revoked');
         return { status: 'observed', mission: missions.replan(id, steps) };
       }
       if (action === 'forget') {
@@ -521,6 +522,7 @@ function alecCognitiveToolList() {
     parameters:z.object({}).strict(),
     execute:async(_,ctx)=>({status:'observed',...alecCognitiveProfile().modelContext(ctx?.signal)}),
   });
+  alecCognitiveTools=mediateCognitiveTools({tools:alecCognitiveTools,authorized:alecMissionAuthorized,dispatchEnabled:()=>alecMissions().dispatchStatus().enabled,audit:event=>alecSecurityJournal().append(event)});
   return alecCognitiveTools;
 }
 

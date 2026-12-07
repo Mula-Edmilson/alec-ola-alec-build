@@ -235,3 +235,8 @@ Base d986f5c: verificação do diário passou na CI, pipeline completa pendente.
 ## Engineering Completion — rotação autenticada do diário
 
 Base a3d8d4f: workflows em execução. Rotação automática do diário de produção com arquivo exclusivo, HMAC-SHA256 do índice, chave de 32 bytes protegida por DPAPI CurrentUser, continuidade global de sequência e hash, validação de todos os arquivos antes de aceitar novos efeitos, limite de 16 segmentos arquivados e sem eliminação automática. Interrupções e divergências bloqueiam preservando evidências. Três novos testes sobre ficheiros reais, incluindo DPAPI Windows; CI pendente. A chave DPAPI não isola processos da mesma identidade; o histórico anterior à primeira rotação conserva a protecção anterior, e rollback coordenado de todos os ficheiros ainda não é impedido. Não constitui certificação do Trust Kernel; sem release.
+
+
+## Engineering Completion — controlo comum do registo cognitivo
+
+Base 03d3abd: integração e Windows aprovadas. Novo mediador obrigatório para todas as ferramentas do catálogo cognitivo 1.0 em Normal/Live, lista fixa de nomes e acções, política e suspensão verificadas antes e após execução, recibos persistentes com metadados fixos e correlação; sem argumentos ou resultados no diário. Estado/listagem/pausa/cancelamento de missões preservam disponibilidade local mesmo com diário indisponível e são auditados quando possível. Mantidos grants reservados e validações específicas; replaneamento revalida política depois da confirmação. Dois novos testes dirigidos e integração do mediador no teste gerado existente. CI pendente. Não cobre ainda ferramentas upstream, passos internos das missões, IPC do painel ou todas as operações Remote/proactivas. Sem release.

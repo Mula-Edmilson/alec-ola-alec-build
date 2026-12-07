@@ -79,3 +79,59 @@ export function createScopedApproval({trust,origin,allowed,confirm,audit=()=>{}}
   }
   return Object.freeze({run,authorize});
 }
+
+
+// Fixed host-owned catalogue. Arguments, prompts, paths, receipts and secrets
+// never enter the audit. The underlying tools retain their resource-specific
+// authorization, consent and validation; this is an additional dispatch gate.
+const cognitivePolicy=Object.freeze({
+ alec_local_reflex:null,
+ alec_mission:Object.freeze(['create','start','status','list','pause','cancel','replan','forget']),
+ alec_mission_skill:Object.freeze(['list','learn','rehearse','activate','disable','restore','replay']),
+ alec_capability_review:Object.freeze(['inspect','list','quarantine','discard']),
+ alec_transform_skill:Object.freeze(['list','inspect','forge','forge_model_prepare','forge_model_submit','activate','repair','disable','run']),
+ alec_mcp_catalog:null,alec_mcp_read_receipt:null,alec_playwright_mcp_observe:null,alec_github_mcp_file:null,
+ alec_github_inspect:Object.freeze(['repository','branch','workflow']),
+ alec_github_work:Object.freeze(['list','read','propose','inspect','diagnose','draft_pr']),
+ alec_cognitive_context:null,
+});
+const recoveryActions=new Set(['status','list','pause','cancel']);
+export function mediateCognitiveTools({tools,authorized,dispatchEnabled,audit}){
+ if(!Array.isArray(tools)||typeof authorized!=='function'||typeof dispatchEnabled!=='function'||typeof audit!=='function')throw Error('trust_cognitive_configuration');
+ const names=new Set();
+ return tools.map(tool=>{
+  if(!Object.hasOwn(cognitivePolicy,tool.name)||names.has(tool.name)||typeof tool.execute!=='function')throw Error('trust_cognitive_unclassified_tool');
+  names.add(tool.name);
+  const name=tool.name,policy=cognitivePolicy[name],execute=tool.execute;
+  return {...tool,async execute(args,ctx){
+   const action=policy===null?'invoke':args?.action;
+   if(policy!==null&&!policy.includes(action))throw Error('trust_cognitive_unclassified_action');
+   const resource=name+':'+action,correlation=randomUUID();
+   const record=outcome=>audit({action:'cognitive_dispatch',resource,correlation,outcome});
+   // Local status and stop paths remain available even with a corrupt journal
+   // or disabled dispatch. They do not grant permission to start any work.
+   if(name==='alec_mission'&&recoveryActions.has(action)){
+    try{record('started');}catch{}
+    try{const result=await execute(args,ctx);try{record('completed');}catch{}return result;}
+    catch(error){try{record('failed_or_uncertain');}catch{}throw error;}
+   }
+   const allowed=()=>authorized()===true&&dispatchEnabled()===true&&!ctx?.signal?.aborted;
+   if(!allowed()){try{record('denied');}catch{}throw Error('trust_cognitive_dispatch_denied');}
+   record('started');
+   try{
+    if(!allowed())throw Error('trust_cognitive_dispatch_denied');
+    const result=await execute(args,ctx);
+    if(!allowed()||result?.status==='effect_unknown'){
+     record('failed_or_uncertain');
+     if(!allowed())throw Error('trust_cognitive_outcome_unconfirmed');
+     return result;
+    }
+    try{record('completed');}catch{throw Error('security_audit_outcome_unconfirmed');}
+    return result;
+   }catch(error){
+    try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}
+    throw error;
+   }
+  }};
+ });
+}

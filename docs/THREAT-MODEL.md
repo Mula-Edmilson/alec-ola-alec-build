@@ -75,3 +75,8 @@ O guard Rust mantém abertos os dois ficheiros verificados com partilha exclusiv
 ### Engineering Completion — rotação autenticada
 
 O diário de produção roda ao atingir o limite anterior por segmento; conserva arquivos exclusivos até 16 segmentos, mantém sequência/hash globais, e autentica índice e continuidade pós-rotação com HMAC-SHA256. A chave é aleatória e protegida por Windows DPAPI CurrentUser; nunca é fornecida por modelo, não aparece em argumentos ou variáveis de ambiente. O índice e os conteúdos arquivados são verificados antes de aceitar operações. Perda parcial, divergência e interrupção bloqueiam, sem apagar evidências. A carga de verificação cresce com arquivos até ao limite e exige medição no Latitude. DPAPI não é uma identidade independente do host; um atacante da mesma conta pode desbloquear a chave ou reverter todos os ficheiros. Não fecha TK-03/TK-04 nem substitui uma raiz externa. CI pendente.
+
+
+### Engineering Completion — mediação do catálogo cognitivo
+
+Todos os nomes/acções do catálogo cognitivo 1.0 passam por uma classificação fixa de engenharia e gate antes/depois, auditoria persistente e bloqueio perante política suspensa ou corrupção do diário. A autorização do recurso concreto continua nos respectivos adaptadores e broker reservado. Estado/listagem/pausa/cancelamento local de missões são caminhos de segurança, não novos despachos, e permanecem utilizáveis perante falha do diário. Nenhum argumento ou conteúdo de resultado é persistido pelo gate. Ainda não é mediação universal de tools upstream, IPC, Remote, tarefas internas ou operações já iniciadas; resultado após revogação é incerto, não rollback automático. CI pendente.

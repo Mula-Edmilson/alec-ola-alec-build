@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createSecurityJournal} from './alec-security-journal.mjs';
-import {createScopedApproval} from './alec-evolution-boundary.mjs';
+import {createScopedApproval,mediateCognitiveTools} from './alec-evolution-boundary.mjs';
 import {createTrust} from '../../alec-trust.mjs';
 function setup(t){
  const folder=mkdtempSync(join(tmpdir(),'alec-security-'));t.after(()=>rmSync(folder,{recursive:true,force:true}));
@@ -204,4 +204,31 @@ test('Windows rotation key is protected by actual CurrentUser DPAPI and usable a
  assert.equal(receipt.sequence,4097);
  assert.ok(readFileSync(f.root+'.rotation-key.dpapi','utf8').length>64);
  assert.equal(open().status().head,receipt.hash);
+});
+
+test('shared cognitive dispatch refuses unknown operations, revoked policy and invalid journal without effects',async t=>{
+ const f=setup(t),j=f.open();let allowed=true,dispatch=true,calls=0;
+ const make=tools=>mediateCognitiveTools({tools,authorized:()=>allowed,dispatchEnabled:()=>dispatch,audit:e=>j.append(e)});
+ assert.throws(()=>make([{name:'unclassified',execute:()=>{}}]),/unclassified_tool/);
+ const [tool]=make([{name:'alec_mission_skill',execute:async()=>{calls++;return {status:'observed'};}}]);
+ await assert.rejects(tool.execute({action:'invent'},{}),/unclassified_action/);
+ allowed=false;await assert.rejects(tool.execute({action:'learn'},{}),/dispatch_denied/);
+ allowed=true;dispatch=false;await assert.rejects(tool.execute({action:'learn'},{}),/dispatch_denied/);
+ dispatch=true;assert.equal((await tool.execute({action:'learn',name:'private synthetic text'},{})).status,'observed');
+ assert.equal(calls,1);assert.ok(!readFileSync(f.log,'utf8').includes('private synthetic text'));
+ unlinkSync(f.head);await assert.rejects(tool.execute({action:'learn'},{}),/blocked/);assert.equal(calls,1);
+});
+test('cognitive gate withholds result after revocation and preserves status and stop with failed audit',async t=>{
+ const f=setup(t),j=f.open();let allowed=true,dispatch=true,calls=[];
+ const [tool]=mediateCognitiveTools({tools:[{name:'alec_mission',execute:async({action})=>{
+  calls.push(action);if(action==='start')allowed=false;return {status:'observed'};
+ }}],authorized:()=>allowed,dispatchEnabled:()=>dispatch,audit:e=>j.append(e)});
+ await assert.rejects(tool.execute({action:'start'},{}),/outcome_unconfirmed/);
+ assert.ok(readFileSync(f.log,'utf8').includes('failed_or_uncertain'));
+ unlinkSync(f.head);dispatch=false;
+ assert.equal((await tool.execute({action:'status'},{})).status,'observed');
+ assert.equal((await tool.execute({action:'pause'},{})).status,'observed');
+ assert.equal((await tool.execute({action:'cancel'},{})).status,'observed');
+ await assert.rejects(tool.execute({action:'create'},{}),/dispatch_denied/);
+ assert.deepEqual(calls,['start','status','pause','cancel']);
 });

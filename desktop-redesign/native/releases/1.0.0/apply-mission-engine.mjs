@@ -37,7 +37,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
   "import { createTransformMaintenance } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
-  "import { createInstalledSandbox, createScopedApproval } from './alec-evolution-boundary.mjs';\n" +
+  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools } from './alec-evolution-boundary.mjs';\n" +
   "import { createSecurityJournal } from './alec-security-journal.mjs';\n" +
   "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
