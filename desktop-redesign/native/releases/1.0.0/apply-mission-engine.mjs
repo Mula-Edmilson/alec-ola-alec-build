@@ -516,20 +516,22 @@ launch=replaceOnce(launch,'    let generation = GENERATION.fetch_add(1, Ordering
 ].join('\n'));
 launch=replaceOnce(launch,'    let mut child = match cmd.spawn() {',[
   '    #[cfg(windows)]',
-  '    {',
-  '        cmd.env_remove("ALEC_GUARDIAN_CONFIG");',
-  '        cmd.env_remove("ALEC_GUARDIAN_REQUIRED");',
-  '        match crate::alec_native_trust::guardian_policy(){',
-  '            Ok(Some(path))=>{cmd.env("ALEC_GUARDIAN_CONFIG",path).env("ALEC_GUARDIAN_REQUIRED","1");}',
-  '            Ok(None)=>{},',
-  '            Err(_)=>{fallback_menu(app,"ALEC: política Guardian inválida. Contacta o administrador.");return;}',
-  '        }',
+  '    if crate::alec_native_trust::configure_guardian_command(&mut cmd).is_err(){',
+  '        fallback_menu(app,"ALEC: política Guardian inválida. Contacta o administrador.");return;',
   '    }',
   '    let mut child = match cmd.spawn() {',
 ].join('\n'));
 writeFileSync(launchRust,launch);
-const mainRust=readFileSync(rust,'utf8');
-writeFileSync(rust,replaceOnce(mainRust,'mod sidecar;','mod sidecar;\n#[cfg(windows)]\nmod alec_native_trust;'));
+let mainRust=readFileSync(rust,'utf8');
+mainRust=replaceOnce(mainRust,'mod sidecar;','mod sidecar;\n#[cfg(windows)]\nmod alec_native_trust;');
+mainRust=replaceOnce(mainRust,'fn main() {',[
+  'fn main() {',
+  '    #[cfg(windows)]',
+  '    if std::env::args_os().nth(1).as_deref()==Some(std::ffi::OsStr::new("--alec-guardian-policy-check")){',
+  '        std::process::exit(alec_native_trust::guardian_policy_probe());',
+  '    }',
+].join('\n'));
+writeFileSync(rust,mainRust);
 copyFileSync(new URL('./alec-native-trust.rs',import.meta.url),resolve(nativeRoot,'src/alec_native_trust.rs'));
 const sandboxConfigPath=resolve(root,'../src-tauri/tauri.conf.json');
 const sandboxConfig=JSON.parse(readFileSync(sandboxConfigPath,'utf8'));

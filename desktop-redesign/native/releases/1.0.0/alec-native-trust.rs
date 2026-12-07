@@ -155,3 +155,32 @@ pub fn guardian_policy()->io::Result<Option<String>>{
     if !Path::new(&path).is_absolute(){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid Guardian policy path"));}
     Ok(Some(path))
 }
+
+
+// Used by actual sidecar launch and a read-only installed binary probe.
+#[cfg(windows)]
+pub fn configure_guardian_command(cmd:&mut std::process::Command)->io::Result<bool>{
+    cmd.env_remove("ALEC_GUARDIAN_CONFIG");
+    cmd.env_remove("ALEC_GUARDIAN_REQUIRED");
+    match guardian_policy()?{
+        Some(path)=>{
+            cmd.env("ALEC_GUARDIAN_CONFIG",path).env("ALEC_GUARDIAN_REQUIRED","1");
+            Ok(true)
+        },
+        None=>Ok(false),
+    }
+}
+#[cfg(windows)]
+pub fn guardian_policy_probe()->i32{
+    let mut cmd=std::process::Command::new("unused");
+    match configure_guardian_command(&mut cmd){
+        Err(_)=>12,
+        Ok(required)=>{
+            let config=cmd.get_envs().find(|(k,_)|*k=="ALEC_GUARDIAN_CONFIG").and_then(|(_,v)|v);
+            let marker=cmd.get_envs().find(|(k,_)|*k=="ALEC_GUARDIAN_REQUIRED").and_then(|(_,v)|v);
+            if required&&config.is_some()&&marker==Some(std::ffi::OsStr::new("1")){0}
+            else if !required&&config.is_none()&&marker.is_none(){10}
+            else{13}
+        }
+    }
+}

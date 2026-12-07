@@ -320,3 +320,8 @@ Adicionado broker loopback host-owned de sessão, autenticação com token aleat
 ## Engineering Completion — correcção do teste HTTP Windows
 
 CI eee5431: o teste Python chegou à asserção final com HTTP 503 após corrupção e exactamente uma linha de efeito; a escrita em texto Windows produziu CRLF em vez de LF. Fixada explicitamente a newline da fixture, sem alterar as asserções. Reforçado token ASCII exacto e validação da sessão após leitura do corpo (revogação durante recepção). Novo teste de token não ASCII. CI pendente. Sem release.
+
+
+## Engineering Completion — prova do binário instalado
+
+Host Rust centraliza configuração Guardian do Command (usada no arranque real e diagnóstico read-only por exit code). Windows Candidate executa prova SCM a partir dos recursos e manifesto instalados, e invoca o EXE instalado para verificar ausência de política, política provisionada apesar de variáveis falsificadas, e bloqueio de política malformada. Não lança sidecar no diagnóstico; não prova ainda execução completa Normal/Live com Guardian nem resistência a substituição do binário. CI pendente; sem release.

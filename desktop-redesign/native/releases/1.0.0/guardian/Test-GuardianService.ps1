@@ -1,12 +1,30 @@
 # Mandatory Windows CI acceptance; uses isolated synthetic history and an
 # ephemeral standard account. Never run automatically on a personal computer.
+param([string]$InstalledDesktop)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'CI-only service acceptance fixture'}
 $source=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $node=(Get-Command node.exe -ErrorAction Stop).Source
+if($InstalledDesktop){
+ $InstalledDesktop=(Resolve-Path -LiteralPath $InstalledDesktop).Path
+ $installDir=Split-Path -Parent $InstalledDesktop
+ $source=Join-Path $installDir 'guardian-runtime'
+ $node=Join-Path $installDir 'roamies-node.exe'
+}
+function Assert-InstalledPolicy([int]$Expected){
+ if(!$InstalledDesktop){return}
+ $oldConfig=$env:ALEC_GUARDIAN_CONFIG;$oldRequired=$env:ALEC_GUARDIAN_REQUIRED
+ try{
+  $env:ALEC_GUARDIAN_CONFIG='C:\untrusted\fake-guardian.json'
+  $env:ALEC_GUARDIAN_REQUIRED='0'
+  $probe=Start-Process -FilePath $InstalledDesktop -ArgumentList '--alec-guardian-policy-check' -Wait -PassThru
+  if($probe.ExitCode -ne $Expected){throw ('Installed Desktop policy exit mismatch: '+$probe.ExitCode+' expected '+$Expected)}
+ }finally{$env:ALEC_GUARDIAN_CONFIG=$oldConfig;$env:ALEC_GUARDIAN_REQUIRED=$oldRequired}
+}
 $serviceRoot=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ALEC Guardian'
 $policy='HKLM:\SOFTWARE\ALEC\Guardian'
 if((Test-Path -LiteralPath $serviceRoot) -or (Test-Path -LiteralPath $policy) -or (Get-Service ALECGuardian -ErrorAction SilentlyContinue)){throw 'Refusing to touch an existing Guardian installation'}
+Assert-InstalledPolicy 10
 $fixture=Join-Path $env:PUBLIC ('ALEC-Guardian-Service-CI-'+[guid]::NewGuid().ToString('N'))
 $name='AlecSvc'+[guid]::NewGuid().ToString('N').Substring(0,8)
 $password=ConvertTo-SecureString ([guid]::NewGuid().ToString('N')+'aB!9'+[guid]::NewGuid().ToString('N')) -AsPlainText -Force
@@ -50,7 +68,24 @@ if(receipt.sequence!==1)throw Error('seed failed');
  $manifestFile=Join-Path $fixture 'manifest.json'
  $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestFile -Encoding utf8
  # This manifest pins the checked-out engineering fixture; it is not a production signature.
- & (Join-Path $PSScriptRoot 'Install-AlecGuardian.ps1') -SourceDirectory $source -NodeExecutable $node -ExpectedManifest $manifestFile -AgentSid $identity.SID.Value -JournalRoot $journal -MigrateExisting -ConfirmProvision
+ $provisioner=Join-Path $PSScriptRoot 'Install-AlecGuardian.ps1'
+ if($InstalledDesktop){
+  $provisioner=Join-Path $source 'guardian\Install-AlecGuardian.ps1'
+  $manifestFile=Join-Path $source 'guardian-manifest.json'
+ }
+ & $provisioner -SourceDirectory $source -NodeExecutable $node -ExpectedManifest $manifestFile -AgentSid $identity.SID.Value -JournalRoot $journal -MigrateExisting -ConfirmProvision
+ Assert-InstalledPolicy 0
+ if($InstalledDesktop){
+  $machine=[Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine','Registry64')
+  $key=$machine.OpenSubKey('SOFTWARE\ALEC\Guardian',$true)
+  $saved=$key.GetValue('ClientConfig')
+  try{
+   $key.SetValue('ClientConfig','relative-invalid-path','String')
+   Assert-InstalledPolicy 12
+  }finally{$key.SetValue('ClientConfig',$saved,'String');$key.Dispose();$machine.Dispose()}
+  Assert-InstalledPolicy 0
+  Write-Output 'PASS: installed Desktop ignores spoofed environment and rejects malformed Guardian machine policy'
+ }
  $svc=Get-CimInstance Win32_Service -Filter "Name='ALECGuardian'"
  if($svc.StartName -ne 'NT SERVICE\ALECGuardian' -or $svc.State -ne 'Running'){throw 'SCM identity or state mismatch'}
  if((Get-Content -LiteralPath (Join-Path $journal 'events.jsonl') -Raw) -ne $initial){throw 'Migration changed previous journal bytes'}

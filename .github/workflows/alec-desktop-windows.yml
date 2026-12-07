@@ -585,6 +585,9 @@ jobs:
               if (!$second.HasExited) { taskkill /PID $second.Id /T /F | Out-Null }
             }
           }
+          if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+            & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/guardian/Test-GuardianService.ps1') -InstalledDesktop $app.FullName
+          }
           $out = Join-Path $env:GITHUB_WORKSPACE 'candidate'
           New-Item -ItemType Directory -Force $out | Out-Null
           $versionPath = if ($env:GITHUB_REF_NAME -in @('alec-085-voice-activation', 'alec-100-cognitive-intelligence')) { 'upstream/showcase/tauri/src-tauri/tauri.conf.json' } else { 'desktop-redesign/native/alec-version.json' }
