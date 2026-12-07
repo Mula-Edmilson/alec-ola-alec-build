@@ -70,8 +70,8 @@ test('real separate Guardian process authenticates journal checkpoints and detec
  // Measure actual signed attestations over both transports, no mock server.
  client.state();legacy.state();
  const measure=c=>{const samples=[];for(let i=0;i<12;i++){const start=performance.now();assert.equal(c.state().count,0);samples.push(performance.now()-start);}samples.sort((a,b)=>a-b);return {medianMs:samples[6],p95Ms:samples[11]};};
- const old=measure(legacy),current=measure(client);
- console.log('GUARDIAN_TRANSPORT_BENCHMARK '+JSON.stringify({samples:12,subprocess:old,worker:current}));
+ const previousTransport=measure(legacy),current=measure(client);
+ console.log('GUARDIAN_TRANSPORT_BENCHMARK '+JSON.stringify({samples:12,subprocess:previousTransport,worker:current}));
  // The bounded timeout remains enforced by transport; relative performance
  // is reported, not claimed as certification of the personal PC.
  const journalRoot=join(root,'journal'),open=()=>createSecurityJournal({root:journalRoot,guardian:client});

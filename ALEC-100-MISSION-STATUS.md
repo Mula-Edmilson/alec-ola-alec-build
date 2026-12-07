@@ -330,3 +330,6 @@ Host Rust centraliza configuração Guardian do Command (usada no arranque real 
 ## Engineering Completion — Guardian hot-path performance
 
 8e9222b: integração completa aprovada, Windows NSIS em curso quando observado. Guardian conserva verificação integral Ed25519 no arranque e verifica SHA-256 de todos os bytes a cada pedido; após validação, reutiliza apenas estado cujo digest coincide exactamente, bloqueando qualquer alteração externa, mesmo de igual tamanho. Avanço mantém fsync e nova assinatura. Transporte síncrono passa a worker Node reutilizável com memória partilhada limitada e timeout, sem novo processo por evento, mantendo autenticação e validação de recibos. CI compara 12 atestações reais por transporte e testa adulteração de primeiro registo após cache. Não certifica latência HTTP completa nem Dell. CI pendente; sem release.
+
+
+CI a747d46 detectou colisão lexical do identificador old entre benchmark e fixture rollback no teste Guardian; corrigida a variável do benchmark sem alterar teste ou implementação. Nova CI pendente.
