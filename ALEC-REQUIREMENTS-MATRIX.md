@@ -153,3 +153,7 @@ Base a6eb622: três pipelines aprovadas; recuperação conservadora no Desktop e
 Base 114c183: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47781793433) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47781793551) aprovadas. Sem fallback local no produto, referência de integridade da Sandbox incorporada no bundle, grants reservados de transformação e GitHub, suspensão do MCP nativo. Testes negativos submetidos; integridade de todo o kernel, mediação universal e auditoria protegida não certificadas. Matriz e limiares preservados; nenhuma release.
 
 Segunda intervenção Trust Kernel: referência independente de Node e bundle compilada no Desktop Rust, verificação a cada arranque antes de executar JavaScript, complementando hashes da Sandbox. Testes Rust e instalação existentes exigidos na build. A raiz nativa final assinada, protecção contra adulteração pelo host, mediação universal e auditoria persistente continuam abertas.
+
+### Persistent Security Audit
+
+[Integração f086d5d](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47786090023) e [Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47786089885) aprovadas. TK-04/R6: journal host-owned append-only com hashes e checkpoint separado, fail-closed em corrupção, truncamento e limite; cobertura restrita aos grants reservados, sandbox e escrita GitHub. CI pendente. Não equivale a prova de âncora protegida contra alteração coordenada, cobertura integral ou rotação; critérios mantidos.

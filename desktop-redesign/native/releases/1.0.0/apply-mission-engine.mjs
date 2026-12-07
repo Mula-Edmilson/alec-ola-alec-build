@@ -37,6 +37,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createTransformMaintenance } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
   "import { createInstalledSandbox, createScopedApproval } from './alec-evolution-boundary.mjs';\n" +
+  "import { createSecurityJournal } from './alec-security-journal.mjs';\n" +
   "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
   "import { createApplicationCatalog } from './alec-installed-apps.mjs';\n" +
@@ -309,6 +310,7 @@ dashboard = replaceOnce(dashboard, renderer, [
   "    return el('div',{className:'group'},el('h2',{textContent:'Missões'}),",
   "      data.unavailable?el('p',{textContent:'Histórico indisponível.'}):null,",
   "      data.sandboxIntegrity===false?el('p',{textContent:'Integridade da Sandbox não confirmada. Evolução restrita bloqueada; reinstala uma versão verificada.'}):null,",
+  "      data.securityAudit?el('p',{textContent:data.securityAudit.available?'Auditoria de segurança: '+data.securityAudit.count+' / '+data.securityAudit.capacity+' registos verificados.':'Auditoria de segurança indisponível. Evolução e escrita GitHub bloqueadas; preserva os registos para diagnóstico.'}):null,",
   "      data.dispatch?.available?btn(data.dispatch.enabled?'Suspender novas etapas':'Reactivar despacho',()=>send({type:'alec_mission_dispatch',enabled:!data.dispatch.enabled})):null,",
   "      data.dispatch&&!data.dispatch.enabled?el('p',{textContent:data.dispatch.available?'Despacho de missões suspenso.':'Registo de despacho indisponível.'}):null,",
   "      data.authorized&&!data.unavailable?alecDocumentMissionForm():null,",
@@ -423,6 +425,7 @@ copyFileSync(new URL('./alec-github-work.mjs', import.meta.url), resolve(root, '
 copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(root, 'alec-cognitive-profile.mjs'));
 copyFileSync(new URL('./alec-unified-intelligence.mjs', import.meta.url), resolve(root, 'alec-unified-intelligence.mjs'));
 copyFileSync(new URL('./alec-evolution-boundary.mjs', import.meta.url), resolve(root, 'alec-evolution-boundary.mjs'));
+copyFileSync(new URL('./alec-security-journal.mjs', import.meta.url), resolve(root, 'alec-security-journal.mjs'));
 writeFileSync(resolve(root,'alec-sandbox-reference.mjs'),'export const sandboxReference=null;\n');
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);

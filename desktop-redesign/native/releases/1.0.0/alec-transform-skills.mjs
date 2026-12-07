@@ -252,10 +252,12 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     permitted(id,action);signal?.throwIfAborted();
     const stamp={generation:ctx.ledger.inspect().generation,epoch:revocationEpoch,contract:fingerprint(ctx.spec)};
     const program=compileTransform(source),expected=inputs.map(input=>program.run(input));
+    audit({id,action:'proof_begin',digest:program.digest});
     const receipt=await sandbox.verify(source,inputs,signal);
     confirmProof(ctx,id,action,stamp,signal);
     if(!receipt||receipt.digest!==program.digest||!Array.isArray(receipt.outputs)||
       receipt.outputs.length!==expected.length||receipt.outputs.some((output,i)=>output!==expected[i]))fail('transform_sandbox_result_mismatch');
+    audit({id,action:'proof_end',digest:program.digest});
     return {receipt,stamp};
   }
   function confirmProof(ctx,id,action,stamp,signal){
@@ -295,7 +297,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
         const {stamp}=await prove(ctx,id,action,ctx.load(state.active),fixtures.map(f=>f.input),signal);
         confirmProof(ctx,id,action,stamp,signal);
         if(guard()!==true||!ctx.check(state.active,true))fail('transform_recovery_not_authorized');
-        if(state.pending)ctx.ledger.recoverInterrupted();
+        if(state.pending){audit({id,action:'pending_recovery',before:state.pending.digest,after:state.active.digest});ctx.ledger.recoverInterrupted();}
       }
       return {version:state.active,rolledBack:false};
     }
@@ -316,7 +318,7 @@ export function createTransformSkills({ root, getContracts, authorize, audit = (
     signal?.throwIfAborted();
     if(guard()!==true)fail('transform_recovery_not_authorized');
     if(!state.active){
-      if(state.pending)ctx.ledger.recoverInterrupted();
+      if(state.pending){audit({id,action:'pending_recovery',before:state.pending.digest});ctx.ledger.recoverInterrupted();}
       return {id,status:'inactive'};
     }
     const {version,rolledBack}=await healthyIsolated(ctx,id,'maintain',signal,guard,true);

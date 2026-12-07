@@ -34,9 +34,9 @@ function alecGitHubWork(){
     profile:alecGitHubWriteProfile,
     root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-github-work-v1'),
     getBearer:signal=>alecGitHubWriteCredentials().load('github-write',gitHubWriteCredentialTarget(alecGitHubWriteProfile),signal),
-    authorize:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true&&process.env.ALEC_GITHUB_WRITE_ENABLED==='1',
+    authorize:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecMissions().dispatchStatus().enabled===true&&process.env.ALEC_GITHUB_WRITE_ENABLED==='1',
     authorizeWrite:(action,resource)=>alecReserved().authorize(action,alecGitHubWriteProfile.repository+':'+resource),
-    audit:event=>logLine('alec_github_work',event),
+    audit:event=>{alecRecordSecurity(event);logLine('alec_github_work',event);},
   });
 }
 const alecInstalledApps=createApplicationCatalog();
@@ -82,23 +82,32 @@ const alecTransformContractsAtStartup = (() => {
   if(!file||!alecPath.isAbsolute(file))return [];
   try{return readTransformContracts(file);}catch{return [];}
 })();
-let alecEvolutionBoundary,alecReservedApprovals;
+let alecEvolutionBoundary,alecReservedApprovals,alecSecurityJournalStore;
+function alecSecurityJournal(){
+  return alecSecurityJournalStore??=createSecurityJournal({root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-security-audit-v1')});
+}
+function alecSecurityAvailable(){try{return alecSecurityJournal().status().available===true;}catch{return false;}}
+function alecRecordSecurity(event){
+  const resource=event.repository&&event.path?event.repository+':'+event.path:event.id??null;
+  return alecSecurityJournal().append({action:event.action,outcome:event.outcome??'recorded',resource,correlation:event.id??null,before:event.before??null,after:event.after??event.digest??event.commit??null});
+}
 function alecSandboxBoundary(){
   return alecEvolutionBoundary??=createInstalledSandbox({
     execPath:process.execPath,reference:sandboxReference,
     root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-sandbox'),
-    factory:createWindowsTransformSandbox,audit:event=>logLine('alec_trust_boundary',event),
+    factory:createWindowsTransformSandbox,audit:event=>{try{alecRecordSecurity(event);}catch{}logLine('alec_trust_boundary',event);},
   });
 }
 function alecReserved(){
   return alecReservedApprovals??=createScopedApproval({
     trust:alecTrust,origin:alecLocalOrigin,
-    allowed:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true,
+    allowed:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecMissions().dispatchStatus().enabled===true,
     confirm:(label,args,signal)=>alecExtensionPermission(label,args,signal,true),
+    audit:event=>alecSecurityJournal().append(event),
   });
 }
 function alecTransformAuthorized(id,action){
-  if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||!alecTransformContractsAtStartup.some(c=>c.id===id))return false;
+  if(!alecMissionAuthorized()||!alecSecurityAvailable()||!alecMissions().dispatchStatus().enabled||!alecTransformContractsAtStartup.some(c=>c.id===id))return false;
   if(action==='disable')return alecReserved().authorize('disable',id);
   if(!alecSandboxBoundary().check())return false;
   if(action==='activate')return alecReserved().authorize('activate',id);
@@ -112,7 +121,7 @@ function alecTransformSkills(){
     modelForgeEnabled:()=>process.env.ALEC_TRANSFORM_MODEL_FORGE==='1',
     sandbox:alecSandboxBoundary().sandbox,
     authorize:alecTransformAuthorized,
-    audit:event=>logLine('alec_transform_skill',event),
+    audit:event=>{alecRecordSecurity(event);logLine('alec_transform_skill',event);},
   });
 }
 const alecCapabilityGaps=()=>alecCapabilityQuarantine??=createCapabilityGaps({file:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-capability-quarantine-v1.json'),getOperations:alecMissionOperations});
@@ -265,13 +274,14 @@ function alecMaybeStartTransformMaintenance() {
 }
 function alecMissionPanelData() {
   if (process.platform !== 'win32') return null;
+  const securityAudit=alecSecurityJournal().status();
   const sandboxIntegrity=alecSandboxBoundary().check();
   alecMaybeStartNativeMcp();
-  if(sandboxIntegrity)alecMaybeStartTransformMaintenance();
+  if(sandboxIntegrity&&securityAudit.available)alecMaybeStartTransformMaintenance();
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
-  try { return { items, sandboxIntegrity, dispatch: alecMissions().dispatchStatus(), authorized: alecMissionAuthorized(), active: alecMissions().active, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
+  try { return { items, sandboxIntegrity, securityAudit, dispatch: alecMissions().dispatchStatus(), authorized: alecMissionAuthorized(), active: alecMissions().active, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
   catch { return { items, dispatch: alecMissions().dispatchStatus(), authorized: alecMissionAuthorized(), active: alecMissions().active, skillsUnavailable: true }; }
 }
 function alecCognitiveToolList() {

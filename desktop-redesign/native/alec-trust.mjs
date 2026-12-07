@@ -15,7 +15,7 @@ export function createTrust({clock=Date.now,audit=()=>{}}={}){
   const entry=Object.freeze({id:randomUUID(),capability,kind:origin.kind,subject:origin.id,scope,expires:clock()+ttl});
   record('grant',{id:entry.id,capability,kind:entry.kind,subject:entry.subject});grants.set(entry.id,entry);return entry;
  }
- function revoke(id){if(!grants.has(id))return false;record('revoke',{id});grants.delete(id);return true;}
+ function revoke(id){if(!grants.has(id))return false;grants.delete(id);record('revoke',{id});return true;}
  function authorize({capability,origin,scope}={}){
   const now=clock();let match=null;
   if(capabilities.has(capability)&&isOrigin(origin)&&validScope(scope)){

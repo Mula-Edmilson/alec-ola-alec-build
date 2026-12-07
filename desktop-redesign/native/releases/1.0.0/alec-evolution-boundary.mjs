@@ -1,6 +1,6 @@
 // Engineering-owned controls. No approval or hash reference comes from a model.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 export const SANDBOX_FILES=Object.freeze(['alec-sandbox-host.exe','alec-transform-worker.mjs','alec-transform-runtime.mjs']);
@@ -48,7 +48,7 @@ export function createInstalledSandbox({execPath,reference,root,factory,audit=()
 }
 const capabilities=Object.freeze({activate:'evolution.propose',disable:'skill.run',github_propose:'evolution.propose',github_pr:'evolution.propose'});
 const validScope=s=>typeof s==='string'&&s.length>0&&s.length<=1024&&!/[\p{C}]/u.test(s)&&s!=='*';
-export function createScopedApproval({trust,origin,allowed,confirm}){
+export function createScopedApproval({trust,origin,allowed,confirm,audit=()=>{}}){
   const context=new AsyncLocalStorage();
   function authorize(action,resource){
     if(!Object.hasOwn(capabilities,action)||!validScope(resource)||allowed()!==true)return false;
@@ -60,13 +60,21 @@ export function createScopedApproval({trust,origin,allowed,confirm}){
   async function run(action,resource,label,args,signal,operation){
     if(!Object.hasOwn(capabilities,action)||!validScope(resource)||allowed()!==true||context.getStore())throw Error('trust_reserved_not_authorized');
     signal?.throwIfAborted();
-    await confirm(label,args,signal);
-    signal?.throwIfAborted();if(allowed()!==true)throw Error('trust_reserved_not_authorized');
+    const correlation=randomUUID(),record=outcome=>audit({action,resource,correlation,outcome});
+    record('requested');
+    try{await confirm(label,args,signal);signal?.throwIfAborted();if(allowed()!==true)throw Error('trust_reserved_not_authorized');}
+    catch(error){record('denied');throw error;}
+    record('approved');
     const scope=action+':'+resource;
     const entry=trust.grant({capability:capabilities[action],origin,scope,ttl:120000,approvedBy:'local-user'});
     try{return await context.run({id:entry.id,action,scope},async()=>{
       if(!authorize(action,resource))throw Error('trust_reserved_not_authorized');
-      return operation();
+      record('started');
+      let result;
+      try{result=await operation();}
+      catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
+      try{record('completed');}catch{throw Error('security_audit_outcome_unconfirmed');}
+      return result;
     });}finally{trust.revoke(entry.id);}
   }
   return Object.freeze({run,authorize});

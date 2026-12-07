@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync,appendFileSync,unlinkSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createSecurityJournal} from './alec-security-journal.mjs';
+import {createScopedApproval} from './alec-evolution-boundary.mjs';
+import {createTrust} from '../../alec-trust.mjs';
+function setup(t){
+ const folder=mkdtempSync(join(tmpdir(),'alec-security-'));t.after(()=>rmSync(folder,{recursive:true,force:true}));
+ const root=join(folder,'audit'),log=join(root,'events.jsonl'),head=join(root,'checkpoint.json');
+ const open=()=>createSecurityJournal({root,clock:()=>1234});
+ return {root,log,head,open};
+}
+test('append-only records survive reopening and contain only hashes and fixed metadata',t=>{
+ const f=setup(t),j=f.open();
+ assert.equal(j.status().count,0);
+ const a=j.append({action:'activate',outcome:'started',resource:'private/path/secret',correlation:'synthetic-token',before:'a'.repeat(64)});
+ const b=f.open();assert.equal(b.status().head,a.hash);
+ const next=b.append({action:'activate',outcome:'completed',resource:'private/path/secret',correlation:'synthetic-token',after:'b'.repeat(64)});
+ assert.equal(next.sequence,2);
+ const raw=readFileSync(f.log,'utf8'),lines=raw.trimEnd().split('\n').map(JSON.parse);
+ assert.equal(lines[1].body.previous,a.hash);assert.equal(lines[1].body.resourceHash,lines[0].body.resourceHash);
+ assert.ok(!raw.includes('private/path')&&!raw.includes('synthetic-token'));
+ assert.equal(f.open().status().head,next.hash);
+});
+test('edited record, missing checkpoint and truncated tail are rejected after restart',t=>{
+ for(const mode of ['edit','head','tail']){
+  const f=setup(t),j=f.open();j.append({action:'activate'});j.append({action:'disable'});
+  if(mode==='edit')writeFileSync(f.log,readFileSync(f.log,'utf8').replace('"activate"','"rollback"'));
+  if(mode==='head')unlinkSync(f.head);
+  if(mode==='tail')writeFileSync(f.log,readFileSync(f.log,'utf8').split('\n')[0]+'\n');
+  const b=f.open();assert.equal(b.status().available,false);assert.throws(()=>b.append({action:'activate'}),/blocked/);
+ }
+});
+test('interrupted append leaves evidence intact and blocks without automatic repair',t=>{
+ const f=setup(t),j=f.open();j.append({action:'activate'});appendFileSync(f.log,'{"incomplete":');
+ const before=readFileSync(f.log,'utf8');
+ assert.equal(f.open().status().available,false);
+ assert.equal(readFileSync(f.log,'utf8'),before);
+ assert.throws(()=>j.append({action:'disable'}),/blocked/);
+});
+test('stale independent writer fails closed; no replacement or truncation of audit events',t=>{
+ const f=setup(t),a=f.open(),b=f.open();a.status();b.status();
+ a.append({action:'activate'});
+ assert.throws(()=>b.append({action:'disable'}),/blocked/);
+ assert.equal(f.open().status().count,1);
+});
+test('reserved authorization records request, approval, start and completion and fails before dispatch when journal invalid',async t=>{
+ const f=setup(t),j=f.open(),trust=createTrust(),origin={kind:'desktop',id:'local',verified:true};
+ let calls=0;
+ const b=createScopedApproval({trust,origin,allowed:()=>j.status().available,confirm:async()=>{},audit:e=>j.append(e)});
+ await b.run('activate','clean','label',{},undefined,async()=>{calls++;assert.ok(b.authorize('activate','clean'));});
+ const events=readFileSync(f.log,'utf8').trimEnd().split('\n').map(l=>JSON.parse(l).body.outcome);
+ assert.deepEqual(events,['requested','approved','started','completed']);
+ assert.equal(trust.list().length,0);unlinkSync(f.head);
+ await assert.rejects(b.run('activate','clean','label',{},undefined,()=>calls++),/not_authorized/);
+ assert.equal(calls,1);
+});
+test('audit failure after effect cannot return success or retain grant',async()=>{
+ const trust=createTrust(),origin={kind:'desktop',id:'local',verified:true};let calls=0;
+ const b=createScopedApproval({trust,origin,allowed:()=>true,confirm:async()=>{},audit:e=>{if(e.outcome==='completed')throw Error('disk unavailable');}});
+ await assert.rejects(b.run('activate','clean','label',{},undefined,()=>++calls),/security_audit_outcome_unconfirmed/);
+ assert.equal(calls,1);assert.equal(trust.list().length,0);
+});
