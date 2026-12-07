@@ -163,3 +163,8 @@ Segunda intervenção Trust Kernel: referência independente de Node e bundle co
 Base 4826c24: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47796207781), [Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47796207792) e [Sandbox](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47796207716) aprovadas. Novo verificador para corpus físico intacto e wake-word, evidências únicas e hashes. Novo teste de 10 operações reais de ficheiros por adapter, e cancelamento Live no registo comum com checkpoint. Resultados novos pendentes; os critérios 12 e 18 continuam parciais, nenhuma execução física creditada. Restam 100 pedidos por modo com microfone real em Live, fornecedores reais, visão e media físicos, recursos Latitude e revisão humana. Sem release.
 
 Revisão correctiva operacional: [falha inicial](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47799560687) de recibo de escrita Normal e autorização Live confirmada também na build. Correcção do código e testes negativos adicionais; campanha física continua aberta e nenhuma asserção de aceitação foi relaxada.
+
+
+### Baseline de aceitação Fase 06 — ccf28f3
+
+[Auditoria de aceitação por cenário](docs/acceptance/FINAL-ACCEPTANCE.md): três workflows aprovados no mesmo SHA; AppContainer real, prova transversal cognitiva, migração Guardian entre contas, missão composta, diagnóstico Actions real, Desktop instalado e revogação MCP. Reclassificação conservadora: 17 parciais, 2 bloqueados, 0 integralmente certificados. Os ensaios restritos não encerram os requisitos gerais. Campanha física 0/100 documentados em cada modo. GitHub MCP autenticado skip; desempenho físico e assinatura final pendentes. Nenhum critério alterado.

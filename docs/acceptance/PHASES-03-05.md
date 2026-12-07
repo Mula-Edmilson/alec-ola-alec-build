@@ -23,3 +23,8 @@ Baseline 7c1ba65: [Integration](https://github.com/Mula-Edmilson/alec-ola-alec-b
 
 Repositório privado de ensaio e credencial de menor privilégio; dois fornecedores IA funcionais no cofre local; acesso autorizado ao Latitude para testes físicos, áudio e comparação de desempenho. Não pedir tokens em texto no chat. Não usar o próprio repositório ALEC como alvo de escrita autónoma de ensaio. Não declarar concluído o que não foi demonstrado.
 
+
+
+## Resultado da revisão consolidada ccf28f3
+
+Os três workflows passaram. O log da sandbox confirma explicitamente o recibo transversal de identidade cognitiva, lição de falha, recuperação proactiva AppContainer real e retoma da missão por replan, sem modelo externo. Integração e Windows Candidate aprovados. Os limites e bloqueios anteriores permanecem. [Auditoria Fase 06](FINAL-ACCEPTANCE.md).
