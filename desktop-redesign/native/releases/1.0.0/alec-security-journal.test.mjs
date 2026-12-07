@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createSecurityJournal} from './alec-security-journal.mjs';
-import {createScopedApproval,mediateCognitiveTools,mediateInheritedTools,mediatePanelMission} from './alec-evolution-boundary.mjs';
+import {createScopedApproval,mediateCognitiveTools,mediateInheritedTools,mediatePanelMission,mediatePanelConfiguration} from './alec-evolution-boundary.mjs';
 import {createTrust} from '../../alec-trust.mjs';
 function setup(t){
  const folder=mkdtempSync(join(tmpdir(),'alec-security-'));t.after(()=>rmSync(folder,{recursive:true,force:true}));
@@ -257,4 +257,30 @@ test('panel mission activation requires local origin and healthy audit while sto
  assert.equal(run('alec_mission_dispatch',true,{enabled:false}),'alec_mission_dispatch');
  assert.equal(run('alec_mission_cancel'),'alec_mission_cancel');
  assert.deepEqual(calls,['alec_mission_start','alec_mission_dispatch','alec_mission_cancel']);
+});
+
+test('configuration IPC rejects nonlocal origin, requires audit and never persists credential fields',async t=>{
+ const f=setup(t),j=f.open(),target=join(f.root,'fixture.txt');let calls=0;
+ const run=(message,local=true,authorized=true)=>mediatePanelConfiguration({message,local,authorized:()=>authorized,audit:e=>j.append(e),operation:async()=>{calls++;writeFileSync(target,'fixture');return true;}});
+ const message={type:'alec_mcp_credential',credential:'synthetic-private-credential',id:'private-identifier'};
+ assert.throws(()=>run(message,false),/not_authorized/);
+ assert.throws(()=>run(message,true,false),/not_authorized/);
+ assert.equal(await run(message),true);
+ const raw=readFileSync(f.log,'utf8');
+ assert.ok(!raw.includes(message.credential)&&!raw.includes(message.id));
+ unlinkSync(f.head);assert.throws(()=>run(message),/blocked/);
+ assert.equal(calls,1);
+});
+test('configuration revocation remains usable during audit failure but enabling cannot bypass',t=>{
+ const f=setup(t),j=f.open();j.status();unlinkSync(f.head);const calls=[];
+ const run=message=>mediatePanelConfiguration({message,local:true,authorized:()=>true,audit:e=>j.append(e),operation:()=>calls.push(message.type)});
+ assert.throws(()=>run({type:'alec_mcp_enable',enabled:true}),/blocked/);
+ assert.throws(()=>run({type:'alec_cognitive_policy',learn:true,share:false}),/blocked/);
+ run({type:'alec_mcp_enable',enabled:false});run({type:'alec_cognitive_policy',learn:false,share:false});run({type:'alec_demo_cancel'});
+ assert.deepEqual(calls,['alec_mcp_enable','alec_cognitive_policy','alec_demo_cancel']);
+});
+test('configuration async effect with revoked policy does not report success',async t=>{
+ const f=setup(t),j=f.open();let allowed=true;
+ await assert.rejects(mediatePanelConfiguration({message:{type:'alec_mcp_diagnose'},local:true,authorized:()=>allowed,audit:e=>j.append(e),operation:async()=>{allowed=false;return true;}}),/outcome_unconfirmed/);
+ assert.ok(readFileSync(f.log,'utf8').includes('failed_or_uncertain'));
 });

@@ -90,3 +90,8 @@ O motor auditado exige evento de início antes de cada passo e evento final ante
 ### Engineering Completion — cobertura adicional do registo e IPC
 
 Chamadas herdadas pelo registo partilhado Windows passam pelo diário com início/resultado, sem argumentos ou conteúdo. A política específica existente continua a decidir acesso aos recursos e origens, incluindo Remote; cinco ferramentas de efeito exigem adicionalmente allowActions. O gate não concede grants e o resultado retornado é registado como recorded, não como verificação independente. IPC local de missões exige diário para novas operações; suspensão/pausa/cancelamento são excepções deliberadas de segurança. Restam IPC de configuração, directos fora do registo e certificação de Remote. Não é mediação universal. CI pendente.
+
+
+### Engineering Completion — mediação IPC de configuração
+
+Gate fixo para os 12 tipos da configuração cognitiva/MCP 1.0, origem de painel local verificada pelo canal existente, sem payload de mensagem na auditoria. As operações assíncronas registam resultado após revalidar política, sem prometer rollback de uma alteração já efectuada. As três revogações estritas preservam disponibilidade perante corrupção do diário. Não constitui identidade Windows independente, nem autenticação nova do transporte IPC; continua dependente da fronteira Rust existente. Outros IPC herdados permanecem abertos. CI pendente.

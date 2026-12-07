@@ -250,3 +250,8 @@ Cada passo do motor de missões instalado exige recibo persistente antes da exec
 ## Engineering Completion — ferramentas herdadas e IPC de missões
 
 Base a201ee1: integração aprovada; Windows em execução. O registo partilhado gerado passa a auditar chamadas das ferramentas herdadas no Windows antes e depois de execução, preservando a política original por recurso/origem e reforçando o switch de acções para cinco ferramentas de efeito. Recibo herdado não é promovido a efeito verificado. IPC local de preparar/iniciar/retomar/reactivar missões exige autorização e diário; suspensão, pausa e cancelamento permanecem disponíveis com diário corrompido. Dois testes dirigidos reais de ficheiros e política; CI pendente. Cobertura não universal: outros IPC, operações fora do registo partilhado, autorização Remote por recurso e raiz com identidade independente permanecem abertos. Sem release.
+
+
+## Engineering Completion — configuração IPC cognitiva e MCP
+
+Base 120f945: dois workflows aprovados. Doze tipos IPC de configuração da directiva 1.0 passam por gate de origem local e recibos persistentes: demonstrações, aliases, consentimento cognitivo, credencial GitHub, configuração/credencial/diagnóstico MCP. Credenciais removidas da mensagem antes do despacho e excluídas da auditoria; operações assíncronas revalidam a política antes de comunicar resultado. Cancelamento de demonstração, desactivar servidor MCP e desligar integralmente aprendizagem/partilha mantêm-se disponíveis com diário indisponível. Três testes novos, CI pendente. Não cobre IPC herdado nem todos os canais Remote. Sem release.

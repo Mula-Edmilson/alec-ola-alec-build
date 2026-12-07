@@ -97,6 +97,10 @@ function alecPanelMission(message,operation){
   return mediatePanelMission({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
     authorized:alecMissionAuthorized,audit:event=>alecSecurityJournal().append(event),operation});
 }
+function alecPanelConfiguration(message,operation,authorized=alecMissionAuthorized){
+  return mediatePanelConfiguration({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
+    authorized,audit:event=>alecSecurityJournal().append(event),operation});
+}
 function alecRecordSecurity(event){
   const resource=event.repository&&event.path?event.repository+':'+event.path:event.id??null;
   return alecSecurityJournal().append({action:event.action,outcome:event.outcome??'recorded',resource,correlation:event.id??null,before:event.before??null,after:event.after??event.digest??event.commit??null});

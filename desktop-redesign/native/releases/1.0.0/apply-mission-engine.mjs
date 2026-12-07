@@ -37,7 +37,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
   "import { createTransformMaintenance } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
-  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission } from './alec-evolution-boundary.mjs';\n" +
+  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission, mediatePanelConfiguration } from './alec-evolution-boundary.mjs';\n" +
   "import { createSecurityJournal } from './alec-security-journal.mjs';\n" +
   "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
@@ -102,8 +102,8 @@ source = replaceOnce(source, agents, 'alecMissions:alecMissionPanelData(), alecC
 const ipc = "} else if(typeof m.type==='string'&&m.type.startsWith('alec_agents_')){";
 source = replaceOnce(source, ipc, [
   "} else if(m.type==='alec_demo_start'||m.type==='alec_demo_manual'||m.type==='alec_demo_stop'||m.type==='alec_demo_cancel'){",
-  "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
-  "    try{",
+  "    if(m.alecLocalPanel!==true||alecContext.getStore())return;",
+  "    try{alecPanelConfiguration(m,()=>{",
   "      if(m.type==='alec_demo_start'){if(alecFocusDemonstration.snapshot().recording)throw Error('demonstration_already_recording');alecDemonstration.start(m.name);}",
   "      if(m.type==='alec_demo_manual')alecStartFocusDemonstration(m.name);",
   "      if(m.type==='alec_demo_cancel'){alecStopFocusObserver();alecFocusDemonstration.cancel();alecDemonstration.cancel();}",
@@ -115,33 +115,32 @@ source = replaceOnce(source, ipc, [
   "        alecMissionSkills().learn(demo.name,observed.id);",
   "        panelNote('Demonstração registada. Valida a competência no laboratório antes de a usar.');",
   "      }",
-  "      panel();",
-  "    }catch{panelNote('Não foi possível registar a demonstração com as acções verificadas.',true);}",
+  "    });panel();",
+  "    }catch{panelNote('Não foi possível confirmar a demonstração. Consulta o estado antes de repetir.',true);}",
   "  } else if(m.type==='alec_intent_learn'||m.type==='alec_intent_forget'){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
-  "    try{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);panel();}",
+  "    try{alecPanelConfiguration(m,()=>{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);});panel();}",
   "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
   "  } else if(m.type==='alec_cognitive_policy'){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||busy||queued)return;",
-  "    try{alecCognitiveProfile().setPolicy({learn:m.learn,share:m.share});panelNote('Política cognitiva guardada.');}",
+  "    try{alecPanelConfiguration(m,()=>alecCognitiveProfile().setPolicy({learn:m.learn,share:m.share}),()=>!update.installing&&!busy&&!queued);panelNote('Política cognitiva guardada.');}",
   "    catch{panelNote('Não foi possível alterar a política cognitiva. Confirma a autorização cloud na Memória.',true);}panel();",
   "  } else if(m.type==='alec_github_write_credential'){",
-  "    if(m.alecLocalPanel!==true||!alecMissionAuthorized()||!alecGitHubWriteProfile||process.env.ALEC_GITHUB_WRITE_ENABLED!=='1')return;",
   "    const token=m.credential;delete m.credential;",
-  "    void alecGitHubWriteCredentials().save('github-write',gitHubWriteCredentialTarget(alecGitHubWriteProfile),token).then(()=>panelNote('Credencial GitHub de escrita guardada.'),()=>panelNote('Não foi possível guardar a credencial GitHub.',true)).finally(()=>panel());",
+  "    if(m.alecLocalPanel!==true||!alecGitHubWriteProfile||process.env.ALEC_GITHUB_WRITE_ENABLED!=='1')return;",
+  "    void Promise.resolve().then(()=>alecPanelConfiguration(m,()=>alecGitHubWriteCredentials().save('github-write',gitHubWriteCredentialTarget(alecGitHubWriteProfile),token))).then(()=>panelNote('Credencial GitHub de escrita guardada.'),()=>panelNote('Não foi possível confirmar a gravação da credencial GitHub.',true)).finally(()=>panel());",
   "  } else if(m.type==='alec_mcp_save'||m.type==='alec_mcp_enable'||m.type==='alec_mcp_diagnose'||m.type==='alec_mcp_credential'){",
-  "    if(m.alecLocalPanel!==true||!alecMissionAuthorized())return;",
+  "    const credential=m.credential;delete m.credential;",
+  "    if(m.alecLocalPanel!==true||alecContext.getStore())return;",
   "    try{",
-  "      if(m.type==='alec_mcp_save')alecMcpGateway().save(readApprovedMcpProfile(m.profile));",
-  "      else if(m.type==='alec_mcp_enable')alecMcpGateway().setEnabled(m.id,m.enabled);",
+  "      if(m.type==='alec_mcp_save')alecPanelConfiguration(m,()=>alecMcpGateway().save(readApprovedMcpProfile(m.profile)));",
+  "      else if(m.type==='alec_mcp_enable')alecPanelConfiguration(m,()=>alecMcpGateway().setEnabled(m.id,m.enabled));",
   "      else if(m.type==='alec_mcp_credential'){",
-  "        const save=alecMcpGateway().saveCredential(m.id,m.credential);",
-  "        delete m.credential;",
-  "        void save.then(()=>panelNote('Credencial MCP guardada.'),()=>panelNote('Não foi possível guardar a credencial MCP.',true)).finally(()=>panel());",
+  "        void Promise.resolve().then(()=>alecPanelConfiguration(m,()=>alecMcpGateway().saveCredential(m.id,credential))).then(()=>panelNote('Credencial MCP guardada.'),()=>panelNote('Não foi possível confirmar a gravação da credencial MCP.',true)).finally(()=>panel());",
   "        return;",
   "      }",
   "      else{",
-  "        void alecMcpGateway().discover(m.id).then(()=>panelNote('Ligação MCP verificada.'),()=>panelNote('A ligação MCP ficou por verificar.',true)).finally(()=>panel());",
+  "        void Promise.resolve().then(()=>alecPanelConfiguration(m,()=>alecMcpGateway().discover(m.id))).then(()=>panelNote('Ligação MCP verificada.'),()=>panelNote('A ligação MCP ficou por verificar.',true)).finally(()=>panel());",
   "        return;",
   "      }",
   "      panelNote('Configuração MCP guardada.');",
