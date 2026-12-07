@@ -83,6 +83,8 @@ jobs:
           node desktop-redesign/native/releases/0.8.5/apply-0.8.5.mjs upstream
           node desktop-redesign/native/releases/1.0.0/apply-cognitive-core.mjs upstream
           node desktop-redesign/native/releases/1.0.0/apply-mission-engine.mjs upstream
+          node --test desktop-redesign/native/releases/1.0.0/prepare-internal-100.test.mjs
+          node desktop-redesign/native/releases/1.0.0/prepare-internal-100.mjs prepare upstream
           node --check upstream/showcase/tauri/sidecar/sidekick.mjs
           node --check upstream/showcase/tauri/sidecar/alec-live-transport.mjs
           node --check upstream/showcase/panel/panel.js

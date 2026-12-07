@@ -92,6 +92,8 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "alec-100-cognitive-intelligence" ]; then
             node desktop-redesign/native/releases/1.0.0/apply-cognitive-core.mjs upstream
             node desktop-redesign/native/releases/1.0.0/apply-mission-engine.mjs upstream
+            node --test desktop-redesign/native/releases/1.0.0/prepare-internal-100.test.mjs
+            node desktop-redesign/native/releases/1.0.0/prepare-internal-100.mjs prepare upstream
             node --check upstream/showcase/tauri/sidecar/sidekick.mjs
             node --check upstream/showcase/panel/panel.js
             node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/releases/1.0.0/alec-mission-engine.test.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
@@ -381,6 +383,12 @@ jobs:
           $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ALEC'), (Join-Path $env:ProgramFiles 'ALEC') -Filter roamies.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $app) { throw 'Installed ALEC binary not found' }
           $dir = $app.DirectoryName
+          if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+            $v = $app.VersionInfo
+            $installedVersion = '{0}.{1}.{2}' -f $v.FileMajorPart,$v.FileMinorPart,$v.FileBuildPart
+            if ($installedVersion -ne '1.0.0') { throw "Installed native executable version mismatch: $installedVersion" }
+            Write-Host "PASS: installed native executable version $installedVersion"
+          }
           # Inspect the actual installed EXE's icon (not just the source ICO).
           Add-Type -AssemblyName System.Drawing
           $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($app.FullName)
@@ -593,10 +601,19 @@ jobs:
           $versionPath = if ($env:GITHUB_REF_NAME -in @('alec-085-voice-activation', 'alec-100-cognitive-intelligence')) { 'upstream/showcase/tauri/src-tauri/tauri.conf.json' } else { 'desktop-redesign/native/alec-version.json' }
           $version = (Get-Content (Join-Path $env:GITHUB_WORKSPACE $versionPath) -Raw | ConvertFrom-Json).version
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid ALEC version' }
-          $dest = Join-Path $out "ALEC-Desktop-$version-Preview-x64-setup.exe"
+          if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+            if ($version -ne '1.0.0' -or $env:ALEC_UPDATER_PUBLIC_KEY) { throw 'Internal build version or signing policy mismatch' }
+            $dest = Join-Path $out 'ALEC-Desktop-1.0.0-INTERNAL-x64-setup.exe'
+          } else {
+            $dest = Join-Path $out "ALEC-Desktop-$version-Preview-x64-setup.exe"
+          }
           Copy-Item $setup.FullName $dest
           $hash = (Get-FileHash $dest -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content (Join-Path $out 'SHA256.txt') "$hash  $(Split-Path $dest -Leaf)" -Encoding utf8NoBOM
+          if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+            & node (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/prepare-internal-100.mjs') receipt $out $installedVersion
+            if ($LASTEXITCODE -ne 0) { throw 'Internal artifact receipt failed' }
+          }
           if ($env:ALEC_UPDATER_PUBLIC_KEY) {
             $sig = $setup.FullName + '.sig'
             if (-not (Test-Path $sig)) { throw 'Signed build missing detached signature' }

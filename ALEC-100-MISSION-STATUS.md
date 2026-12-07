@@ -398,3 +398,8 @@ Baseline 7c1ba65: Integration e Windows Candidate aprovados. Fase 03: diagnósti
 ## Fase 06 — Final Acceptance & Certification iniciada
 
 Baseline ccf28f3: três workflows aprovados; recibo transversal real AppContainer confirmado. [Relatório de aceitação](docs/acceptance/FINAL-ACCEPTANCE.md) fixa SHA do candidato, artefacto interno, evidências reais, 234/235 resultados Node (1 skip), 17 cenários parciais e 2 bloqueados, métricas HTTP e limites. A actualização é exclusivamente documental para preservar código e artefacto aprovados; não é nova compilação. Fase 06 aberta; cobertura universal, evolução/reparação geral e proactividade persistente continuam lacunas de engenharia; credenciais/repo de ensaio e hardware são dependências externas. Nenhuma release.
+
+
+## Fase 07 — preparação interna sem publicação
+
+Baseline de Fase 06 ccf28f3 preservada. Corrigida preparação do número real 1.0.0 (Tauri/sidecar/Cargo/lock) exclusivamente no fluxo interno da branch, mantendo updater desactivado; CI exige versão do EXE instalado, nome INTERNAL, SHA-256 e recibo ligado a SHA/run. Três testes de preparação/recibo. Nenhuma assinatura nem release; não promover o pacote interno. Fase 06 e critérios funcionais permanecem abertos. Ver docs/acceptance/FINAL-BUILD.md. CI pendente.
