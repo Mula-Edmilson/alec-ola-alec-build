@@ -239,3 +239,14 @@ test('revocation during regeneration proof never switches the active digest',asy
  allowed=true;assert.equal(store.inspect('clean').active.digest,first.digest);
  assert.equal(readFileSync(file,'utf8'),'bad');
 });
+
+test('maintenance classifies confirmed failure without exposing arbitrary exception content',async()=>{
+ let error=Error('transform_no_verified_recovery');
+ const monitor=createTransformMaintenance({enabled:()=>true,canRun:()=>true,store:{list:()=>['clean'],maintain:async()=>{throw error;}},clock:()=>1000});
+ assert.equal((await monitor.tick()).reason,'no_verified_recovery');
+ assert.equal(monitor.status().lastFailure.reason,'no_verified_recovery');
+ error=Error('secret path and token');
+ const other=createTransformMaintenance({enabled:()=>true,canRun:()=>true,store:{list:()=>['clean'],maintain:async()=>{throw error;}}});
+ assert.equal((await other.tick()).reason,'unclassified_failure');
+ assert.ok(!JSON.stringify(other.status()).includes('secret'));
+});

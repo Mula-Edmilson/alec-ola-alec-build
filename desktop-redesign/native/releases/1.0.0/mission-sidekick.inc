@@ -319,7 +319,7 @@ function alecAutoHealStatus(){
   const authorized=alecMissionAuthorized(),auditAvailable=alecSecurityAvailable();
   const sandboxIntegrity=alecSandboxBoundary().check();
   const dispatch=alecMissions().dispatchStatus();
-  if(enabled&&configured&&authorized&&auditAvailable&&sandboxIntegrity&&dispatch.enabled)alecMaybeStartTransformMaintenance();
+  // Status is read-only. The existing panel/startup maintenance path owns scheduling.
   const monitor=alecTransformMaintenance?.status()??null;
   let active=0,unavailable=0;
   if(authorized&&auditAvailable&&sandboxIntegrity&&dispatch.enabled){

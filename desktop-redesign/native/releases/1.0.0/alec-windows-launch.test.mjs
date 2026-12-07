@@ -22,8 +22,18 @@ test('a real PowerShell timeout during catalog lookup leaves the result unconfir
     return run(command, [...args.slice(0, -1), 'Start-Sleep -Seconds 3'], { ...options, timeout: 200 });
   });
   const result = await launch(missing(), '', undefined, 'app');
-  assert.deepEqual(timeouts, [8_000, 15_000]);
+  assert.deepEqual(timeouts, [20_000, 15_000]);
   assert.equal(result.err?.killed, true);
   assert.match(result.stderr, /did not finish before the deadline/);
   assert.doesNotMatch(result.stderr, /unable to find application/i);
+});
+
+test('direct launch timeout never invokes catalog or retries a possibly completed effect',async()=>{
+ const calls=[];
+ const launch=createWindowsLauncher(async(_command,_args,options)=>{
+  calls.push(options.timeout);return {err:{killed:true,code:5},stderr:'',stdout:''};
+ });
+ const result=await launch(missing(),'',undefined,'app');
+ assert.deepEqual(calls,[20_000]);assert.equal(result.err.killed,true);
+ assert.match(result.stderr,/did not confirm the launch/);
 });

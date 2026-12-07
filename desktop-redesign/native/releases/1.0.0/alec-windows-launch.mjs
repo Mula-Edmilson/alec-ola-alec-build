@@ -1,5 +1,7 @@
 // Windows launches visit the Start menu catalog only after the direct launch fails.
-const DIRECT_TIMEOUT = 8_000;
+// Cold PowerShell application discovery can exceed eight seconds on loaded hosts.
+// Keep one bounded attempt: a timeout must never trigger another launch.
+const DIRECT_TIMEOUT = 20_000;
 const CATALOG_TIMEOUT = 15_000;
 const CATALOG_REQUIRED = 5;
 
@@ -82,7 +84,7 @@ export function createWindowsLauncher(run) {
     };
     const start = async () => {
       const direct = await invoke(DIRECT, DIRECT_TIMEOUT, 'Windows did not confirm the launch before the deadline.');
-      if (direct.err?.code !== CATALOG_REQUIRED || kind !== 'app') return direct;
+      if (direct.err?.killed || direct.err?.code !== CATALOG_REQUIRED || kind !== 'app') return direct;
       return invoke(CATALOG, CATALOG_TIMEOUT, 'Windows Start menu lookup or launch did not finish before the deadline.');
     };
     if (kind !== 'app') return start();

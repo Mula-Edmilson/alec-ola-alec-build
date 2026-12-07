@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createTurnEvidence,planProviderHandoff,resolveProviderHandoff,localMissionStatusRequest,localMissionStatus,localCognitiveStatusRequest,localCognitiveStatus} from './alec-unified-intelligence.mjs';
+import {createTurnEvidence,planProviderHandoff,resolveProviderHandoff,localMissionStatusRequest,localMissionStatus,localCognitiveStatusRequest,localCognitiveStatus,localAutoHealStatusRequest,localAutoHealStatus} from './alec-unified-intelligence.mjs';
 import {createMissionEngine} from './alec-mission-engine.mjs';
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -53,4 +53,14 @@ test('local cognitive status is explicit, aggregate-only and advises reconciliat
  assert.match(result,/Reconciliar/);
  assert.ok(!result.includes('PRIVATE')&&!result.includes('verify_text_file'));
  assert.throws(()=>localCognitiveStatus({...view,available:false}),/unavailable/);
+});
+
+test('local Auto-Heal status requires observed monitoring and never claims general repair',()=>{
+ for(const text of ['O Auto-Heal está a funcionar?','Estado do auto heal','Auto-heal status'])assert.equal(localAutoHealStatusRequest(text),true);
+ assert.equal(localAutoHealStatusRequest('Activa o Auto-Heal e corrige tudo'),false);
+ const view={scope:'approved_restricted_data_programs',generalCodeRepair:false,enabled:true,configured:1,active:1,unavailable:0,authorized:true,auditAvailable:true,sandboxIntegrity:true,dispatchEnabled:true,monitor:{running:true,last:{status:'blocked'},lastFailure:{reason:'sandbox_unavailable',id:'PRIVATE_ID'}},state:'monitoring'};
+ const result=localAutoHealStatus(view);
+ assert.match(result,/monitorização activa/);assert.match(result,/sandbox indisponível/);assert.match(result,/não está implementada integralmente/);assert.ok(!result.includes('PRIVATE_ID'));
+ assert.throws(()=>localAutoHealStatus({...view,monitor:{running:false}}),/unavailable/);
+ assert.match(localAutoHealStatus({...view,configured:0,active:0,state:'no_approved_contracts',monitor:null}),/sem contratos autorizados/);
 });

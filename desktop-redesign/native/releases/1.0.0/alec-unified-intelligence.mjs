@@ -59,3 +59,21 @@ export function localCognitiveStatus(snapshot){
  const guidance=counts.uncertain?' Reconciliar efeitos incertos antes de repetir.':counts.failed?' Inspeccionar falhas e replanear antes de repetir.':'';
  return 'Identidade local: ALEC. Aprendizagem '+learning+'. Nas lições disponíveis: '+counts.verified+' verificações, '+counts.failed+' falhas e '+counts.uncertain+' efeitos incertos.'+availability+guidance+' Histórico local, não é prova do estado actual. Nenhuma acção executada.';
 }
+
+const AUTOHEAL_STATUS=new Set(['estado do auto-heal','estado do auto heal','auto-heal status','auto heal status','o auto-heal esta a funcionar','o auto heal esta a funcionar','auto-heal esta a funcionar','auto heal esta a funcionar','o auto-heal funciona','o auto heal funciona','o auto-heal esta activo','o auto heal esta activo','o auto-heal esta ativo','o auto heal esta ativo']);
+export function localAutoHealStatusRequest(text){return AUTOHEAL_STATUS.has(norm(text));}
+export function localAutoHealStatus(s){
+ if(s?.scope!=='approved_restricted_data_programs'||s.generalCodeRepair!==false||typeof s.enabled!=='boolean'||
+    !Number.isSafeInteger(s.configured)||s.configured<0||s.configured>16||!Number.isSafeInteger(s.active)||s.active<0||s.active>s.configured||
+    !Number.isSafeInteger(s.unavailable)||s.unavailable<0||s.active+s.unavailable>s.configured)throw Error('local_autoheal_status_unavailable');
+ const states={disabled:'desactivado',no_approved_contracts:'sem contratos autorizados',blocked:'bloqueado pelas verificações de segurança ou autorização',no_active_skills:'sem competências activas',budget_unavailable:'orçamento de manutenção indisponível',monitoring:'monitorização activa',not_started:'monitorização ainda não iniciada'};
+ if(!Object.hasOwn(states,s.state))throw Error('local_autoheal_status_unavailable');
+ if(s.state==='monitoring'&&(s.enabled!==true||s.active===0||s.monitor?.running!==true||s.authorized!==true||s.auditAvailable!==true||s.sandboxIntegrity!==true||s.dispatchEnabled!==true))throw Error('local_autoheal_status_unavailable');
+ const outcomes={healthy:'competência saudável',restored:'competência recuperada',inactive:'competência inactiva',blocked:'recuperação bloqueada',disabled_or_busy:'indisponível ou ocupado',cooldown_or_suspended:'em espera ou suspenso',budget_unavailable:'orçamento indisponível',budget_exhausted:'orçamento esgotado',audit_unavailable:'auditoria indisponível'};
+ const reasons={no_verified_recovery:'não existe recuperação verificada',sandbox_unavailable:'sandbox indisponível',sandbox_busy:'sandbox ocupado',concurrent_change:'estado alterado durante a prova',authorization_revoked:'autorização revogada',verification_failed:'verificação falhou',recovery_evidence_conflict:'conflito com evidência anterior',ledger_integrity_failed:'integridade do registo falhou',version_limit:'limite de versões',copy_integrity_failed:'cópia corrompida',audit_event_rejected:'evento de auditoria rejeitado',unclassified_failure:'falha sem causa confirmada'};
+ const last=s.monitor?.last?.status,lastFailure=s.monitor?.lastFailure?.reason;
+ return 'Auto-Heal local: '+states[s.state]+'. '+s.configured+' contratos autorizados; '+s.active+' competências activas; '+s.unavailable+' indisponíveis.'+
+ (Object.hasOwn(outcomes,last)?' Último ciclo: '+outcomes[last]+'.':' Ainda não existe resultado de manutenção consultável.')+
+ (Object.hasOwn(reasons,lastFailure)?' Última falha registada: '+reasons[lastFailure]+'.':'')+
+ ' A reparação automática está limitada a competências autorizadas; a reparação geral do código do ALEC não está implementada integralmente.';
+}

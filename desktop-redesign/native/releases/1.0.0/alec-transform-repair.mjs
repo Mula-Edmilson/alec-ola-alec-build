@@ -114,7 +114,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
       (budgetFile!==null&&(typeof budgetFile!=='string'||!budgetFile))||
       typeof clock!=='function'||!Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
   let index = 0, timer = null, busy = false, current = null, budgetBlocked=false;
-  let last=null;
+  let last=null,lastFailure=null;
   const memory=new Map(),disk=budgetFile?createMaintenanceBudget(budgetFile):null;
   function runTick() {
     if (busy || enabled() !== true || canRun() !== true) return {status:'disabled_or_busy'};
@@ -151,7 +151,25 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
       failures.delete(id);persist();
       return result;
     };
-    const blocked=()=>{
+    // Only fixed diagnostic codes are exposed: arbitrary errors may contain
+    // source, file paths, credentials or provider responses.
+    const blocked=error=>{
+      const codes={
+        transform_no_verified_recovery:'no_verified_recovery',
+        transform_sandbox_unavailable_or_failed:'sandbox_unavailable',
+        transform_sandbox_busy:'sandbox_busy',
+        transform_sandbox_stale_state:'concurrent_change',
+        transform_not_authorized:'authorization_revoked',
+        transform_recovery_not_authorized:'authorization_revoked',
+        transform_recovery_not_verified:'verification_failed',
+        transform_recovery_evidence_exists:'recovery_evidence_conflict',
+        evolution_state_integrity_failed:'ledger_integrity_failed',
+        transform_version_limit:'version_limit',
+        transform_recovery_copy_invalid:'copy_integrity_failed',
+        security_audit_invalid_event:'audit_event_rejected'
+      };
+      const reason=Object.hasOwn(codes,error?.message)?codes[error.message]:'unclassified_failure';
+      lastFailure={id,reason,at:clock()};
       if(budgetBlocked)return {id,status:'budget_unavailable'};
       try{end('failed_or_uncertain');}catch{return {id,status:'audit_unavailable'};}
       if(!guard())return {id,status:'disabled_or_busy'};
@@ -161,7 +179,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
       if(!entry)return {id,status:'budget_exhausted'};
       audit({id,status:'blocked',attempt:entry.count});
       if(entry.count===MAX_FAILURES)audit({id,status:'suspended'});
-      return {id,status:'blocked'};
+      return {id,status:'blocked',reason};
     };
     try{
       const ids=store.list();
@@ -181,7 +199,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
         return Promise.resolve(result).then(finish).catch(blocked).finally(release);
       }
       return finish(result);
-    }catch{return blocked();}
+    }catch(error){return blocked(error);}
     finally{if(!asyncPending)release();}
   }
   function tick(){
@@ -190,7 +208,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     return result&&typeof result.then==='function'?result.then(observe):observe(result);
   }
   function status(){
-    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked,last:last?{...last}:null};
+    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked,last:last?{...last}:null,lastFailure:lastFailure?{...lastFailure}:null};
   }
   function start() {
     if (timer || enabled() !== true) return false;
