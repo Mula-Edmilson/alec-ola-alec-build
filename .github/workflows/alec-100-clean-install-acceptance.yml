@@ -1,0 +1,114 @@
+name: ALEC 1.0.0 independent clean-install acceptance
+on:
+  push:
+    branches: [alec-100-cognitive-intelligence]
+    paths:
+      - '.github/workflows/alec-100-clean-install-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: alec-100-clean-install-acceptance
+  cancel-in-progress: true
+jobs:
+  exact-installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CANDIDATE_COMMIT: 5aa500a94dc8fae56a65ecaf6c9c3862ebc47be5
+      CANDIDATE_RUN: '47898822789'
+      CANDIDATE_ARTIFACT: '16096641128'
+      CANDIDATE_SHA256: 19b8092e6302b6912863b1ced89920f0f324ba3d74b7acefdb93267fc137abcc
+      CANDIDATE_ZIP_DIGEST: sha256:c33377f092c96ad42a677c1cdbe71b93dd274d302044c64cddea22ccf5c7e16c
+    steps:
+      - name: Verify origin of fixed candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_REPOSITORY -ne 'Mula-Edmilson/alec-ola-alec-build') { throw 'Isolated hosted acceptance runner required' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.head_sha -ne $env:CANDIDATE_COMMIT -or $run.conclusion -ne 'success' -or $run.head_branch -ne 'alec-100-cognitive-intelligence') { throw 'Candidate workflow identity or conclusion mismatch' }
+          $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:CANDIDATE_ARTIFACT" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $artifact.expired -or $artifact.name -ne 'ALEC-100-Windows-x64-internal' -or "$($artifact.workflow_run.id)" -ne $env:CANDIDATE_RUN -or $artifact.digest -ne $env:CANDIDATE_ZIP_DIGEST) { throw 'Candidate artifact identity or digest metadata mismatch' }
+      - uses: actions/checkout@v7
+        with:
+          ref: 5aa500a94dc8fae56a65ecaf6c9c3862ebc47be5
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ALEC-100-Windows-x64-internal
+          run-id: '47898822789'
+          github-token: ${{ github.token }}
+          path: fixed-candidate
+      - name: Verify exact unsigned installer and clean installation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:CANDIDATE_COMMIT) { throw 'Engineering source mismatch' }
+          $folder = Join-Path $env:GITHUB_WORKSPACE 'fixed-candidate'
+          $name = 'ALEC-Desktop-1.0.0-INTERNAL-x64-setup.exe'
+          $setup = Join-Path $folder $name
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:CANDIDATE_SHA256) { throw 'Fixed installer bytes mismatch' }
+          if ((Get-Content -LiteralPath (Join-Path $folder 'SHA256.txt') -Raw).Trim() -ne "$hash  $name") { throw 'SHA256 manifest mismatch' }
+          $receipt = Get-Content -LiteralPath (Join-Path $folder 'ALEC-internal-build.json') -Raw | ConvertFrom-Json
+          if ($receipt.commit -ne $env:CANDIDATE_COMMIT -or "$($receipt.runId)" -ne $env:CANDIDATE_RUN -or $receipt.sha256 -ne $hash -or $receipt.bytes -ne (Get-Item -LiteralPath $setup).Length -or $receipt.version -ne '1.0.0' -or $receipt.installedVersion -ne '1.0.0' -or $receipt.asset -ne $name -or $receipt.channel -ne 'internal-unsigned' -or $receipt.releaseAuthorized -ne $false) { throw 'Internal receipt mismatch' }
+          if ((Test-Path -LiteralPath (Join-Path $folder 'latest.json')) -or @(Get-ChildItem -LiteralPath $folder -Filter '*.sig' -File).Count) { throw 'Unexpected signed updater payload' }
+          $locations = @((Join-Path $env:LOCALAPPDATA 'ALEC'),(Join-Path $env:ProgramFiles 'ALEC'))
+          foreach ($location in $locations) { if (Test-Path -LiteralPath $location) { throw 'Existing ALEC installation: not a clean runner' } }
+          if (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Roamies')) { throw 'Existing Roamies profile: not a clean runner' }
+          $process = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Clean install failed: $($process.ExitCode)" }
+          $apps = @(foreach ($location in $locations) { if (Test-Path -LiteralPath (Join-Path $location 'roamies.exe') -PathType Leaf) { Get-Item -LiteralPath (Join-Path $location 'roamies.exe') } })
+          if ($apps.Count -ne 1) { throw 'Expected exactly one installed executable' }
+          $app = $apps[0]
+          $v = $app.VersionInfo
+          $version = '{0}.{1}.{2}' -f $v.FileMajorPart,$v.FileMinorPart,$v.FileBuildPart
+          if ($version -ne '1.0.0') { throw 'Installed executable version mismatch' }
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($app.FullName))
+          try {
+            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Missing PE DOS header' }
+            $reader.BaseStream.Position = 0x3c
+            $offset = $reader.ReadUInt32()
+            $reader.BaseStream.Position = $offset
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Installed app is not x64 PE' }
+          } finally { $reader.Dispose() }
+          $dir = $app.DirectoryName
+          foreach ($file in @('roamies-node.exe','roamies-hands.exe','roamies-voice.exe','sidecar/sidekick.mjs','sandbox-runtime/alec-sandbox-host.exe','sandbox-runtime/alec-transform-worker.mjs','sandbox-runtime/alec-transform-runtime.mjs','guardian-runtime/guardian-manifest.json')) {
+            if (!(Test-Path -LiteralPath (Join-Path $dir $file) -PathType Leaf)) { throw "Missing installed file: $file" }
+          }
+          $guardian = Join-Path $dir 'guardian-runtime'
+          $manifest = Get-Content -LiteralPath (Join-Path $guardian 'guardian-manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+          $expected = @('alec-guardian-anchor.mjs','alec-guardian-transport.mjs','alec-guardian-server.mjs','alec-security-journal.mjs','guardian/AlecGuardianService.cs','guardian/Initialize-Guardian.mjs','guardian/Install-AlecGuardian.ps1','guardian/README.md','roamies-node.exe')
+          if ($manifest.Count -ne $expected.Count) { throw 'Guardian manifest mismatch' }
+          foreach ($file in $expected) {
+            $path = if ($file -eq 'roamies-node.exe') { Join-Path $dir $file } else { Join-Path $guardian $file }
+            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $manifest[$file]) { throw "Guardian resource mismatch: $file" }
+            if ($file -ne 'roamies-node.exe') {
+              $source = Join-Path $env:GITHUB_WORKSPACE ('desktop-redesign/native/releases/1.0.0/'+$file)
+              if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $manifest[$file]) { throw "Guardian engineering source mismatch: $file" }
+            }
+          }
+          & (Join-Path $dir 'roamies-hands.exe') --self-test
+          if ($LASTEXITCODE) { throw 'Installed hands self-test failed' }
+          & (Join-Path $dir 'roamies-voice.exe') --test-ort
+          if ($LASTEXITCODE) { throw 'Installed voice runtime self-test failed' }
+          $conversation = & (Join-Path $dir 'roamies-node.exe') (Join-Path $dir 'sidecar/sidekick.mjs') --alec-conversation-self-test
+          if ($LASTEXITCODE) { throw 'Installed conversation self-test failed' }
+          $report = $conversation | ConvertFrom-Json
+          if ($report.engine -ne 'ALEC_CONVERSATION_V036' -or !$report.ok) { throw 'Conversation runtime not confirmed' }
+          & (Join-Path $dir 'roamies-node.exe') --check (Join-Path $dir 'sidecar/sidekick.mjs')
+          if ($LASTEXITCODE) { throw 'Installed sidecar syntax failed' }
+          $out = Join-Path $env:GITHUB_WORKSPACE 'clean-install-evidence'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          @{version=$version;architecture='x64';installerSha256=$hash;candidateCommit=$env:CANDIDATE_COMMIT;candidateRun=$env:CANDIDATE_RUN;candidateArtifact=$env:CANDIDATE_ARTIFACT;acceptanceRun=$env:GITHUB_RUN_ID;installedExeSha256=(Get-FileHash -LiteralPath $app.FullName -Algorithm SHA256).Hash.ToLowerInvariant();cleanInstall=$true;guardianManifestVerified=$true;nativeSelfTestsPassed=$true;releaseAuthorized=$false;scope='fresh hosted Windows runner; no physical microphone, GUI or signed update proof'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'ALEC-clean-install.json') -Encoding utf8NoBOM
+          Write-Host 'PASS: exact unsigned 1.0.0 installer independently verified on clean Windows runner; installed x64 and native self-tests passed'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ALEC-100-clean-install-evidence
+          path: clean-install-evidence/
+          if-no-files-found: error
+          retention-days: 30

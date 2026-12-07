@@ -9,3 +9,9 @@ O nome INTERNAL e o recibo releaseAuthorized=false distinguem-no de um produto d
 Certificação funcional e de segurança, ensaios físicos e de desempenho, fornecedores reais, GitHub de ensaio e lacunas de engenharia listadas na Fase 06. Depois: autorização explícita de assinatura, configuração protegida original, verificação criptográfica Minisign dos bytes definitivos, rejeição de adulteração, validação do manifesto e instalação limpa/migração do binário exacto. A publicação é outra autorização. Não promover o artefacto interno, não renomeá-lo como release, não confundir o recibo de hash com uma assinatura.
 
 CI da preparação pendente; não se declara instalador novo produzido até existir workflow aprovado.
+
+## Resultado da build 5aa500a
+
+[Integration](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47898822430) e [Windows Candidate](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47898822789) aprovados. Logs confirmam versão PE instalada 1.0.0, migração 0.8.5 com três ficheiros idênticos, identidade/voz/missão preservadas após reinício, Guardian e MCP. [Artefacto interno](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47898822789/artifacts/16096641128): instalador de 100913930 bytes, SHA-256 19b8092e6302b6912863b1ced89920f0f324ba3d74b7acefdb93267fc137abcc (recibo CI), zip digest c33377f092c96ad42a677c1cdbe71b93dd274d302044c64cddea22ccf5c7e16c (metadado GitHub). Não confundir os hashes. Integration 237/238 testes, zero falhas e um skip GitHub MCP autenticado.
+
+Adicionada pipeline independente de instalação limpa que reutiliza exactamente estes bytes sem recompilar: confere run/artefacto/hash/recibo, ausência de instalação e perfil anteriores, PE x64 1.0.0, recursos Guardian e self-tests nativos. Pipeline pendente. Não é ensaio acústico, GUI ou de actualização assinada. Sem assinatura/publicação.

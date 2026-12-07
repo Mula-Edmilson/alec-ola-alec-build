@@ -403,3 +403,6 @@ Baseline ccf28f3: três workflows aprovados; recibo transversal real AppContaine
 ## Fase 07 — preparação interna sem publicação
 
 Baseline de Fase 06 ccf28f3 preservada. Corrigida preparação do número real 1.0.0 (Tauri/sidecar/Cargo/lock) exclusivamente no fluxo interno da branch, mantendo updater desactivado; CI exige versão do EXE instalado, nome INTERNAL, SHA-256 e recibo ligado a SHA/run. Três testes de preparação/recibo. Nenhuma assinatura nem release; não promover o pacote interno. Fase 06 e critérios funcionais permanecem abertos. Ver docs/acceptance/FINAL-BUILD.md. CI pendente.
+
+
+Fase 07: 5aa500a Integration e Windows Candidate aprovados. EXE 1.0.0 confirmado, migração e reinício aprovados, artefacto interno 16096641128 com hash no recibo. Integration 237 PASS/1 skip. Nova pipeline independente verifica os bytes fixados e instalação limpa em runner descartável, sem recompilar nem promover o candidato. Fase 06 continua aberta (17 parciais, 2 bloqueados). Sem assinatura/release. Relatório FINAL-BUILD.md actualizado.

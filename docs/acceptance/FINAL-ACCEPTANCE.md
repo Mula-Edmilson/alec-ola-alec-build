@@ -53,3 +53,8 @@ Usar [corpus fixado](PRECISION-CORPUS.md), [formato de evidências](PRECISION-EV
 
 Fase 06 iniciada; baseline CI aprovada, candidato interno disponível. Sem certificação final, sem assinatura e sem publicação. Esta actualização documental não modifica o código candidato. Não iniciar Fase 07 como release final enquanto gates obrigatórios não passarem.
 
+
+
+## Continuação 5aa500a — build interna 1.0.0
+
+Ambos workflows aprovados; versão real do EXE instalada e preservação de perfil confirmadas. Integration 237 aprovados/1 skip/0 falhas. HTTP: baseline mediana 1.9475 ms / p95 2.3098; resposta auditada 73.53665 / 624.6855; conclusão durável 114.35135 / 1299.2303 (12 amostras). Pico relevante, causa não isolada; não passa por inferência o gate físico. [Artefacto interno](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47898822789/artifacts/16096641128) e dados do recibo em FINAL-BUILD.md. A verificação independente de instalação limpa foi submetida, ainda não aprovada. Critérios 01–19 inalterados; não há autorização de assinatura ou release.
