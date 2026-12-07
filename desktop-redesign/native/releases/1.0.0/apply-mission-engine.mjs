@@ -36,6 +36,8 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
   "import { createTransformMaintenance } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
+  "import { createInstalledSandbox, createScopedApproval } from './alec-evolution-boundary.mjs';\n" +
+  "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
   "import { createApplicationCatalog } from './alec-installed-apps.mjs';\n" +
   "import { createIntentContext } from './alec-intent-context.mjs';\n" +
@@ -48,7 +50,8 @@ source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
-source = replaceOnce(source, nativePermission, glue + nativePermission);
+source = replaceOnce(source, nativePermission, glue + 'async function alecExtensionPermission(label,args,signal,reserved=false){');
+source = replaceOnce(source,"if(!config.skipAllow&&!isYes(await ask({placeholder:label+", "if((reserved||!config.skipAllow)&&!isYes(await ask({placeholder:label+");
 // The pinned upstream retry handler previously referenced use.tools from
 // outside its try-block scope. Track effects independently, before dispatch.
 source = replaceOnce(source, '  const retrying = retryInfo?.text === text ? retryInfo : null, retryCount = retrying?.count ?? 0;', [
@@ -305,6 +308,7 @@ dashboard = replaceOnce(dashboard, renderer, [
   "    const labels={ready:'Pronta',running:'Em execução',paused:'Em pausa',failed:'Falhou',completed:'Verificada',cancelled:'Cancelada'};",
   "    return el('div',{className:'group'},el('h2',{textContent:'Missões'}),",
   "      data.unavailable?el('p',{textContent:'Histórico indisponível.'}):null,",
+  "      data.sandboxIntegrity===false?el('p',{textContent:'Integridade da Sandbox não confirmada. Evolução restrita bloqueada; reinstala uma versão verificada.'}):null,",
   "      data.dispatch?.available?btn(data.dispatch.enabled?'Suspender novas etapas':'Reactivar despacho',()=>send({type:'alec_mission_dispatch',enabled:!data.dispatch.enabled})):null,",
   "      data.dispatch&&!data.dispatch.enabled?el('p',{textContent:data.dispatch.available?'Despacho de missões suspenso.':'Registo de despacho indisponível.'}):null,",
   "      data.authorized&&!data.unavailable?alecDocumentMissionForm():null,",
@@ -418,6 +422,8 @@ copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root,
 copyFileSync(new URL('./alec-github-work.mjs', import.meta.url), resolve(root, 'alec-github-work.mjs'));
 copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(root, 'alec-cognitive-profile.mjs'));
 copyFileSync(new URL('./alec-unified-intelligence.mjs', import.meta.url), resolve(root, 'alec-unified-intelligence.mjs'));
+copyFileSync(new URL('./alec-evolution-boundary.mjs', import.meta.url), resolve(root, 'alec-evolution-boundary.mjs'));
+writeFileSync(resolve(root,'alec-sandbox-reference.mjs'),'export const sandboxReference=null;\n');
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);
 

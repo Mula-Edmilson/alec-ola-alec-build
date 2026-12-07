@@ -46,7 +46,7 @@ async function responseJson(response){
     return JSON.parse(Buffer.concat(chunks,bytes).toString('utf8'));
   }finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=()=>{},request=fetch}){
+export function createGitHubWorkBroker({profile,root,getBearer,authorize,authorizeWrite=()=>false,audit=()=>{},request=fetch}){
   const scope=readGitHubWriteProfile(JSON.stringify(profile));
   if(!scope||typeof root!=='string'||!root||typeof getBearer!=='function'||typeof authorize!=='function')fail('github_write_host_required');
   let busy=false;
@@ -82,15 +82,16 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
     return ids.map(name=>load(name.slice(0,-5)));
   }
   function list(signal){check(signal);return records().map(view);}
-  async function session(signal,operation){
-    check(signal);if(busy)fail('github_write_busy');busy=true;
+  async function session(signal,operation,write=null){
+    const gate=s=>{check(s);if(write&&authorizeWrite(write.action,write.resource)!==true)fail('github_write_reserved_not_authorized');};
+    gate(signal);if(busy)fail('github_write_busy');busy=true;
     try{
       const deadline=AbortSignal.timeout(45000),bounded=signal?AbortSignal.any([signal,deadline]):deadline;
       const token=await getBearer(bounded);
-      check(bounded);
+      gate(bounded);
       if(typeof token!=='string'||! /^[A-Za-z0-9._-]{16,4096}$/u.test(token))fail('github_write_credentials_unavailable');
       const api=async(method,suffix,body)=>{
-        check(bounded);
+        gate(bounded);
         const timeout=AbortSignal.any([bounded,AbortSignal.timeout(8000)]);
         // All suffixes are constructed by the broker; no redirects or URL input.
         let result;
@@ -98,7 +99,7 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
           headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
           ...(body?{body:JSON.stringify(body)}:{})}));}
         catch(error){if(/^github_write_(?:http_\d{3}|response_limit)$/u.test(error?.message??''))throw error;fail('github_write_transport_unconfirmed');}
-        check(timeout);return result;
+        gate(timeout);return result;
       };
       const repository=await api('GET','');
       if(!sameRepo(repository.full_name,scope.repository)||repository.private!==scope.private||repository.archived!==false||repository.disabled===true)fail('github_write_repository_unverified');
@@ -173,7 +174,7 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
       if(created.ref!=='refs/heads/'+r.branch||created.object?.sha!==r.commit||await branchRef(api,r.branch)!==r.commit)fail('github_write_ref_unverified');
       r=stage(r,'branch_verified');audit({id,action:'github_branch_verified',commit:r.commit});
       return view(r);
-    });
+    },{action:'github_propose',resource:path});
   }
   async function checkRun(api,r){
     if(!r.commit||await branchRef(api,r.branch)!==r.commit)fail('github_write_branch_changed');
@@ -220,7 +221,7 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,audit=(
          !sameRepo(created.head.repo?.full_name,r.repository)||!sameRepo(created.base.repo?.full_name,r.repository)||!Number.isSafeInteger(created.number))fail('github_write_pr_unverified');
       r=stage(r,'pr_verified',{pr:created.number});audit({id,action:'github_draft_pr_verified',commit:r.commit,pr:r.pr,runId:ci.runId});
       return {...view(r),ci};
-    });
+    },{action:'github_pr',resource:id});
   }
   async function diagnose(id,signal){
     load(id);

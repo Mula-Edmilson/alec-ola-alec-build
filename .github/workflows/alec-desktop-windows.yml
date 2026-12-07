@@ -140,6 +140,9 @@ jobs:
           $command = 'call "' + $vcvars + '" && cl /nologo /MT /W4 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 "' + $src + '" /Fe:"' + $exe + '" /Fo:"' + $obj + '"'
           cmd.exe /d /c $command
           if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $exe)) { throw 'Isolated transformation host did not compile' }
+      - name: Pin compiled sandbox component hashes in the trusted host bundle
+        if: github.ref_name == 'alec-100-cognitive-intelligence'
+        run: node desktop-redesign/native/releases/1.0.0/generate-sandbox-reference.mjs upstream
       - name: Install locked sidecar dependencies
         working-directory: upstream/showcase/tauri/sidecar
         shell: bash

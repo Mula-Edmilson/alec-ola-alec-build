@@ -1,0 +1,73 @@
+// Engineering-owned controls. No approval or hash reference comes from a model.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import { closeSync, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
+export const SANDBOX_FILES=Object.freeze(['alec-sandbox-host.exe','alec-transform-worker.mjs','alec-transform-runtime.mjs']);
+const SHA=/^[a-f0-9]{64}$/u, MAX=32*1024*1024;
+export function hashRegularFile(file){
+  const before=lstatSync(file);
+  if(!before.isFile()||before.isSymbolicLink()||before.size<1||before.size>MAX)throw Error('trust_integrity_file_invalid');
+  const fd=openSync(file,'r');
+  try{
+    const stat=fstatSync(fd);
+    if(!stat.isFile()||stat.size!==before.size||stat.ino!==before.ino||stat.dev!==before.dev)throw Error('trust_integrity_file_invalid');
+    const hash=createHash('sha256'),buffer=Buffer.alloc(65536);let bytes=0;
+    for(;;){const n=readSync(fd,buffer,0,buffer.length,null);if(!n)break;bytes+=n;if(bytes>MAX)throw Error('trust_integrity_file_invalid');hash.update(buffer.subarray(0,n));}
+    const after=fstatSync(fd);
+    if(bytes!==stat.size||after.size!==stat.size||after.mtimeMs!==stat.mtimeMs)throw Error('trust_integrity_file_invalid');
+    return hash.digest('hex');
+  }finally{closeSync(fd);}
+}
+export function createInstalledSandbox({execPath,reference,root,factory,audit=()=>{}}){
+  if(typeof factory!=='function'||!isAbsolute(execPath)||!isAbsolute(root))throw Error('trust_sandbox_host_required');
+  const folder=join(dirname(execPath),'sandbox-runtime');
+  const fixed=reference&&Object.keys(reference).length===SANDBOX_FILES.length&&SANDBOX_FILES.every(name=>Object.hasOwn(reference,name)&&SHA.test(reference[name]))?Object.freeze({...reference}):null;
+  let blocked=false,reported=false,adapter;
+  function check(){
+    if(!blocked){
+      try{
+        if(!fixed)throw Error();
+        const stat=lstatSync(folder);
+        if(!stat.isDirectory()||stat.isSymbolicLink())throw Error();
+        for(const name of SANDBOX_FILES)if(hashRegularFile(join(folder,name))!==fixed[name])throw Error();
+      }catch{blocked=true;}
+    }
+    if(blocked&&!reported){reported=true;audit({action:'sandbox_integrity',outcome:'blocked'});}
+    return !blocked;
+  }
+  function requireIntegrity(){if(!check())throw Error('trust_sandbox_integrity_blocked');}
+  // A failed integrity check remains latched until process restart. No local fallback.
+  const sandbox=Object.freeze({async verify(source,inputs,signal){
+    signal?.throwIfAborted();requireIntegrity();
+    adapter??=factory({helper:join(folder,SANDBOX_FILES[0]),root});
+    const result=await adapter.verify(source,inputs,signal);
+    signal?.throwIfAborted();requireIntegrity();return result;
+  }});
+  return Object.freeze({check,sandbox});
+}
+const capabilities=Object.freeze({activate:'evolution.propose',disable:'skill.run',github_propose:'evolution.propose',github_pr:'evolution.propose'});
+const validScope=s=>typeof s==='string'&&s.length>0&&s.length<=1024&&!/[\p{C}]/u.test(s)&&s!=='*';
+export function createScopedApproval({trust,origin,allowed,confirm}){
+  const context=new AsyncLocalStorage();
+  function authorize(action,resource){
+    if(!Object.hasOwn(capabilities,action)||!validScope(resource)||allowed()!==true)return false;
+    const active=context.getStore(),scope=action+':'+resource;
+    if(!active||active.scope!==scope||active.action!==action)return false;
+    const result=trust.authorize({capability:capabilities[action],origin,scope});
+    return result.allowed===true&&result.grant===active.id;
+  }
+  async function run(action,resource,label,args,signal,operation){
+    if(!Object.hasOwn(capabilities,action)||!validScope(resource)||allowed()!==true||context.getStore())throw Error('trust_reserved_not_authorized');
+    signal?.throwIfAborted();
+    await confirm(label,args,signal);
+    signal?.throwIfAborted();if(allowed()!==true)throw Error('trust_reserved_not_authorized');
+    const scope=action+':'+resource;
+    const entry=trust.grant({capability:capabilities[action],origin,scope,ttl:120000,approvedBy:'local-user'});
+    try{return await context.run({id:entry.id,action,scope},async()=>{
+      if(!authorize(action,resource))throw Error('trust_reserved_not_authorized');
+      return operation();
+    });}finally{trust.revoke(entry.id);}
+  }
+  return Object.freeze({run,authorize});
+}

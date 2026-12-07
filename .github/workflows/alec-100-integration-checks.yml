@@ -31,6 +31,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Verify mandatory sandbox integrity and exact reserved grants
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-evolution-boundary.test.mjs
       - name: Verify existing Trust policy and local approval regressions
         run: node --test desktop-redesign/native/test-alec-trust.mjs desktop-redesign/native/test-alec-learn.mjs desktop-redesign/native/test-alec-update.mjs
       - name: Validate the intent core, memory and Sigma DPAPI

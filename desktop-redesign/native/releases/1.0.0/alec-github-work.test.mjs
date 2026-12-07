@@ -39,7 +39,7 @@ function setup(t){
     }
     throw Error('unexpected endpoint '+s);
   };
-  const open=()=>createGitHubWorkBroker({profile,root,getBearer:async()=> 'test_token_1234567890',authorize:()=>allowed,audit:e=>events.push(e),request});
+  const open=()=>createGitHubWorkBroker({profile,root,getBearer:async()=> 'test_token_1234567890',authorize:()=>allowed,authorizeWrite:()=>allowed,audit:e=>events.push(e),request});
   return {root,open,calls,events,allow:v=>allowed=v,head:v=>head=v,run:v=>runState=v,loseRef:v=>loseRef=v,losePR:v=>losePR=v,extra:v=>extra=v,wrongRun:v=>wrongRun=v};
 }
 test('pinned scope, exact tree diff, new branch, trusted CI and draft PR; never PATCH or merge',async t=>{
@@ -94,4 +94,13 @@ test('GitHub write scope denies before network or credential lookup, including p
   assert.throws(()=>broker.list(),/not_authorized/);
   assert.equal(reads,0);assert.equal(requests,0);
   assert.throws(()=>readGitHubWriteProfile(JSON.stringify({...profile,repository:'MULA-EDMILSON/ALEC-OLA-ALEC-BUILD'})),/reserved/);
+});
+
+
+test('reserved GitHub writes fail before credentials or network without a scoped approval',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'alec-github-reserved-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+  let calls=0;
+  const g=createGitHubWorkBroker({profile,root,authorize:()=>true,getBearer:async()=>{calls++;return 'test_token_1234567890';},request:async()=>{calls++;throw Error('unexpected');}});
+  await assert.rejects(g.propose({path,baseSha,content}),/reserved_not_authorized/);
+  assert.equal(calls,0);
 });

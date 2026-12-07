@@ -147,3 +147,7 @@ A migração 99689b4 foi aprovada e reconciliada no checkpoint 1bdf623. Nova rev
 ### Trust Kernel Security Audit
 
 Base a6eb622: três pipelines aprovadas; recuperação conservadora no Desktop e candidato interrompido não executado pela sandbox. [Auditoria R1–R9 e propostas reservadas](docs/THREAT-MODEL.md) (consultar secção Auditoria de segurança). Lacunas críticas TK-01 (selecção sandbox dependente de nome), TK-02 (mediação não universal), TK-03 (referência protegida de integridade não provada); TK-04 auditoria persistente protegida também aberta. Novos testes negativos submetidos a CI, sem alterações do kernel, sem fechar critérios. Aceitação e assinatura bloqueadas até resolução e autorização aplicáveis.
+
+### Trust Kernel Hardening — primeira intervenção autorizada
+
+Base 114c183: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47781793433) e [compilação](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47781793551) aprovadas. Sem fallback local no produto, referência de integridade da Sandbox incorporada no bundle, grants reservados de transformação e GitHub, suspensão do MCP nativo. Testes negativos submetidos; integridade de todo o kernel, mediação universal e auditoria protegida não certificadas. Matriz e limiares preservados; nenhuma release.

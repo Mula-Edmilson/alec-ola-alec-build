@@ -35,6 +35,7 @@ function alecGitHubWork(){
     root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-github-work-v1'),
     getBearer:signal=>alecGitHubWriteCredentials().load('github-write',gitHubWriteCredentialTarget(alecGitHubWriteProfile),signal),
     authorize:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true&&process.env.ALEC_GITHUB_WRITE_ENABLED==='1',
+    authorizeWrite:(action,resource)=>alecReserved().authorize(action,alecGitHubWriteProfile.repository+':'+resource),
     audit:event=>logLine('alec_github_work',event),
   });
 }
@@ -81,15 +82,36 @@ const alecTransformContractsAtStartup = (() => {
   if(!file||!alecPath.isAbsolute(file))return [];
   try{return readTransformContracts(file);}catch{return [];}
 })();
+let alecEvolutionBoundary,alecReservedApprovals;
+function alecSandboxBoundary(){
+  return alecEvolutionBoundary??=createInstalledSandbox({
+    execPath:process.execPath,reference:sandboxReference,
+    root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-sandbox'),
+    factory:createWindowsTransformSandbox,audit:event=>logLine('alec_trust_boundary',event),
+  });
+}
+function alecReserved(){
+  return alecReservedApprovals??=createScopedApproval({
+    trust:alecTrust,origin:alecLocalOrigin,
+    allowed:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true,
+    confirm:(label,args,signal)=>alecExtensionPermission(label,args,signal,true),
+  });
+}
+function alecTransformAuthorized(id,action){
+  if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||!alecTransformContractsAtStartup.some(c=>c.id===id))return false;
+  if(action==='disable')return alecReserved().authorize('disable',id);
+  if(!alecSandboxBoundary().check())return false;
+  if(action==='activate')return alecReserved().authorize('activate',id);
+  if(action==='maintain')return process.env.ALEC_TRANSFORM_MAINTENANCE==='1';
+  return ['inspect','run','observe'].includes(action);
+}
 function alecTransformSkills(){
   return alecTransformStore??=createTransformSkills({
     root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-skills-v1'),
     getContracts:()=>alecTransformContractsAtStartup,
     modelForgeEnabled:()=>process.env.ALEC_TRANSFORM_MODEL_FORGE==='1',
-    sandbox:typeof process.execPath==='string'&&alecPath.basename(process.execPath).toLowerCase()==='roamies-node.exe'
-      ?createWindowsTransformSandbox({helper:alecPath.join(alecPath.dirname(process.execPath),'sandbox-runtime','alec-sandbox-host.exe'),root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-sandbox')})
-      :null,
-    authorize:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true,
+    sandbox:alecSandboxBoundary().sandbox,
+    authorize:alecTransformAuthorized,
     audit:event=>logLine('alec_transform_skill',event),
   });
 }
@@ -198,7 +220,7 @@ function alecMaybeStartNativeMcp() {
   delete process.env.ALEC_NATIVE_MCP_SESSION_SECRET;
   const allowed = new Set((process.env.ALEC_NATIVE_MCP_TOOLS ?? '').split(','));
   const endpoint = createNativeMcpEndpoint({
-    authorize: name => allowed.has(name) && alecMissionAuthorized() && (!name.startsWith('transform_')||alecTransformSkills().canObserve(name.slice(10))),
+    authorize: name => allowed.has(name) && alecMissionAuthorized() && alecMissions().dispatchStatus().enabled===true && (!name.startsWith('transform_')||alecTransformSkills().canObserve(name.slice(10))),
     audit: event => logLine('alec_native_mcp', event),
     tools: [
       ...createNativeMcpTransformTools({ids:alecTransformContractsAtStartup.map(c=>c.id),getStore:alecTransformSkills}),
@@ -243,12 +265,13 @@ function alecMaybeStartTransformMaintenance() {
 }
 function alecMissionPanelData() {
   if (process.platform !== 'win32') return null;
+  const sandboxIntegrity=alecSandboxBoundary().check();
   alecMaybeStartNativeMcp();
-  alecMaybeStartTransformMaintenance();
+  if(sandboxIntegrity)alecMaybeStartTransformMaintenance();
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
-  try { return { items, dispatch: alecMissions().dispatchStatus(), authorized: alecMissionAuthorized(), active: alecMissions().active, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
+  try { return { items, sandboxIntegrity, dispatch: alecMissions().dispatchStatus(), authorized: alecMissionAuthorized(), active: alecMissions().active, skills: alecMissionSkills().list(), demonstration: alecFocusDemonstration.snapshot().recording ? {...alecFocusDemonstration.snapshot(),manual:true} : alecDemonstration.snapshot() }; }
   catch { return { items, dispatch: alecMissions().dispatchStatus(), authorized: alecMissionAuthorized(), active: alecMissions().active, skillsUnavailable: true }; }
 }
 function alecCognitiveToolList() {
@@ -383,32 +406,25 @@ function alecCognitiveToolList() {
       if(action==='list')return {status:'observed',contracts:store.list()};
       if(action==='inspect')return {status:'observed',state:store.inspect(id)};
       if(action==='disable'){
-        if(!store.list().includes(id))throw Error('transform_contract_not_approved');
-        await alecExtensionPermission('Revogar competência restrita',{id},ctx?.signal);
-        if(ctx?.signal?.aborted)throw Error('cancelled');
-        return {status:'observed',...store.disable(id)};
+        if(!alecTransformContractsAtStartup.some(c=>c.id===id))throw Error('transform_contract_not_approved');
+        return alecReserved().run('disable',id,'Revogar competência restrita',{id},ctx?.signal,()=>({status:'observed',...store.disable(id)}));
       }
       if(action==='forge_model_prepare'){
         if(process.env.ALEC_TRANSFORM_MODEL_FORGE!=='1'||!store.list().includes(id)||source!==undefined||input!==undefined||ticket!==undefined)throw Error('model_forge_not_available');
-        await alecExtensionPermission('Autorizar envio dos exemplos de aprendizagem aprovados ao modelo activo para criar uma competência',{id},ctx?.signal);
-        return {status:'observed',...store.prepareModelForge(id,ctx?.signal)};
+        return alecReserved().run('activate',id,'Autorizar envio dos exemplos aprovados ao modelo activo',{id},ctx?.signal,()=>({status:'observed',...store.prepareModelForge(id,ctx?.signal)}));
       }
       if(action==='forge_model_submit'){
         if(typeof ticket!=='string'||typeof source!=='string'||input!==undefined)throw Error('model_forge_invalid_submission');
-        return {status:'observed',...await store.submitModelForge(id,ticket,source,ctx?.signal)};
+        return alecReserved().run('activate',id,'Autorizar validação e activação do candidato restrito',{id,source},ctx?.signal,async()=>({status:'observed',...await store.submitModelForge(id,ticket,source,ctx?.signal)}));
       }
       if(ticket!==undefined)throw Error('model_forge_unexpected_ticket');
       if(action==='forge'){
         if(!store.list().includes(id)||source!==undefined||input!==undefined)throw Error('transform_contract_not_approved');
-        await alecExtensionPermission('Autorizar criação de competência restrita',{id},ctx?.signal);
-        if(ctx?.signal?.aborted)throw Error('cancelled');
-        return {status:'observed',...await store.forge(id,ctx?.signal)};
+        return alecReserved().run('activate',id,'Autorizar criação de competência restrita',{id},ctx?.signal,async()=>({status:'observed',...await store.forge(id,ctx?.signal)}));
       }
       if(action==='activate'||action==='repair'){
         if(!store.list().includes(id)||typeof source!=='string')throw Error('transform_contract_not_approved');
-        await alecExtensionPermission('Autorizar activação da competência restrita',{id},ctx?.signal);
-        if(ctx?.signal?.aborted)throw Error('cancelled');
-        return {status:'observed',...await (action==='repair'?store.repair(id,source,ctx?.signal):store.activate(id,source,ctx?.signal))};
+        return alecReserved().run('activate',id,'Autorizar activação da competência restrita',{id,source},ctx?.signal,async()=>({status:'observed',...await (action==='repair'?store.repair(id,source,ctx?.signal):store.activate(id,source,ctx?.signal))}));
       }
       return {status:'observed',...await store.run(id,input,ctx?.signal)};
     },
@@ -470,11 +486,9 @@ function alecCognitiveToolList() {
       if(action==='inspect')return {status:'observed',...await broker.inspect(id,signal)};
       if(action==='diagnose')return {status:'observed',...await broker.diagnose(id,signal)};
       if(action==='propose'){
-        await alecExtensionPermission('Autorizar proposta GitHub na branch de trabalho',{repository:alecGitHubWriteProfile.repository,path,baseSha,content},signal);
-        return {status:'observed',...await broker.propose({path,baseSha,content},signal)};
+        return alecReserved().run('github_propose',alecGitHubWriteProfile.repository+':'+path,'Autorizar proposta GitHub na branch de trabalho',{repository:alecGitHubWriteProfile.repository,path,baseSha,content},signal,async()=>({status:'observed',...await broker.propose({path,baseSha,content},signal)}));
       }
-      await alecExtensionPermission('Autorizar abertura de Pull Request em draft',{repository:alecGitHubWriteProfile.repository,id},signal);
-      return {status:'observed',...await broker.draftPr(id,signal)};
+      return alecReserved().run('github_pr',alecGitHubWriteProfile.repository+':'+id,'Autorizar abertura de Pull Request em draft',{repository:alecGitHubWriteProfile.repository,id},signal,async()=>({status:'observed',...await broker.draftPr(id,signal)}));
     },
   });
   alecCognitiveTools.push({
