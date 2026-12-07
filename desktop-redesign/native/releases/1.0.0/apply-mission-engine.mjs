@@ -31,7 +31,7 @@ writeFileSync(agentTest,replaceOnce(agentTestSource,
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +
-  "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus } from './alec-unified-intelligence.mjs';\n" +
+  "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus, localCognitiveStatusRequest, localCognitiveStatus } from './alec-unified-intelligence.mjs';\n" +
   "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
@@ -81,6 +81,9 @@ source = replaceOnce(source, '  const retrying = retryInfo?.text === text ? retr
   "  if(retrying&&!resolveProviderHandoff(retrying.ticket,alecHandoffEnv())){retryInfo=null;return say('O fornecedor alternativo deixou de estar disponível ou autorizado. Não repeti o pedido.','concerned');}",
 ].join('\n'));
 source = replaceOnce(source, "  const handoff = routeForTurn(turnWords || '(system)');", [
+  "  if(!retrying&&!alecHandoffUnsafe()&&localCognitiveStatusRequest(turnWords)){",
+  "    try{if(!alecMissionAuthorized())throw Error('not_authorized');return say(localCognitiveStatus(alecCognitiveProfile().snapshot()));}catch{return say('O perfil cognitivo local está indisponível ou não autorizado. Nenhuma operação executada.','concerned');}",
+  "  }",
   "  if(!retrying&&!alecHandoffUnsafe()&&localMissionStatusRequest(turnWords)){",
   "    try{return say(localMissionStatus(alecMissions().list()));}catch{return say('O estado local das missões está indisponível. Nenhuma operação foi repetida.','concerned');}",
   "  }",
@@ -210,6 +213,11 @@ source = replaceOnce(source, direct, direct + 'resolveIntent:alecResolveIntent,'
 const liveTyped = 'function alecLiveTyped(text){';
 source = replaceOnce(source, liveTyped, [
   liveTyped,
+  " if((localCognitiveStatusRequest(text)||localMissionStatusRequest(text))&&alecLiveState==='ready'&&alecLiveTurnEnded&&!alecLivePlayback&&!alecLiveTranscript?.pending&&!alecLiveActions?.pending&&!alecLiveCoreInFlight){",
+  "  try{if(!alecMissionAuthorized())throw Error('not_authorized');panelNote(localCognitiveStatusRequest(text)?localCognitiveStatus(alecCognitiveProfile().snapshot()):localMissionStatus(alecMissions().list()));}",
+  "  catch{panelNote('O estado local está indisponível ou não autorizado. Nenhuma operação executada.',true);}",
+  "  return true;",
+  " }",
   " const intent=alecResolveIntent(text);",
   " if(intent&&alecLiveState==='ready'&&alecLiveTurnEnded&&!alecLivePlayback&&!alecLiveTranscript?.pending&&",
   "     !alecLiveActions?.pending&&!alecLiveCoreInFlight&&alecMissionAuthorized()&&alecLiveActions){",

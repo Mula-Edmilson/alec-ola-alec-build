@@ -795,3 +795,32 @@ test('quarantine readers see other instances discard and preserve every independ
  assert.throws(()=>b.quarantine(['third_missing'],spec),/quarantine_unavailable/);
  assert.equal(readFileSync(file,'utf8'),'broken');
 });
+
+
+test('persisted dispatch suspension from a separate writer prevents the next real effect',async t=>{
+ const root=workspace(t),file=path.join(root,'external-dispatch.json');
+ const entered=Promise.withResolvers(),release=Promise.withResolvers(),writes=[];
+ const options={file,authorize:()=>true,operations:{write:{
+  effect:true,normalize:a=>({name:a.name}),async execute({name}){
+   writeFileSync(path.join(root,name),name,{flag:'wx'});writes.push(name);
+   if(name==='first'){entered.resolve();await release.promise;}
+  },async verify({name}){return readFileSync(path.join(root,name),'utf8')===name;}
+ }}};
+ const engine=createMissionEngine(options);
+ const mission=engine.create('Two effects',[
+  {id:'first',operation:'write',args:{name:'first'},dependsOn:[]},
+  {id:'second',operation:'write',args:{name:'second'},dependsOn:['first']}
+ ]);
+ const {finished}=engine.start(mission.id);await entered.promise;
+ try{writeFileSync(file+'.dispatch.json',JSON.stringify({version:1,enabled:false}));}
+ finally{release.resolve();}
+ await finished;
+ assert.deepEqual(writes,['first']);
+ assert.equal(engine.status(mission.id).state,'paused');
+ assert.deepEqual(engine.status(mission.id).steps.map(x=>x.state),['verified','pending']);
+ assert.equal(engine.dispatchStatus().enabled,false);
+ assert.throws(()=>engine.start(mission.id),/dispatch_suspended/);
+ const restored=createMissionEngine(options);
+ restored.setDispatchEnabled(true);await restored.start(mission.id).finished;
+ assert.deepEqual(writes,['first','second']);assert.equal(restored.status(mission.id).state,'completed');
+});

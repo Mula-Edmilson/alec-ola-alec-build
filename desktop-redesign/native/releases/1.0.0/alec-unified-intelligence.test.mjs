@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createTurnEvidence,planProviderHandoff,resolveProviderHandoff,localMissionStatusRequest,localMissionStatus} from './alec-unified-intelligence.mjs';
+import {createTurnEvidence,planProviderHandoff,resolveProviderHandoff,localMissionStatusRequest,localMissionStatus,localCognitiveStatusRequest,localCognitiveStatus} from './alec-unified-intelligence.mjs';
 import {createMissionEngine} from './alec-mission-engine.mjs';
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -34,4 +34,23 @@ test('real local file mission resumes from persisted checkpoint without any prov
  const m=engine.create('Local file',[{id:'one',operation:'verify_text_file',args:{expected:'verified'},dependsOn:[]}]);
  await engine.start(m.id).finished;assert.equal(calls,1);
  engine=createMissionEngine(options);assert.match(localMissionStatus(engine.list()),/1 concluídas/);assert.equal(calls,1);
+});
+
+
+test('provider handoff invalidates a changed configured chain without dispatching any operation',()=>{
+ const x=env(),ticket=planProviderHandoff(x);
+ assert.equal(resolveProviderHandoff(ticket,{...x,chain:[a,c,b]}),null);
+ assert.equal(resolveProviderHandoff(ticket,{...x,chain:[a,b]}),null);
+ assert.equal(resolveProviderHandoff(ticket,x),b);
+});
+test('local cognitive status is explicit, aggregate-only and advises reconciliation rather than replay',()=>{
+ assert.equal(localCognitiveStatusRequest('O que aprendeste com as missões?'),true);
+ assert.equal(localCognitiveStatusRequest('Repete tudo e mostra o estado cognitivo'),false);
+ const view={available:true,version:1,identity:{name:'ALEC',id:'PRIVATE_ID'},policy:{learn:true},
+  lessons:[{operation:'verify_text_file',verified:1,failed:2,uncertain:1}],episodes:[{goal:'PRIVATE_GOAL'}],sourceAvailability:{missions:true}};
+ const result=localCognitiveStatus(view);
+ assert.match(result,/1 verificações, 2 falhas e 1 efeitos incertos/);
+ assert.match(result,/Reconciliar/);
+ assert.ok(!result.includes('PRIVATE')&&!result.includes('verify_text_file'));
+ assert.throws(()=>localCognitiveStatus({...view,available:false}),/unavailable/);
 });

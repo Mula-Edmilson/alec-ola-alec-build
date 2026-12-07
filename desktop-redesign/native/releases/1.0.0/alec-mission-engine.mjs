@@ -70,20 +70,22 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
   let active = null;
   const switchFile = file + '.dispatch.json';
   let dispatchEnabled = true;
-  let dispatchStoreUnavailable = false;
-  try {
+  let dispatchStoreUnavailable = false,dispatchSeen=false;
+  function refreshDispatch(){
+    if(dispatchStoreUnavailable)return;
+    try {
     const input = readFileSync(switchFile);
     if (input.length > 128) throw Error('mission_dispatch_store_limit');
     const saved = JSON.parse(input.toString('utf8'));
     if (saved?.version !== 1 || typeof saved.enabled !== 'boolean') throw Error('invalid_mission_dispatch_store');
-    dispatchEnabled = saved.enabled;
-  } catch (error) {
-    if (error.code !== 'ENOENT') {
-      dispatchStoreUnavailable = true;
-      dispatchEnabled = false;
+      dispatchEnabled=saved.enabled;dispatchSeen=true;
+    }catch(error){
+      if(error.code!=='ENOENT'||dispatchSeen){dispatchStoreUnavailable=true;dispatchEnabled=false;}
     }
+    if(!dispatchEnabled&&active)active.pauseRequested=true;
   }
-  const dispatchStatus = () => ({ enabled: dispatchEnabled, available: !dispatchStoreUnavailable });
+  refreshDispatch();
+  const dispatchStatus=()=>{refreshDispatch();return {enabled:dispatchEnabled,available:!dispatchStoreUnavailable};};
   const notify = () => { try { changed(); } catch {} };
   function save(next) {
     const data = JSON.stringify({ version: 1, missions: next });
@@ -185,7 +187,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     const recovering = step.state === 'uncertain';
     let uncertain = recovering;
     let checkpoint;
-    let verified = false;
+    let verified = false,deferred=false;
     let started = false,stage='admission';
     const report=reason=>{try{diagnostic({operation:step.operation,stage,reason});}catch{}};
     const correlation=randomUUID();
@@ -196,8 +198,10 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       .map(parent => [parent.id, structuredClone(parent.checkpoint)]));
     try {
       bounded.throwIfAborted();
+      if(!dispatchStatus().enabled)return {id:step.id,state:recovering?'uncertain':'pending'};
       if (authorize() !== true) throw Error('mission_not_authorized');
       stage='audit_start';record('started');started=true;
+      if(!dispatchStatus().enabled){deferred=true;throw Error('mission_dispatch_suspended');}
       stage='execute';
       let execution;
       if (!recovering) {
@@ -218,8 +222,8 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       report(bounded.aborted?(signal.aborted?'cancelled':'timeout'):allowed.has(error?.message)?error.message:'operation_error');
       verified = false;
     }
-    if(started){try{record(verified?'completed':'failed_or_uncertain');}catch{stage='audit_finish';report('audit_unconfirmed');verified=false;}}
-    const state = verified ? 'verified' : uncertain ? 'uncertain' : signal.aborted ? 'pending' : 'failed';
+    if(started){try{record(verified?'completed':deferred?'blocked':'failed_or_uncertain');}catch{stage='audit_finish';report('audit_unconfirmed');verified=false;deferred=false;}}
+    const state = verified ? 'verified' : uncertain ? 'uncertain' : signal.aborted||deferred ? 'pending' : 'failed';
     return { id: step.id, state, checkpoint: verified ? checkpoint : undefined };
   }
   async function work(id, run) {
@@ -229,7 +233,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       if (signal.aborted) return put({ ...item, state: 'cancelled' });
       const step = item.steps.find(candidate => candidate.state !== 'verified');
       if (!step) return put({ ...item, state: 'completed' });
-      if (run.pauseRequested || !dispatchEnabled || step.state === 'failed' || authorize() !== true) {
+      if (run.pauseRequested || !dispatchStatus().enabled || step.state === 'failed' || authorize() !== true) {
         return put({ ...item, state: 'paused' });
       }
       const batch = readyBatch(item, step);
@@ -248,6 +252,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     }
   }
   function setDispatchEnabled(enabled) {
+    refreshDispatch();
     if (typeof enabled !== 'boolean' || dispatchStoreUnavailable) throw Error('mission_dispatch_store_unavailable');
     if (dispatchEnabled === enabled) return dispatchStatus();
     try {
@@ -259,13 +264,13 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       notify();
       throw Error('mission_dispatch_store_unavailable', { cause: error });
     }
-    dispatchEnabled = enabled;
+    dispatchEnabled = enabled;dispatchSeen=true;
     if (!enabled && active) active.pauseRequested = true;
     notify();
     return dispatchStatus();
   }
   function start(id) {
-    if (!dispatchEnabled) throw Error('mission_dispatch_suspended');
+    if (!dispatchStatus().enabled) throw Error('mission_dispatch_suspended');
     if (active) throw Error('mission_busy');
     const item = get(id);
     if (!['ready', 'paused', 'failed'].includes(item.state) || authorize() !== true) throw Error('mission_not_authorized');
