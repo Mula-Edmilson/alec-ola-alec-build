@@ -1,5 +1,8 @@
 // Bounded local repair for the restricted data language. No model or OS execution.
 import { compileTransform, verifyTransform } from './alec-transform-runtime.mjs';
+import { randomUUID } from 'node:crypto';
+import { closeSync,fsyncSync,fstatSync,lstatSync,mkdirSync,openSync,readSync,renameSync,rmSync,rmdirSync,writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 const UNARY = ['trim','upper','lower','number'];
 const MAX_ATTEMPTS = 48;
 function passes(source, fixtures) {
@@ -47,46 +50,125 @@ export function repairTransform(source, gate, trial) {
   throw Error('transform_repair_not_found');
 }
 
+// Host-owned retry budget. Reservation is committed before a recovery call.
+// The cooperative writer lock spans the async proof; abrupt host termination
+// leaves a lock requiring explicit review, never automatic stale-lock deletion.
+const MAINTENANCE_ID=/^[a-z][a-z0-9_]{0,47}$/u;
+const CATALOG_KEY='@catalog';
+const LIMIT=8192,MAX_FAILURES=3;
+function createMaintenanceBudget(file){
+ let seen=false;
+ const lock=file+'.writer-lock';
+ const invalid=()=>{throw Error('transform_maintenance_budget_unavailable');};
+ function load(){
+  let stat;
+  try{stat=lstatSync(file);}catch(e){if(e.code==='ENOENT'&&!seen)return new Map();throw e;}
+  if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>LIMIT)invalid();
+  const fd=openSync(file,'r');let data;
+  try{
+   const current=fstatSync(fd);
+   if(!current.isFile()||current.nlink!==1||current.size!==stat.size||current.ino!==stat.ino||current.dev!==stat.dev)invalid();
+   const bytes=Buffer.alloc(LIMIT+1);let n=0;
+   while(n<bytes.length){const count=readSync(fd,bytes,n,bytes.length-n,null);if(!count)break;n+=count;}
+   if(n!==stat.size||n>LIMIT)invalid();
+   const raw=bytes.subarray(0,n),text=raw.toString('utf8');
+   if(!Buffer.from(text,'utf8').equals(raw))invalid();
+   data=JSON.parse(text);
+  }finally{closeSync(fd);}
+  seen=true;
+  const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+  if(!exact(data,['version','entries'])||data.version!==1||!Array.isArray(data.entries)||data.entries.length>17)invalid();
+  const map=new Map();
+  for(const row of data.entries){
+   if(!exact(row,['key','count','retryAt'])||typeof row.key!=='string'||(row.key!==CATALOG_KEY&&!MAINTENANCE_ID.test(row.key))||map.has(row.key)||
+      !Number.isSafeInteger(row.count)||row.count<1||row.count>MAX_FAILURES||!Number.isSafeInteger(row.retryAt)||row.retryAt<0)invalid();
+   map.set(row.key,{count:row.count,retryAt:row.retryAt});
+  }
+  return map;
+ }
+ function acquire(){
+  mkdirSync(dirname(file),{recursive:true,mode:0o700});mkdirSync(lock,{mode:0o700});
+  let map;
+  try{map=load();}catch(e){rmdirSync(lock);throw e;}
+  return {map,save(){
+   const data=JSON.stringify({version:1,entries:[...map].map(([key,row])=>({key,...row}))});
+   if(Buffer.byteLength(data)>LIMIT)invalid();
+   const temp=file+'.'+randomUUID()+'.tmp';let fd,renamed=false;
+   try{
+    fd=openSync(temp,'wx',0o600);writeFileSync(fd,data,'utf8');fsyncSync(fd);closeSync(fd);fd=undefined;
+    renameSync(temp,file);renamed=true;seen=true;
+   }finally{if(fd!==undefined)closeSync(fd);if(!renamed)rmSync(temp,{force:true});}
+  },release(){rmdirSync(lock);}};
+ }
+ return {acquire};
+}
+
 // One contract per tick; no model calls, network or arbitrary actions. Host opt-in only.
-export function createTransformMaintenance({ store, enabled, canRun, audit = () => {}, intervalMs = 60000, clock=Date.now }) {
-  if (!store || typeof enabled !== 'function' || typeof canRun !== 'function' ||
+export function createTransformMaintenance({ store, enabled, canRun, audit = () => {}, auditAttempt=()=>{}, intervalMs = 60000, clock=Date.now, budgetFile=null }) {
+  if (!store || typeof enabled !== 'function' || typeof canRun !== 'function' || typeof auditAttempt!=='function'||
+      (budgetFile!==null&&(typeof budgetFile!=='string'||!budgetFile))||
       typeof clock!=='function'||!Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
-  let index = 0, timer = null, busy = false, current = null;
-  const failures = new Map();
-  const MAX_FAILURES=3;
-  const eligible=key=>{const f=failures.get(key);return !f||(f.count<MAX_FAILURES&&clock()>=f.retryAt);};
+  let index = 0, timer = null, busy = false, current = null, budgetBlocked=false;
+  const memory=new Map(),disk=budgetFile?createMaintenanceBudget(budgetFile):null;
   function tick() {
     if (busy || enabled() !== true || canRun() !== true) return {status:'disabled_or_busy'};
-    if(!eligible('catalog'))return {status:'cooldown_or_suspended'};
+    if(budgetBlocked)return {status:'budget_unavailable'};
+    let lease;
+    try{lease=disk?disk.acquire():{map:memory,save(){},release(){}};}
+    catch{return {status:'budget_unavailable'};}
+    const failures=lease.map;
+    const eligible=key=>{const f=failures.get(key);return !f||(f.count<MAX_FAILURES&&clock()>=f.retryAt);};
+    const releaseBudget=()=>{try{lease.release();}catch{budgetBlocked=true;}};
+    if(!eligible(CATALOG_KEY)){releaseBudget();return {status:'cooldown_or_suspended'};}
     busy = true;
     const controller=new AbortController();current=controller;
-    const guard=()=>current===controller&&!controller.signal.aborted&&enabled()===true&&canRun()===true;
-    let id=null,asyncPending=false;
-    const release=()=>{if(current===controller){current=null;busy=false;}};
+    const guard=()=>current===controller&&!controller.signal.aborted&&enabled()===true&&canRun()===true&&!budgetBlocked;
+    let id=null,asyncPending=false,reserved=null,started=false,ended=false;
+    const correlation=randomUUID();
+    const release=()=>{if(current===controller){current=null;busy=false;releaseBudget();}};
+    const persist=()=>{try{lease.save();}catch{budgetBlocked=true;throw Error('transform_maintenance_budget_unavailable');}};
+    const reserve=key=>{
+      const prior=failures.get(key),count=(prior?.count??0)+1;
+      if(count>MAX_FAILURES||(!prior&&failures.size>=17))return null;
+      const retryAt=clock()+Math.max(60000,intervalMs)*2**Math.min(count-1,2);
+      if(!Number.isSafeInteger(retryAt)||retryAt<0){budgetBlocked=true;throw Error('transform_maintenance_budget_unavailable');}
+      const entry={count,retryAt};
+      failures.set(key,entry);persist();return entry;
+    };
+    const record=outcome=>auditAttempt({action:'maintenance',resource:id,correlation,outcome});
+    const end=outcome=>{if(started&&!ended){record(outcome);ended=true;}};
     const finish=result=>{
-      if(!guard())return {id,status:'disabled_or_busy'};
-      failures.delete(id);
+      if(!guard()){end('failed_or_uncertain');return {id,status:'disabled_or_busy'};}
+      if(!result||!['healthy','restored','inactive'].includes(result.status)||result.id!==id)throw Error('transform_maintenance_unverified');
+      end('completed');
       if(result.status==='restored')audit({id,status:'restored',digest:result.digest,...(result.isolation?{isolation:result.isolation}:{})});
+      failures.delete(id);persist();
       return result;
     };
     const blocked=()=>{
+      if(budgetBlocked)return {id,status:'budget_unavailable'};
+      try{end('failed_or_uncertain');}catch{return {id,status:'audit_unavailable'};}
       if(!guard())return {id,status:'disabled_or_busy'};
-      const key=id??'catalog';
-      const prior=failures.get(key),count=(prior?.count??0)+1;
-      if(!prior&&failures.size>=17)return {id,status:'budget_exhausted'};
-      failures.set(key,{count,retryAt:clock()+Math.max(60000,intervalMs)*2**Math.min(count-1,2)});
-      audit({id,status:'blocked',attempt:count});
-      if(count===MAX_FAILURES)audit({id,status:'suspended'});
+      const key=id??CATALOG_KEY;
+      let entry=reserved;
+      try{if(!entry)entry=reserve(key);}catch{return {id,status:'budget_unavailable'};}
+      if(!entry)return {id,status:'budget_exhausted'};
+      audit({id,status:'blocked',attempt:entry.count});
+      if(entry.count===MAX_FAILURES)audit({id,status:'suspended'});
       return {id,status:'blocked'};
     };
     try{
       const ids=store.list();
-      if(!Array.isArray(ids)||ids.length>16||ids.some(id=>typeof id!=='string'||!/^[a-z][a-z0-9_]{0,47}$/u.test(id))||new Set(ids).size!==ids.length)throw Error('transform_maintenance_catalog_limit');
-      failures.delete('catalog');
+      if(!Array.isArray(ids)||ids.length>16||ids.some(id=>typeof id!=='string'||!MAINTENANCE_ID.test(id))||new Set(ids).size!==ids.length)throw Error('transform_maintenance_catalog_limit');
+      if(failures.delete(CATALOG_KEY))persist();
       if(!ids.length)return {status:'inactive'};
       for(let i=0;i<ids.length;i++){const next=ids[index++%ids.length];if(eligible(next)){id=next;break;}}
       if(id===null)return {status:'cooldown_or_suspended'};
       if(!guard())return {status:'disabled_or_busy'};
+      reserved=reserve(id);
+      if(!reserved)return {id,status:'budget_exhausted'};
+      record('started');started=true;
+      if(!guard()){end('failed_or_uncertain');return {id,status:'disabled_or_busy'};}
       const result=store.maintain(id,controller.signal,guard);
       if(result&&typeof result.then==='function'){
         asyncPending=true;

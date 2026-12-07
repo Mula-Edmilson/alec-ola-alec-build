@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,readFileSync,mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createTransformSkills} from './alec-transform-skills.mjs';
@@ -97,4 +97,50 @@ test('proactive maintenance limits repeated blocked recovery and still serves an
  assert.equal(calls.filter(x=>x==='faulty').length,3);
  assert.equal(events.filter(e=>e.status==='suspended').length,1);
  monitor.stop();
+});
+
+
+test('persistent maintenance charges each attempt before dispatch and retains suspension across restarts',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-maint-budget-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const budgetFile=join(root,'budget.json');let now=1000,calls=0;const events=[];
+ const open=()=>createTransformMaintenance({budgetFile,clock:()=>now,enabled:()=>true,canRun:()=>true,auditAttempt:e=>events.push(e),
+  store:{list:()=>['faulty'],maintain:async()=>{
+   calls++;const saved=JSON.parse(readFileSync(budgetFile,'utf8'));
+   assert.equal(saved.entries[0].count,calls);assert.equal(events.at(-1).outcome,'started');
+   throw Error('sandbox offline');
+  }}});
+ assert.equal((await open().tick()).status,'blocked');
+ assert.equal((await open().tick()).status,'cooldown_or_suspended');
+ now+=60000;assert.equal((await open().tick()).status,'blocked');
+ now+=120000;assert.equal((await open().tick()).status,'blocked');
+ now+=3600000;assert.equal((await open().tick()).status,'cooldown_or_suspended');
+ assert.equal(calls,3);
+ assert.deepEqual(events.map(e=>e.outcome),Array(3).fill(['started','failed_or_uncertain']).flat());
+ for(let i=0;i<events.length;i+=2)assert.equal(events[i].correlation,events[i+1].correlation);
+});
+test('persistent recovery lock excludes another monitor and conservatively retains stopped attempt',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-maint-lock-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const budgetFile=join(root,'budget.json');let now=1000;
+ let entered,release;const ready=new Promise(r=>entered=r),wait=new Promise(r=>release=r);let calls=0;
+ const open=()=>createTransformMaintenance({budgetFile,clock:()=>now,enabled:()=>true,canRun:()=>true,
+  store:{list:()=>['clean'],maintain:async()=>{calls++;entered();await wait;return {id:'clean',status:'healthy'};}}});
+ const first=open(),pending=first.tick();await ready;
+ assert.equal(open().tick().status,'budget_unavailable');
+ first.stop();release();assert.equal((await pending).status,'disabled_or_busy');
+ assert.equal(open().tick().status,'cooldown_or_suspended');assert.equal(calls,1);
+ now+=60000;assert.equal((await open().tick()).status,'healthy');
+ assert.deepEqual(JSON.parse(readFileSync(budgetFile,'utf8')).entries,[]);
+ mkdirSync(budgetFile+'.writer-lock');
+ assert.equal(open().tick().status,'budget_unavailable');assert.equal(calls,2);
+});
+test('corrupted budget and unavailable audit prevent recovery without resetting evidence',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-maint-corrupt-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const budgetFile=join(root,'budget.json');let calls=0;
+ const open=()=>createTransformMaintenance({budgetFile,enabled:()=>true,canRun:()=>true,
+  auditAttempt:()=>{throw Error('journal unavailable');},store:{list:()=>['clean'],maintain:()=>{calls++;return {id:'clean',status:'healthy'};}}});
+ writeFileSync(budgetFile,'corrupt');
+ assert.equal(open().tick().status,'budget_unavailable');assert.equal(readFileSync(budgetFile,'utf8'),'corrupt');
+ writeFileSync(budgetFile,JSON.stringify({version:1,entries:[]}));
+ assert.equal(open().tick().status,'blocked');assert.equal(calls,0);
+ assert.equal(JSON.parse(readFileSync(budgetFile,'utf8')).entries[0].count,1);
 });

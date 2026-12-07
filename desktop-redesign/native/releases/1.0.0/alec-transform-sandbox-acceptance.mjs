@@ -140,7 +140,8 @@ await engine.start(mission.id).finished;
 assert.equal(engine.status(mission.id).state,'failed');
 assert.equal(profile.snapshot().lessons[0].failed,1);
 const maintenanceEvents=[];
-const recoveryMonitor=createTransformMaintenance({store:crossStore,enabled:()=>true,canRun:()=>allowed,intervalMs:20,
+const recoveryBudget=join(root,'cross-phase-maintenance-budget.json');
+const recoveryMonitor=createTransformMaintenance({store:crossStore,budgetFile:recoveryBudget,enabled:()=>true,canRun:()=>allowed,intervalMs:20,
  audit:e=>{maintenanceEvents.push(e);recoveryMonitor.stop();}});
 try{
  assert.equal(recoveryMonitor.start(),true);
@@ -149,6 +150,7 @@ try{
 }finally{recoveryMonitor.stop();}
 assert.equal(maintenanceEvents[0]?.status,'restored');
 assert.equal(maintenanceEvents[0]?.isolation,'windows_appcontainer');
+assert.deepEqual(JSON.parse(readFileSync(recoveryBudget,'utf8')).entries,[]);
 assert.equal(open().inspect('clean').active.digest,activated.digest);
 engine=createMissionEngine(opts);profile=createPersistentCognitiveProfile(profileOpts);
 engine.replan(mission.id,plan);

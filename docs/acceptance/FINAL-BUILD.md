@@ -15,3 +15,8 @@ CI da preparação pendente; não se declara instalador novo produzido até exis
 [Integration](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47898822430) e [Windows Candidate](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47898822789) aprovados. Logs confirmam versão PE instalada 1.0.0, migração 0.8.5 com três ficheiros idênticos, identidade/voz/missão preservadas após reinício, Guardian e MCP. [Artefacto interno](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47898822789/artifacts/16096641128): instalador de 100913930 bytes, SHA-256 19b8092e6302b6912863b1ced89920f0f324ba3d74b7acefdb93267fc137abcc (recibo CI), zip digest c33377f092c96ad42a677c1cdbe71b93dd274d302044c64cddea22ccf5c7e16c (metadado GitHub). Não confundir os hashes. Integration 237/238 testes, zero falhas e um skip GitHub MCP autenticado.
 
 Adicionada pipeline independente de instalação limpa que reutiliza exactamente estes bytes sem recompilar: confere run/artefacto/hash/recibo, ausência de instalação e perfil anteriores, PE x64 1.0.0, recursos Guardian e self-tests nativos. Pipeline pendente. Não é ensaio acústico, GUI ou de actualização assinada. Sem assinatura/publicação.
+
+
+## Instalação limpa independente — aprovada
+
+[Run 47900808750](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47900808750), job 146915213895: digest ZIP conferido, installer SHA-256 e recibo fixados, instalação em Windows limpo, PE x64 1.0.0 e self-tests nativos aprovados. [Evidência 16097220583](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47900808750/artifacts/16097220583). Isto aplica-se ao binário 5aa500a; qualquer alteração de runtime exige novo candidato e repetição dos gates. Sem assinatura ou publicação.

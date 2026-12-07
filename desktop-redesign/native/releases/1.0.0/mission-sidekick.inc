@@ -306,7 +306,9 @@ function alecMaybeStartTransformMaintenance() {
   alecTransformMaintenance=createTransformMaintenance({
     store:alecTransformSkills(),
     enabled:()=>process.env.ALEC_TRANSFORM_MAINTENANCE==='1',
-    canRun:()=>alecMissionAuthorized()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active,
+    canRun:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active,
+    budgetFile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-maintenance-budget-v1.json'),
+    auditAttempt:event=>alecSecurityJournal().append(event),
     audit:event=>{logLine('alec_transform_maintenance',event);if(event.status==='restored')panelNote('Competência restrita recuperada e verificada.');},
   });
   alecTransformMaintenance.start();

@@ -58,3 +58,6 @@ Fase 06 iniciada; baseline CI aprovada, candidato interno disponível. Sem certi
 ## Continuação 5aa500a — build interna 1.0.0
 
 Ambos workflows aprovados; versão real do EXE instalada e preservação de perfil confirmadas. Integration 237 aprovados/1 skip/0 falhas. HTTP: baseline mediana 1.9475 ms / p95 2.3098; resposta auditada 73.53665 / 624.6855; conclusão durável 114.35135 / 1299.2303 (12 amostras). Pico relevante, causa não isolada; não passa por inferência o gate físico. [Artefacto interno](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47898822789/artifacts/16096641128) e dados do recibo em FINAL-BUILD.md. A verificação independente de instalação limpa foi submetida, ainda não aprovada. Critérios 01–19 inalterados; não há autorização de assinatura ou release.
+
+
+Instalação limpa independente de 5aa500a aprovada (47900808750). Nova revisão de engenharia altera o runtime de manutenção para orçamento persistente e auditoria por tentativa, portanto exige nova compilação e nova prova do instalador exacto. Mantêm-se os critérios e bloqueios anteriores; sem release.

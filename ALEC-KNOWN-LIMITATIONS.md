@@ -42,3 +42,6 @@ Fase 02: revisão 627aa03 aprovada em integração e Windows Candidate; prova de
 
 
 Bloco 03–05: diagnóstico cognitivo local e estado de missões não equivalem a raciocínio geral offline; entrada Live escrita apenas quando pronta, sem provar transcrição/voz física. Handoff continua limitado a Normal antes de qualquer emissão/efeito, sem ensaio de dois fornecedores reais. Quarentena usa lock cooperativo e não certifica resistência a reescrita maliciosa de todo ficheiro. Orçamento de manutenção de três falhas por contrato é por instância (reinício reabre orçamento), não agenda persistente geral; recuperação restrita a competências verificadas em sandbox. Prova transversal Windows standard AppContainer submetida; não comprova modelo externo nem Desktop/Live real. Certificação de Foundation e Fases 02–05 não integral; ver docs/acceptance/PHASES-03-05.md.
+
+
+Continuação do orçamento de manutenção: persistência local e reserva antes do dispatch submetidas, CI pendente. Lock abandonado por encerramento abrupto requer revisão explícita; ficheiro não é raiz de confiança independente e não protege de reescrita integral pelo mesmo utilizador/admin. Não equivale a agendamento geral persistente nem reparação geral de código. Os gates de desempenho e físicos continuam abertos.

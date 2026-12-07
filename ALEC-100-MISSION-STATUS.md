@@ -406,3 +406,6 @@ Baseline de Fase 06 ccf28f3 preservada. Corrigida preparação do número real 1
 
 
 Fase 07: 5aa500a Integration e Windows Candidate aprovados. EXE 1.0.0 confirmado, migração e reinício aprovados, artefacto interno 16096641128 com hash no recibo. Integration 237 PASS/1 skip. Nova pipeline independente verifica os bytes fixados e instalação limpa em runner descartável, sem recompilar nem promover o candidato. Fase 06 continua aberta (17 parciais, 2 bloqueados). Sem assinatura/release. Relatório FINAL-BUILD.md actualizado.
+
+
+Instalação limpa independente 5aa500a aprovada (47900808750, evidência 16097220583). Continuação de engenharia antes de assinatura: orçamento persistente de manutenção restrita, reserva antes de cada tentativa, 3 falhas consecutivas, lock cooperativo por tick, corrupção e lock interrompido bloqueiam novas recuperações; journal de início/fim no runtime, teste transversal AppContainer com orçamento real. Três testes novos. Sem reset automático de lock nem alegação de protecção contra reescrita maliciosa integral. CI e novo candidato pendentes; instalação limpa anterior só vale para os bytes anteriores. Sem release.
