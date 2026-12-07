@@ -25,26 +25,52 @@ export async function approveSigmaSettings(value,checkRoot){
   }
   return {exe,roots,sha256:await fingerprint(exe),monitor:value.monitor===true};
 }
-function dpapi(mode,input){
-  return new Promise((resolve,reject)=>{
-    const sys=process.env.SystemRoot;if(!sys)return reject(Error('Windows DPAPI indisponível.'));
-    const exe=path.join(sys,'System32','WindowsPowerShell','v1.0','powershell.exe');
-    // Keep Windows PowerShell 5.1 on its own security module when started from PowerShell 7.
-    // The credential is still read from stdin.
-    const loadSecurity = "$ErrorActionPreference='Stop'; Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); ";
+// Retry only a confirmed, terminated timeout: DPAPI has no persistent write side effect.
+export function createSigmaDpapi({launch=spawn,env=()=>process.env,timeoutMs=30000,cleanupMs=2000}={}){
+  const attempt=(mode,input)=>new Promise((resolve,reject)=>{
+    const inherited=env(),sys=inherited.SystemRoot;
+    if(!sys)return reject(Error('Windows DPAPI indisponível.'));
+    const home=path.win32.join(sys,'System32','WindowsPowerShell','v1.0');
+    const exe=path.win32.join(home,'powershell.exe');
+    // Do not inherit PowerShell 7 or user-controlled module search paths.
+    const childEnv=Object.fromEntries(Object.entries(inherited).filter(([k])=>k.toLowerCase()!=='psmodulepath'));
+    childEnv.PSModulePath=path.win32.join(home,'Modules');
+    const loadSecurity = "$ErrorActionPreference='Stop'; $env:PSModulePath=Join-Path $PSHOME 'Modules'; Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); ";
     const commands = {
-      protect: '$v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v -AsPlainText -Force; ConvertFrom-SecureString -SecureString $s',
-      unprotect: '$v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v; $p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try {[Runtime.InteropServices.Marshal]::PtrToStringBSTR($p)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p)}',
+      protect: '$v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v -AsPlainText -Force; try {ConvertFrom-SecureString -SecureString $s} finally {$s.Dispose()}',
+      unprotect: '$v=[Console]::In.ReadToEnd(); $s=ConvertTo-SecureString -String $v; try {$p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try {[Runtime.InteropServices.Marshal]::PtrToStringBSTR($p)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p)}} finally {$s.Dispose()}',
     };
-    const encoded = Buffer.from(loadSecurity + commands[mode], 'utf16le').toString('base64');
-    const child=spawn(exe,['-NoProfile','-NonInteractive','-EncodedCommand',encoded],{windowsHide:true,stdio:['pipe','pipe','ignore'],shell:false});
-    let out='',done=false;const finish=(err,val)=>{if(done)return;done=true;clearTimeout(timer);err?reject(err):resolve(val);};
-    const timer=setTimeout(()=>{child.kill();finish(Error('Windows DPAPI não respondeu.'));},10000);
-    child.stdout.setEncoding('utf8');child.stdout.on('data',s=>{out+=s;if(out.length>16384){child.kill();finish(Error('Resposta DPAPI inválida.'));}});
-    child.on('error',()=>finish(Error('Windows DPAPI indisponível.')));child.on('close',code=>code===0?finish(null,out.trim()):finish(Error('Não foi possível utilizar a credencial protegida.')));
-    child.stdin.on('error',()=>{});child.stdin.end(input);
+    if(!Object.hasOwn(commands,mode))return reject(Error('Operação DPAPI inválida.'));
+    const encoded=Buffer.from(loadSecurity+commands[mode],'utf16le').toString('base64');
+    const child=launch(exe,['-NoProfile','-NonInteractive','-EncodedCommand',encoded],{env:childEnv,windowsHide:true,stdio:['pipe','pipe','ignore'],shell:false});
+    let out='',done=false,timer,cleanupTimer,stopping=null;
+    const finish=(err,val)=>{if(done)return;done=true;clearTimeout(timer);clearTimeout(cleanupTimer);err?reject(err):resolve(val);};
+    const stop=reason=>{
+      if(done||stopping)return;
+      stopping=reason;clearTimeout(timer);
+      cleanupTimer=setTimeout(()=>finish(Error('Não foi possível confirmar o encerramento do processo DPAPI.')),cleanupMs);
+      try{child.kill();}catch{finish(Error('Não foi possível encerrar o processo DPAPI.'));}
+    };
+    timer=setTimeout(()=>stop('timeout'),timeoutMs);
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data',s=>{if(stopping||done)return;out+=s;if(out.length>16384)stop('invalid');});
+    child.stdout.on('error',()=>stop('io'));
+    child.on('error',()=>{if(!stopping)finish(Error('Windows DPAPI indisponível.'));});
+    child.on('close',code=>{
+      if(stopping==='timeout'){const e=Error('Windows DPAPI não respondeu.');e.code='ALEC_DPAPI_TIMEOUT_CLOSED';return finish(e);}
+      if(stopping)return finish(Error('Resposta DPAPI inválida.'));
+      if(code!==0||!out.trim())return finish(Error('Não foi possível utilizar a credencial protegida.'));
+      finish(null,out.trim());
+    });
+    child.stdin.on('error',()=>stop('io'));
+    child.stdin.end(input);
   });
+  return async(mode,input)=>{
+    try{return await attempt(mode,input);}
+    catch(e){if(e.code!=='ALEC_DPAPI_TIMEOUT_CLOSED')throw e;return attempt(mode,input);}
+  };
 }
+const dpapi=createSigmaDpapi();
 export async function loadSigmaToken(folder,protect=dpapi){
   if(!folder||!path.isAbsolute(folder))throw Error('Pasta de credenciais indisponível.');
   await fs.mkdir(folder,{recursive:true});const file=path.join(folder,'sigma-token.dpapi');
