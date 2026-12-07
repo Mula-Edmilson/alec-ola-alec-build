@@ -368,3 +368,6 @@ Integration aprovada (incluindo migração entre contas e limpeza SCM confirmada
 ## Fase 02 — MCP & GitHub Intelligence (continuação independente)
 
 Base 43d0df5: Integration e Windows Candidate aprovados. Foundation mantém TK-02/TK-04 universalidade e comparação física de desempenho abertas. Gateway de saída ligado ao journal obrigatório, gate antes de abrir transporte e antes de divulgar resultado; revalidação do perfil persistente após chamada detecta desactivação por outra instância; recibos fixos sem argumentos/token. Dois testes de stdio/HTTP reais; CI pendente. GitHub oficial e escrita externa ainda requerem repositório de ensaio explicitamente aprovado e credencial, não usar repo ALEC para ensaio de escrita. Sem release.
+
+
+Fase 02: leitura exacta de recursos/prompts aprovados via Gateway com recibo SHA-256 sem texto/instruções, bloqueio de URI substituída e exclusão GitHub oficial (adaptador scoped). Compatibilidade com ferramenta partilhada existente; credencial local DPAPI com deadline separado da rede, cancelável. Três testes adicionais. CI pendente, sem release.

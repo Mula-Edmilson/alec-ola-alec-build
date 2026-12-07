@@ -133,5 +133,11 @@ export function createMcpGateway({ file, startupProfile, getBearer, credentialSt
     readReceipt(id, tool, signal) {
       return invoke(id, 'read_receipt', signal, (client, combined) => client.readReceipt(tool, combined));
     },
+    resourceReceipt(id,uri,signal){
+      return invoke(id,'resource_receipt',signal,(client,combined)=>client.resourceReceipt(uri,combined));
+    },
+    promptReceipt(id,name,signal){
+      return invoke(id,'prompt_receipt',signal,(client,combined)=>client.promptReceipt(name,combined));
+    },
   });
 }

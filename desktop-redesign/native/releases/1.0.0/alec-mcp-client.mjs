@@ -114,14 +114,20 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
     if (clock() < blockedUntil) throw Error('mcp_cooldown');
     busy = true;
     const client = new Client({ name: 'ALEC MCP Client', version: '0.1.0' });
-    const deadline = AbortSignal.timeout(timeout);
-    const options = { timeout, signal: signal ? AbortSignal.any([signal, deadline]) : deadline };
     try {
+      // DPAPI has a bounded 30s attempt and one retry only on confirmed timeout.
+      // Do not spend the network deadline waiting for the local credential vault.
+      const credentialDeadline=AbortSignal.timeout(65_000);
+      const credentialSignal=signal?AbortSignal.any([signal,credentialDeadline]):credentialDeadline;
+      const bearer=settings.transport==='http'&&settings.requiresBearer
+        ?await resolveBearer(getBearer,settings.id,credentialSignal):undefined;
+      credentialSignal.throwIfAborted();
+      const deadline=AbortSignal.timeout(timeout);
+      const options={timeout,signal:signal?AbortSignal.any([signal,deadline]):deadline};
       let transport;
       if (settings.transport === 'stdio') {
         transport = new StdioClientTransport({ command: settings.command, args: settings.args, stderr: 'ignore' });
       } else {
-        const bearer = settings.requiresBearer ? await resolveBearer(getBearer, settings.id, options.signal) : undefined;
         options.signal.throwIfAborted();
         if (settings.requiresBearer && (typeof bearer !== 'string' || !/^[A-Za-z0-9._~+/=-]{16,4096}$/u.test(bearer))) {
           throw Error('mcp_credentials_unavailable');
@@ -228,6 +234,33 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
         }
         return { server: settings.id, sha256: createHash('sha256').update(text).digest('hex'), snapshot: text };
       }, signal, 15_000);
+    },
+    resourceReceipt(uri,signal){
+      // Official GitHub uses the separate repository + commit scoped adapter.
+      if(settings.url===GITHUB_MCP_ENDPOINT||!settings.resources.has(uri))throw Error('mcp_resource_not_approved');
+      return invoke(async(client,options)=>{
+        if(!client.getServerCapabilities()?.resources)throw Error('mcp_resource_unavailable');
+        const result=await client.request({method:'resources/read',params:{uri}},options);
+        if(!Array.isArray(result?.contents)||!result.contents.length||result.contents.length>32||
+           result.contents.some(part=>part?.uri!==uri||typeof part.text!=='string'||Object.hasOwn(part,'blob')))throw Error('mcp_resource_unverified');
+        const text=result.contents.map(part=>part.text);
+        const encoded=JSON.stringify(text);
+        if(Buffer.byteLength(encoded)>65_536)throw Error('mcp_resource_result_limit');
+        return {server:settings.id,resource:uri,kind:'external_data',sha256:createHash('sha256').update(encoded).digest('hex')};
+      },signal);
+    },
+    promptReceipt(name,signal){
+      if(settings.url===GITHUB_MCP_ENDPOINT||!settings.prompts.has(name))throw Error('mcp_prompt_not_approved');
+      return invoke(async(client,options)=>{
+        if(!client.getServerCapabilities()?.prompts)throw Error('mcp_prompt_unavailable');
+        const result=await client.request({method:'prompts/get',params:{name,arguments:{}}},options);
+        if(!Array.isArray(result?.messages)||!result.messages.length||result.messages.length>32||
+           result.messages.some(part=>!['user','assistant'].includes(part?.role)||part.content?.type!=='text'||typeof part.content.text!=='string'))throw Error('mcp_prompt_unverified');
+        // A remote role or instruction is data only; no text or role is passed to the model.
+        const encoded=JSON.stringify(result.messages.map(part=>({role:part.role,text:part.content.text})));
+        if(Buffer.byteLength(encoded)>65_536)throw Error('mcp_prompt_result_limit');
+        return {server:settings.id,prompt:name,kind:'external_data',sha256:createHash('sha256').update(encoded).digest('hex')};
+      },signal);
     },
     readTool,
     async readReceipt(name, signal) {

@@ -31,3 +31,8 @@ A acção list recupera os recibos do perfil local, mesmo depois de reiniciar. U
 ## Fase 02 — mediação persistente MCP de saída
 
 O Gateway regista início antes de abrir transporte, revalida autorização e perfil habilitado antes/depois da chamada, e só devolve resultado após recibo persistente. Revogação através de outra instância é detectada antes de devolver resultado; não afirma cancelar um efeito remoto já iniciado. Diário guarda apenas digest do identificador/acção e correlação, sem texto, tokens ou argumentos. Testes de processo stdio e HTTP loopback reais, perda de auditoria e revogação entre instâncias. CI pendente. A aceitação do GitHub oficial ainda exige credenciais e repositório autorizado.
+
+
+### Leitura de recursos e prompts
+
+A ferramenta partilhada `alec_mcp_read_receipt` mantém a chamada original (kind tool, por defeito) e admite kind resource ou prompt, apenas identificador exacto aprovado. Respostas textuais limitadas a 64 KiB/32 partes, URI exacta, sem retorno de texto nem promoção de roles remotos a instruções; GitHub oficial continua restrito ao adaptador scoped. A aquisição local da credencial tem orçamento separado (65s, respeitando cancelamento do chamador), sem aumentar timeout de rede MCP de 5s. Testes stdio reais de leitura, URI substituída e cancelamento. CI pendente.
