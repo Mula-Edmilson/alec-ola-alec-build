@@ -95,3 +95,8 @@ Chamadas herdadas pelo registo partilhado Windows passam pelo diário com iníci
 ### Engineering Completion — mediação IPC de configuração
 
 Gate fixo para os 12 tipos da configuração cognitiva/MCP 1.0, origem de painel local verificada pelo canal existente, sem payload de mensagem na auditoria. As operações assíncronas registam resultado após revalidar política, sem prometer rollback de uma alteração já efectuada. As três revogações estritas preservam disponibilidade perante corrupção do diário. Não constitui identidade Windows independente, nem autenticação nova do transporte IPC; continua dependente da fronteira Rust existente. Outros IPC herdados permanecem abertos. CI pendente.
+
+
+### Engineering Completion — Bridge administrativo
+
+A origem de IPC Bridge e Remote access é marcada por Rust no painel, não por campos de pedidos. Admissão regista apenas tipo fixo, com exceções de revogação. O arranque efectivo tem novo gate, incluindo arranque automático autorizado pela configuração existente, e o ready não habilita comandos Remote sem diário válido. O registo herdado verifica a revogação Remote antes/depois. Ainda não há recibos para todas as operações do servidor Python, autenticação independente da conta Windows nem prova E2E com telefone. CI pendente.

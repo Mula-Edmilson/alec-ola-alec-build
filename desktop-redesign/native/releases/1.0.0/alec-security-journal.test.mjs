@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createSecurityJournal} from './alec-security-journal.mjs';
-import {createScopedApproval,mediateCognitiveTools,mediateInheritedTools,mediatePanelMission,mediatePanelConfiguration} from './alec-evolution-boundary.mjs';
+import {createScopedApproval,mediateCognitiveTools,mediateInheritedTools,mediatePanelMission,mediatePanelConfiguration,authorizeBridgeControl,runAuditedBridgeStart} from './alec-evolution-boundary.mjs';
 import {createTrust} from '../../alec-trust.mjs';
 function setup(t){
  const folder=mkdtempSync(join(tmpdir(),'alec-security-'));t.after(()=>rmSync(folder,{recursive:true,force:true}));
@@ -283,4 +283,33 @@ test('configuration async effect with revoked policy does not report success',as
  const f=setup(t),j=f.open();let allowed=true;
  await assert.rejects(mediatePanelConfiguration({message:{type:'alec_mcp_diagnose'},local:true,authorized:()=>allowed,audit:e=>j.append(e),operation:async()=>{allowed=false;return true;}}),/outcome_unconfirmed/);
  assert.ok(readFileSync(f.log,'utf8').includes('failed_or_uncertain'));
+});
+
+test('bridge administrative IPC requires trusted local origin and durable admission except revocation',t=>{
+ const f=setup(t),j=f.open();
+ const call=(message,local=true,authorized=true)=>authorizeBridgeControl({message,local,authorized:()=>authorized,audit:e=>j.append(e)});
+ assert.equal(call({type:'alec_bridge_start',alecLocalPanel:true},false),false);
+ assert.equal(call({type:'alec_bridge_qr_renew'},true,false),false);
+ assert.equal(call({type:'alec_bridge_save',settings:{credential:'private-pairing-canary'}}),true);
+ assert.ok(!readFileSync(f.log,'utf8').includes('private-pairing-canary'));
+ unlinkSync(f.head);
+ assert.equal(call({type:'alec_bridge_tailnet_start'}),false);
+ assert.equal(call({type:'alec_remote_access',enabled:true}),false);
+ assert.equal(call({type:'alec_remote_access',enabled:false}),true);
+ assert.equal(call({type:'alec_bridge_revoke_devices'}),true);
+ assert.equal(call({type:'alec_bridge_stop'}),true);
+ assert.equal(call({type:'alec_bridge_stop'},false),false);
+});
+test('actual bridge start gate rechecks policy and rejects corrupt journal before effect',t=>{
+ const f=setup(t),j=f.open(),target=join(f.root,'start-effect.txt');let allowed=true,calls=0;
+ const start=()=>runAuditedBridgeStart({authorized:()=>allowed,audit:e=>j.append(e),operation:()=>{calls++;writeFileSync(target,'started');return true;}});
+ allowed=false;assert.throws(start,/denied/);assert.equal(existsSync(target),false);
+ allowed=true;assert.equal(start(),true);assert.equal(calls,1);
+ unlinkSync(f.head);assert.throws(start,/blocked/);assert.equal(calls,1);
+});
+test('inherited remote dispatch revalidates disabled access after an in-flight call',async t=>{
+ const f=setup(t),j=f.open();let remoteAllowed=true;
+ const [tool]=mediateInheritedTools({tools:[{name:'read_file',execute:async()=>{remoteAllowed=false;return 'private remote canary';}}],available:()=>remoteAllowed,actionsAllowed:()=>true,audit:e=>j.append(e)});
+ await assert.rejects(tool.execute({},{}),/outcome_unconfirmed/);
+ assert.ok(!readFileSync(f.log,'utf8').includes('private remote canary'));
 });

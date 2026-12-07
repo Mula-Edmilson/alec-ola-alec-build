@@ -91,7 +91,7 @@ function alecAuditInherited(tools){
   if(process.platform!=='win32')return tools;
   // Never infer Remote authorization from a local flag. Existing inherited
   // adapters continue to enforce their authenticated origin and resource.
-  return mediateInheritedTools({tools,available:()=>!update.installing,actionsAllowed:()=>!!config.allowActions,audit:event=>alecSecurityJournal().append(event)});
+  return mediateInheritedTools({tools,available:()=>!update.installing&&(!alecContext.getStore()||config.alecRemoteEnabled===true),actionsAllowed:()=>!!config.allowActions,audit:event=>alecSecurityJournal().append(event)});
 }
 function alecPanelMission(message,operation){
   return mediatePanelMission({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
@@ -100,6 +100,18 @@ function alecPanelMission(message,operation){
 function alecPanelConfiguration(message,operation,authorized=alecMissionAuthorized){
   return mediatePanelConfiguration({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
     authorized,audit:event=>alecSecurityJournal().append(event),operation});
+}
+function alecAuthorizeBridgeControl(message){
+  return authorizeBridgeControl({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
+    authorized:()=>process.platform==='win32'&&!update.installing&&!alecContext.getStore(),
+    audit:event=>alecSecurityJournal().append(event)});
+}
+function alecAuditedBridgeStart(operation){
+  return runAuditedBridgeStart({authorized:()=>process.platform==='win32'&&!update.installing&&!alecContext.getStore(),
+    audit:event=>alecSecurityJournal().append(event),operation:()=>{
+      const result=operation();
+      return result;
+    }});
 }
 function alecRecordSecurity(event){
   const resource=event.repository&&event.path?event.repository+':'+event.path:event.id??null;

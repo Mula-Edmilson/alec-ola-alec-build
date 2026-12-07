@@ -213,3 +213,30 @@ export function mediatePanelConfiguration({message,local,authorized,audit,operat
  }catch(error){return failed(error);}
  return value&&typeof value.then==='function'?Promise.resolve(value).then(completed,failed):completed(value);
 }
+
+
+// Bridge control requests are administrative IPC, not remote agent actions.
+// Persist only fixed operation identifiers; never pairing codes, IPs or roots.
+const bridgeControls=new Set(['alec_bridge_import','alec_bridge_save','alec_bridge_start','alec_bridge_tailnet_start','alec_bridge_qr_renew','alec_bridge_revoke_devices','alec_bridge_stop','alec_remote_access']);
+export function authorizeBridgeControl({message,local,authorized,audit}){
+ const type=message?.type;
+ if(!bridgeControls.has(type))return true;
+ if(local!==true)return false;
+ const restrictive=type==='alec_bridge_stop'||type==='alec_bridge_revoke_devices'||type==='alec_remote_access'&&message.enabled===false;
+ const correlation=randomUUID();
+ const record=outcome=>audit({action:'bridge_control',resource:type,correlation,outcome});
+ if(!restrictive&&authorized()!==true){try{record('denied');}catch{}return false;}
+ // This is admission only, not proof that the handler ran or succeeded.
+ try{record('approved');}catch{if(!restrictive)return false;}
+ return true;
+}
+export function runAuditedBridgeStart({authorized,audit,operation}){
+ if(authorized()!==true)throw Error('trust_bridge_start_denied');
+ const correlation=randomUUID(),record=outcome=>audit({action:'bridge_control',resource:'bridge_start_effect',correlation,outcome});
+ record('started');
+ let result;
+ try{if(authorized()!==true)throw Error('trust_bridge_start_denied');result=operation();}
+ catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
+ try{record('recorded');}catch{throw Error('security_audit_outcome_unconfirmed');}
+ return result;
+}

@@ -37,7 +37,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
   "import { createTransformMaintenance } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
-  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission, mediatePanelConfiguration } from './alec-evolution-boundary.mjs';\n" +
+  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission, mediatePanelConfiguration, authorizeBridgeControl, runAuditedBridgeStart } from './alec-evolution-boundary.mjs';\n" +
   "import { createSecurityJournal } from './alec-security-journal.mjs';\n" +
   "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
@@ -176,8 +176,15 @@ source = replaceOnce(source, ipc, [
   "    }catch{panelNote('Não foi possível alterar o estado da missão.',true);}",
   "  " + ipc,
 ].join('\n'));
+// Bridge administrative IPC is attested by Rust, never by caller fields.
+source = replaceOnce(source, "  if (m.type === 'menu') onMenu(m.id, m.via).catch((e) => console.error('menu', e));", [
+  "  if(!alecAuthorizeBridgeControl(m))return;",
+  "  if (m.type === 'menu') onMenu(m.id, m.via).catch((e) => console.error('menu', e));",
+].join('\n'));
+source = replaceOnce(source, "const saved=alecBridge.start(valid);", "const saved=alecAuditedBridgeStart(()=>alecBridge.start(valid));");
+source = replaceOnce(source, "config.alecRemoteEnabled=settings.ask; saveConfig();", "config.alecRemoteEnabled=settings.ask&&alecSecurityAvailable(); saveConfig();");
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_github_write_credential" || t == "alec_cognitive_policy" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t.starts_with("alec_bridge_") || t == "alec_remote_access" || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_github_write_credential" || t == "alec_cognitive_policy" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");

@@ -255,3 +255,8 @@ Base a201ee1: integração aprovada; Windows em execução. O registo partilhado
 ## Engineering Completion — configuração IPC cognitiva e MCP
 
 Base 120f945: dois workflows aprovados. Doze tipos IPC de configuração da directiva 1.0 passam por gate de origem local e recibos persistentes: demonstrações, aliases, consentimento cognitivo, credencial GitHub, configuração/credencial/diagnóstico MCP. Credenciais removidas da mensagem antes do despacho e excluídas da auditoria; operações assíncronas revalidam a política antes de comunicar resultado. Cancelamento de demonstração, desactivar servidor MCP e desligar integralmente aprendizagem/partilha mantêm-se disponíveis com diário indisponível. Três testes novos, CI pendente. Não cobre IPC herdado nem todos os canais Remote. Sem release.
+
+
+## Engineering Completion — administração Bridge e revogação Remote
+
+Base 7369cb2: integração e Windows aprovadas. O host Rust exige painel local para IPC de administração Bridge e acesso Remote; o sidecar verifica admissão e diário antes de operações de expansão, preservando parar/revogar/desligar mesmo sem diário. O arranque efectivo, incluindo automático e após detecção Tailscale, tem gate e recibo próprio. A mailbox não é habilitada pelo callback ready sem diário válido; ferramentas herdadas no contexto Remote revalidam o switch de acesso antes/depois. Três testes novos; CI pendente. Admissão não significa prova de sucesso do handler; não cobre operações HTTP Python do Bridge nem separa identidade Windows. Sem release.
