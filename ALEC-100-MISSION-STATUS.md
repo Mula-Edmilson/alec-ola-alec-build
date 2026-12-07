@@ -343,3 +343,8 @@ Fonte valida histórico DPAPI e sela chave de rotação em RSA-OAEP-SHA256 com d
 ## Engineering Completion — fluxo administrativo de migração cifrada
 
 Provisioner aceita MigrationCredential explícita da conta standard original. Processo fonte usa recursos protegidos, credencial via ProcessStartInfo/SecureString, challenge RSA temporário admin-owned e saída cifrada em pasta própria. Administrador revalida história, consome chave privada de transferência e não altera registos antigos. Em falha conserva ciphertext e evidências, elimina chave temporária protegida. Ainda falta prova instalada de duas identidades com histórico rodado. Sem release; CI pendente.
+
+
+## Engineering Completion — prova SCM de migração entre identidades
+
+CI mantém prova simples e acrescenta variante: conta standard efémera cria rotação DPAPI real (4097 registos), administrador deve falhar unprotect directo, provisioner usa credencial original e transferência cifrada, hashes dos sete ficheiros anteriores preservados, conta original acrescenta evento e verifica reinício, arquivo original intacto. Chave temporária eliminada. Teste real pendente. Sem release.

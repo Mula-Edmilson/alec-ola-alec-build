@@ -1,6 +1,6 @@
 # Mandatory Windows CI acceptance; uses isolated synthetic history and an
 # ephemeral standard account. Never run automatically on a personal computer.
-param([string]$InstalledDesktop)
+param([string]$InstalledDesktop,[switch]$RotatedMigration)
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'CI-only service acceptance fixture'}
 $source=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -59,7 +59,52 @@ if(receipt.sequence!==1)throw Error('seed failed');
 '@)
  & $node $seedScript (Join-Path $source 'alec-security-journal.mjs') $journal
  if($LASTEXITCODE -ne 0){throw 'Legacy seed failed'}
+ $baselineCount=1
+ if($RotatedMigration){
+  $journal=Join-Path $data 'rotated'
+  $seedNode=Join-Path $fixture 'seed-node.exe'
+  Copy-Item -LiteralPath $node -Destination $seedNode
+  Copy-Item -LiteralPath (Join-Path $source 'alec-security-journal.mjs') -Destination (Join-Path $fixture 'seed-journal.mjs')
+  $rotatedScript=Join-Path $fixture 'seed-rotated.mjs'
+  [IO.File]::WriteAllText($rotatedScript,@'
+import {createHash} from 'node:crypto';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {createSecurityJournal} from './seed-journal.mjs';
+const root=process.argv[2];mkdirSync(root);
+let previous='0'.repeat(64),lines=[];
+for(let seq=1;seq<=4096;seq++){
+ const body={seq,time:1234,action:'activate',outcome:'recorded',resourceHash:null,correlation:null,before:null,after:null,previous};
+ const hash=createHash('sha256').update(JSON.stringify(body)).digest('hex');
+ lines.push(JSON.stringify({body,hash})+'\n');previous=hash;
+}
+const log=lines.join('');
+writeFileSync(join(root,'events.jsonl'),log);
+writeFileSync(join(root,'checkpoint.json'),JSON.stringify({version:1,count:4096,last:previous,bytes:Buffer.byteLength(log)}));
+const j=createSecurityJournal({root,rotation:true});if(j.append({action:'disable'}).sequence!==4097)throw Error('rotation seed failed');
+'@)
+  $seedInfo=[Diagnostics.ProcessStartInfo]::new()
+  $seedInfo.FileName=$seedNode;$seedInfo.ArgumentList.Add($rotatedScript);$seedInfo.ArgumentList.Add($journal)
+  $seedInfo.WorkingDirectory=$fixture;$seedInfo.UseShellExecute=$false;$seedInfo.UserName=$name;$seedInfo.Domain=$env:COMPUTERNAME;$seedInfo.Password=$password;$seedInfo.LoadUserProfile=$true
+  $seedProcess=[Diagnostics.Process]::Start($seedInfo)
+  try{if(!$seedProcess.WaitForExit(120000)){ $seedProcess.Kill();throw 'Rotated seed timed out' };if($seedProcess.ExitCode -ne 0){throw 'Original account rotation seed failed'}}finally{$seedProcess.Dispose()}
+  $baselineCount=4097
+  $denialScript=Join-Path $fixture 'deny-admin.mjs'
+  [IO.File]::WriteAllText($denialScript,@'
+import {inspectLegacyJournalForGuardian} from './seed-journal.mjs';
+try{inspectLegacyJournalForGuardian({root:process.argv[2]});process.exitCode=2;}
+catch(e){if(e.message!=='security_audit_key_unavailable')throw e;console.log('PASS: distinct administrator cannot unwrap original DPAPI key');}
+'@)
+  & $node $denialScript $journal
+  if($LASTEXITCODE -ne 0){throw 'Expected cross-account DPAPI denial was not proven'}
+ }
  $initial=Get-Content -LiteralPath (Join-Path $journal 'events.jsonl') -Raw
+ $before=@{}
+ if($RotatedMigration){
+  foreach($file in @((Join-Path $journal 'events.jsonl'),(Join-Path $journal 'checkpoint.json'),(Join-Path $journal 'continuity-id'),($journal+'.continuity.json'),($journal+'.archive-001'),($journal+'.rotation.json'),($journal+'.rotation-key.dpapi'))){
+   $before[$file]=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+  }
+ }
  $manifest=@{}
  foreach($file in @('alec-guardian-anchor.mjs','alec-guardian-transport.mjs','alec-guardian-server.mjs','alec-security-journal.mjs','guardian/AlecGuardianService.cs','guardian/Initialize-Guardian.mjs','roamies-node.exe')){
   $path=if($file -eq 'roamies-node.exe'){$node}else{Join-Path $source $file}
@@ -73,7 +118,14 @@ if(receipt.sequence!==1)throw Error('seed failed');
   $provisioner=Join-Path $source 'guardian\Install-AlecGuardian.ps1'
   $manifestFile=Join-Path $source 'guardian-manifest.json'
  }
- & $provisioner -SourceDirectory $source -NodeExecutable $node -ExpectedManifest $manifestFile -AgentSid $identity.SID.Value -JournalRoot $journal -MigrateExisting -ConfirmProvision
+ if($RotatedMigration){
+  $credential=[pscredential]::new($name,$password)
+  & $provisioner -SourceDirectory $source -NodeExecutable $node -ExpectedManifest $manifestFile -AgentSid $identity.SID.Value -JournalRoot $journal -MigrateExisting -MigrationCredential $credential -ConfirmProvision
+  foreach($file in $before.Keys){if((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $before[$file]){throw 'Rotated migration changed legacy history'}}
+  if(Test-Path -LiteralPath (Join-Path $serviceRoot 'private\migration-transfer.pem')){throw 'One-time transfer key retained'}
+ }else{
+  & $provisioner -SourceDirectory $source -NodeExecutable $node -ExpectedManifest $manifestFile -AgentSid $identity.SID.Value -JournalRoot $journal -MigrateExisting -ConfirmProvision
+ }
  Assert-InstalledPolicy 0
  if($InstalledDesktop){
   $machine=[Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine','Registry64')
@@ -94,21 +146,26 @@ if(receipt.sequence!==1)throw Error('seed failed');
  [IO.File]::WriteAllText($agentNode,@'
 import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
-const [root,config,journalRoot]=process.argv.slice(2);
+const [root,config,journalRoot,baselineArg,mode]=process.argv.slice(2);
 const {readGuardianClient}=await import(pathToFileURL(join(root,'alec-guardian-transport.mjs')).href);
 const {createSecurityJournal}=await import(pathToFileURL(join(root,'alec-security-journal.mjs')).href);
 const client=readGuardianClient(config);
-if(client.state().count!==1)throw Error('migration baseline mismatch');
-const journal=createSecurityJournal({root:journalRoot,guardian:client});
+const baseline=Number(baselineArg),expected=mode==='verify'?baseline+1:baseline;
+if(client.state().count!==expected)throw Error('migration baseline mismatch');
+const journal=createSecurityJournal({root:journalRoot,guardian:client,rotation:baseline>1});
 if(!journal.status().available)throw Error('journal not available');
-const receipt=journal.append({action:'disable'});
-const observed=client.state();
-if(receipt.sequence!==2||observed.count!==2||observed.head!==receipt.hash)throw Error('guardian commit missing');
+if(mode==='verify'){
+ const local=journal.status(),observed=client.state();
+ if(local.count!==baseline+1||observed.head!==local.head)throw Error('restart anchor mismatch');
+}else{
+ const receipt=journal.append({action:'disable'}),observed=client.state();
+ if(receipt.sequence!==baseline+1||observed.count!==baseline+1||observed.head!==receipt.hash)throw Error('guardian commit missing');
+}
 console.log('PASS: agent journal append anchored by installed service');
 '@)
  $probe=Join-Path $fixture 'agent.ps1'
  $body=@'
-param([string]$Root,[string]$Fixture,[string]$Journal,[string]$ExpectedSid)
+param([string]$Root,[string]$Fixture,[string]$Journal,[string]$ExpectedSid,[int]$Baseline,[switch]$VerifyOnly)
 $ErrorActionPreference="Stop"
 if([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne $ExpectedSid){throw "Wrong agent SID"}
 function Must-Deny([scriptblock]$Operation){
@@ -131,14 +188,15 @@ try{
  $key.Dispose()
  Must-Deny { $key=$machine.OpenSubKey("SOFTWARE\ALEC\Guardian",$true);if($key){$key.Dispose()} }
 }finally{$machine.Dispose()}
-& (Join-Path $Root "roamies-node.exe") (Join-Path $Fixture "agent.mjs") $Root $config $Journal
+$mode=if($VerifyOnly){"verify"}else{"append"}
+& (Join-Path $Root "roamies-node.exe") (Join-Path $Fixture "agent.mjs") $Root $config $Journal $Baseline $mode
 if($LASTEXITCODE -ne 0){throw "Agent journal operation failed"}
 [IO.File]::WriteAllText((Join-Path $Fixture "data\receipt.txt"),"PASS: separate service identity, private key and machine policy protected")
 '@
  [IO.File]::WriteAllText($probe,$body,[Text.UTF8Encoding]::new($true))
  $info=[Diagnostics.ProcessStartInfo]::new()
  $info.FileName=Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
- $info.Arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$probe+'" -Root "'+$serviceRoot+'" -Fixture "'+$fixture+'" -Journal "'+$journal+'" -ExpectedSid "'+$identity.SID.Value+'"'
+ $info.Arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$probe+'" -Root "'+$serviceRoot+'" -Fixture "'+$fixture+'" -Journal "'+$journal+'" -ExpectedSid "'+$identity.SID.Value+'" -Baseline '+$baselineCount
  $info.WorkingDirectory=$fixture;$info.UseShellExecute=$false;$info.UserName=$name;$info.Domain=$env:COMPUTERNAME;$info.Password=$password;$info.LoadUserProfile=$true
  $child=[Diagnostics.Process]::Start($info)
  if(!$child.WaitForExit(60000)){throw 'Service agent acceptance timed out'}
@@ -148,6 +206,15 @@ if($LASTEXITCODE -ne 0){throw "Agent journal operation failed"}
  Write-Output $receipt
  Restart-Service ALECGuardian
  (Get-Service ALECGuardian).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
+ if($RotatedMigration){
+  $child.Dispose();$child=$null
+  $info.Arguments+=' -VerifyOnly'
+  $child=[Diagnostics.Process]::Start($info)
+  if(!$child.WaitForExit(60000)){throw 'Rotated restart verification timed out'}
+  if($child.ExitCode -ne 0){throw 'Rotated service restart verification failed'}
+  if((Get-FileHash -LiteralPath ($journal+'.archive-001') -Algorithm SHA256).Hash -ne $before[$journal+'.archive-001']){throw 'Archived records changed after restart'}
+  Write-Output 'PASS: distinct original Windows account migrated DPAPI history, continued sequence and verified service restart'
+ }else{
  $verifyScript=Join-Path $fixture 'verify.mjs'
  [IO.File]::WriteAllText($verifyScript,@'
 import {pathToFileURL} from 'node:url';
@@ -161,6 +228,7 @@ console.log('PASS: installed Guardian preserved imported baseline and new anchor
 '@)
  & $node $verifyScript $serviceRoot $clientConfig $journal
  if($LASTEXITCODE -ne 0){throw 'Service restart acceptance failed'}
+ }
 }finally{
  if($child -and !$child.HasExited){$child.Kill();$child.WaitForExit(5000)|Out-Null}
  if($child){$child.Dispose()}

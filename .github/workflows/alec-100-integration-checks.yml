@@ -55,6 +55,9 @@ jobs:
       - name: Prove real installed Guardian service, protected machine policy and migration
         shell: pwsh
         run: ./desktop-redesign/native/releases/1.0.0/guardian/Test-GuardianService.ps1
+      - name: Prove cross-account DPAPI rotated history migration with installed Guardian
+        shell: pwsh
+        run: ./desktop-redesign/native/releases/1.0.0/guardian/Test-GuardianService.ps1 -RotatedMigration
       - name: Verify existing Trust policy and local approval regressions
         run: node --test desktop-redesign/native/test-alec-trust.mjs desktop-redesign/native/test-alec-learn.mjs desktop-redesign/native/test-alec-update.mjs
       - name: Validate the intent core, memory and Sigma DPAPI
