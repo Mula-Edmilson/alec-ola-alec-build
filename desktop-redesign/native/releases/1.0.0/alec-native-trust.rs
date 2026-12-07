@@ -53,12 +53,28 @@ fn matches(path:&Path,expected:&str)->bool{
 pub struct RuntimeGuard{
     _node:fs::File,
     _script:fs::File,
+    _sandbox:[fs::File;3],
 }
 #[cfg(windows)]
 pub fn verify_locked(node:&Path,script:&Path)->io::Result<RuntimeGuard>{
+    let sandbox=node.parent().ok_or_else(||io::Error::new(io::ErrorKind::InvalidInput,"missing runtime directory"))?.join("sandbox-runtime");
+    let meta=fs::symlink_metadata(&sandbox)?;
+    use std::os::windows::fs::MetadataExt;
+    if !meta.is_dir()||meta.file_attributes() & 0x400 != 0 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData,"untrusted sandbox directory"));
+    }
     let node=lock_verified(node,ALEC_NODE_SHA256)?;
     let script=lock_verified(script,ALEC_SIDEKICK_SHA256)?;
-    Ok(RuntimeGuard{_node:node,_script:script})
+    let components=lock_sandbox(&sandbox,[ALEC_SANDBOX_HOST_SHA256,ALEC_SANDBOX_WORKER_SHA256,ALEC_SANDBOX_RUNTIME_SHA256])?;
+    Ok(RuntimeGuard{_node:node,_script:script,_sandbox:components})
+}
+#[cfg(windows)]
+fn lock_sandbox(folder:&Path,expected:[&str;3])->io::Result<[fs::File;3]>{
+    Ok([
+        lock_verified(&folder.join("alec-sandbox-host.exe"),expected[0])?,
+        lock_verified(&folder.join("alec-transform-worker.mjs"),expected[1])?,
+        lock_verified(&folder.join("alec-transform-runtime.mjs"),expected[2])?,
+    ])
 }
 #[cfg(all(windows,test))]
 mod tests{
@@ -84,5 +100,24 @@ mod tests{
         fs::remove_dir(&dir).unwrap();
         assert_eq!(ALEC_NODE_SHA256.len(),64);
         assert_eq!(ALEC_SIDEKICK_SHA256.len(),64);
+        for digest in [ALEC_SANDBOX_HOST_SHA256,ALEC_SANDBOX_WORKER_SHA256,ALEC_SANDBOX_RUNTIME_SHA256]{assert_eq!(digest.len(),64);}
+    }
+    #[test]
+    fn native_sandbox_reference_refuses_missing_or_tampered_component(){
+        let dir=std::env::temp_dir().join(format!("alec-native-sandbox-{}-{}",std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&dir).unwrap();
+        for name in ["alec-sandbox-host.exe","alec-transform-worker.mjs","alec-transform-runtime.mjs"]{
+            fs::write(dir.join(name),b"abc").unwrap();
+        }
+        let digest="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let handles=lock_sandbox(&dir,[digest;3]).unwrap();
+        let target=dir.join("alec-transform-worker.mjs");
+        assert!(fs::write(&target,b"abd").is_err());drop(handles);
+        fs::write(&target,b"abd").unwrap();
+        assert!(lock_sandbox(&dir,[digest;3]).is_err());
+        fs::remove_file(&target).unwrap();
+        assert!(lock_sandbox(&dir,[digest;3]).is_err());
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { createCapabilityGaps } from './alec-capability-gaps.mjs';
 import { createApplicationCatalog } from './alec-installed-apps.mjs';
 import { createMissionEngine, normalizeMission } from './alec-mission-engine.mjs';
+import { createSecurityJournal } from './alec-security-journal.mjs';
 import { createDocumentMissionOperations } from './alec-document-mission.mjs';
 import { createDemonstrationRecorder } from './alec-demonstration.mjs';
 import { createIntentContext } from './alec-intent-context.mjs';
@@ -751,4 +752,25 @@ test('startup writes conservative recovery durably and idempotently without disp
   assert.deepEqual(saved.missions.map(m=>[m.state,m.steps[0].state]),[['paused','pending'],['paused','uncertain']]);
   createMissionEngine(options);
   assert.equal(readFileSync(file,'utf8'),persisted);assert.equal(calls,baseline);
+});
+
+test('mission step requires durable audit before a real effect and does not repeat an uncertain write',async t=>{
+ const root=workspace(t),file=path.join(root,'missions.json'),target=path.join(root,'actual.txt'),auditRoot=path.join(root,'audit');
+ const journal=createSecurityJournal({root:auditRoot});let writes=0,damageAfterWrite=false;
+ const config={file,authorize:()=>true,audit:event=>journal.append(event),operations:{effect:{
+  effect:true,normalize:()=>({}),execute:async()=>{writes++;writeFileSync(target,'verified output');if(damageAfterWrite)writeFileSync(path.join(auditRoot,'checkpoint.json'),'invalid');},
+  verify:async()=>readFileSync(target,'utf8')==='verified output'
+ }}};
+ const engine=createMissionEngine(config);
+ const first=engine.create('First audited effect',[fixture('first','effect')]);
+ await engine.start(first.id).finished;assert.equal(engine.status(first.id).state,'completed');
+ const rows=readFileSync(path.join(auditRoot,'events.jsonl'),'utf8').trimEnd().split('\n').map(l=>JSON.parse(l).body);
+ assert.deepEqual(rows.map(r=>r.outcome),['started','completed']);assert.equal(rows[0].correlation,rows[1].correlation);
+ damageAfterWrite=true;
+ const second=engine.create('Second audited effect',[fixture('first','effect')]);
+ await engine.start(second.id).finished;assert.equal(engine.status(second.id).steps[0].state,'uncertain');
+ assert.equal(writes,2);
+ await engine.start(second.id).finished;assert.equal(engine.status(second.id).steps[0].state,'uncertain');assert.equal(writes,2);
+ const third=engine.create('Blocked effect',[fixture('first','effect')]);
+ await engine.start(third.id).finished;assert.equal(engine.status(third.id).steps[0].state,'failed');assert.equal(writes,2);
 });

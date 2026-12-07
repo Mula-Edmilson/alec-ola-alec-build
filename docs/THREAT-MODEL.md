@@ -80,3 +80,8 @@ O diário de produção roda ao atingir o limite anterior por segmento; conserva
 ### Engineering Completion — mediação do catálogo cognitivo
 
 Todos os nomes/acções do catálogo cognitivo 1.0 passam por uma classificação fixa de engenharia e gate antes/depois, auditoria persistente e bloqueio perante política suspensa ou corrupção do diário. A autorização do recurso concreto continua nos respectivos adaptadores e broker reservado. Estado/listagem/pausa/cancelamento local de missões são caminhos de segurança, não novos despachos, e permanecem utilizáveis perante falha do diário. Nenhum argumento ou conteúdo de resultado é persistido pelo gate. Ainda não é mediação universal de tools upstream, IPC, Remote, tarefas internas ou operações já iniciadas; resultado após revogação é incerto, não rollback automático. CI pendente.
+
+
+### Engineering Completion — passos internos e referência nativa
+
+O motor auditado exige evento de início antes de cada passo e evento final antes de creditar verificação; efeito com auditoria final indisponível fica incerto e não é repetido em retoma. A referência nativa Rust inclui os três recursos Sandbox além de Node e sidekick, verificados sob handles de leitura antes do arranque; a integridade falhada bloqueia o arranque, incluindo o modo normal, até recuperação autorizada. A âncora continua a exigir assinatura original e fronteira de escrita independente do utilizador Windows. Não existe ainda serviço privilegiado/identidade distinta provisionada; não declarar TK-03 encerrado. CI pendente.

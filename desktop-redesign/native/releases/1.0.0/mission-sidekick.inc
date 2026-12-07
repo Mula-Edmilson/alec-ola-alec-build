@@ -174,6 +174,7 @@ function alecMissions() {
     file: alecPath.join(alecPath.dirname(CONFIG_PATH), 'alec-missions-v1.json'),
     operations: alecMissionOperations(),
     authorize: alecMissionAuthorized, changed: () => panel(),
+    audit:event=>alecSecurityJournal().append(event),
     observed:items=>{if(!alecContext.getStore())alecCognitiveProfile().observe(items);},
   });
 }

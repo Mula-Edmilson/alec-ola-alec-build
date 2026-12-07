@@ -240,3 +240,8 @@ Base a3d8d4f: workflows em execução. Rotação automática do diário de produ
 ## Engineering Completion — controlo comum do registo cognitivo
 
 Base 03d3abd: integração e Windows aprovadas. Novo mediador obrigatório para todas as ferramentas do catálogo cognitivo 1.0 em Normal/Live, lista fixa de nomes e acções, política e suspensão verificadas antes e após execução, recibos persistentes com metadados fixos e correlação; sem argumentos ou resultados no diário. Estado/listagem/pausa/cancelamento de missões preservam disponibilidade local mesmo com diário indisponível e são auditados quando possível. Mantidos grants reservados e validações específicas; replaneamento revalida política depois da confirmação. Dois novos testes dirigidos e integração do mediador no teste gerado existente. CI pendente. Não cobre ainda ferramentas upstream, passos internos das missões, IPC do painel ou todas as operações Remote/proactivas. Sem release.
+
+
+## Engineering Completion — passos de missão e referência nativa da Sandbox
+
+Cada passo do motor de missões instalado exige recibo persistente antes da execução e após verificação, incluindo recuperação sem reexecutar efeitos incertos; falha da auditoria depois de um efeito mantém o estado incerto. O host Rust fixa independentemente os hashes dos três recursos da Sandbox no build, verifica e mantém handles dos cinco componentes de confiança durante arranque. A ausência/adulteração destes recursos bloqueia o arranque e apresenta alerta existente. Novos testes reais de ficheiros e Rust; CI pendente. A referência permanece dentro do executável raiz não assinado, não é uma identidade externa ao mesmo utilizador Windows. Sem release.

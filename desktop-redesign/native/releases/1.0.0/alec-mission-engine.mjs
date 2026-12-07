@@ -64,7 +64,7 @@ function writeCheckpoint(file, data) {
   }
 }
 
-export function createMissionEngine({ file, operations, authorize, clock = Date.now, changed = () => {}, observed = () => {} }) {
+export function createMissionEngine({ file, operations, authorize, clock = Date.now, changed = () => {}, observed = () => {}, audit = () => {} }) {
   if (typeof authorize !== 'function') throw Error('missing_mission_authorizer');
   let missions = [];
   let active = null;
@@ -186,6 +186,9 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     let uncertain = recovering;
     let checkpoint;
     let verified = false;
+    let started = false;
+    const correlation=randomUUID();
+    const record=outcome=>audit({action:'mission_step',resource:step.operation,correlation,outcome});
     const bounded = AbortSignal.any([signal, AbortSignal.timeout(operation.timeout ?? 25_000)]);
     const previous = Object.fromEntries(item.steps
       .filter(parent => step.dependsOn.includes(parent.id) && parent.state === 'verified' && parent.checkpoint)
@@ -193,6 +196,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     try {
       bounded.throwIfAborted();
       if (authorize() !== true) throw Error('mission_not_authorized');
+      record('started');started=true;
       let execution;
       if (!recovering) {
         uncertain = operation.effect;
@@ -207,6 +211,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     } catch {
       verified = false;
     }
+    if(started){try{record(verified?'completed':'failed_or_uncertain');}catch{verified=false;}}
     const state = verified ? 'verified' : uncertain ? 'uncertain' : signal.aborted ? 'pending' : 'failed';
     return { id: step.id, state, checkpoint: verified ? checkpoint : undefined };
   }
