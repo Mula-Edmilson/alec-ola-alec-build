@@ -153,11 +153,13 @@ export function createBridgeHttpAudit({audit,clock=Date.now}){
   const reply=code=>{if(!res.headersSent){res.writeHead(code,{'Connection':'close','Content-Length':'0'});res.end();}};
   const auth=req.headers.authorization;
   if(!active||failed||req.method!=='POST'||req.url!=='/v1/bridge-audit'||req.socket.remoteAddress!=='127.0.0.1'||
-    typeof auth!=='string'||!token||auth.length!==token.length||!timingSafeEqual(Buffer.from(auth),Buffer.from(token))){reply(403);req.resume();return;}
+    typeof auth!=='string'||!token||!/^[a-f0-9]{64}$/u.test(auth)||!timingSafeEqual(Buffer.from(auth),Buffer.from(token))){reply(403);req.resume();return;}
+  const session=token;
   let size=0,chunks=[];
   req.on('data',b=>{size+=b.length;if(size>1024){reply(413);req.destroy();}else chunks.push(b);});
   req.on('end',()=>{
    if(size>1024||res.headersSent)return;
+   if(!active||failed||session!==token){reply(403);return;}
    let x;try{x=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{reply(400);return;}
    if(!x||typeof x!=='object'||!uuid.test(x.id)||!methods.has(x.method)){reply(400);return;}
    const now=clock();

@@ -315,3 +315,8 @@ Base eaaa425: dois workflows aprovados. Adicionada inclusão de recursos Guardia
 ## Engineering Completion — auditoria HTTP managed Remote
 
 Adicionado broker loopback host-owned de sessão, autenticação com token aleatório, esquema limitado e recibo persistente antes de despachar todos os pedidos HTTP parseados pelo handler managed (LAN e Tailscale). O Python não recebe chave Guardian; eventos só guardam método e correlação, sem URL, payload ou token. Registo final após handler, não certifica efeito; falha final bloqueia pedidos seguintes, resposta já transmitida não pode ser retirada. Limites de 32 pendentes e 60 admissões/10s, não garante defesa contra saturação por cliente externo; medir performance e pressão do journal. Testes de broker e servidor Python real fixture, não ZIP externo V16/telefone. CI pendente. Sem release.
+
+
+## Engineering Completion — correcção do teste HTTP Windows
+
+CI eee5431: o teste Python chegou à asserção final com HTTP 503 após corrupção e exactamente uma linha de efeito; a escrita em texto Windows produziu CRLF em vez de LF. Fixada explicitamente a newline da fixture, sem alterar as asserções. Reforçado token ASCII exacto e validação da sessão após leitura do corpo (revogação durante recepção). Novo teste de token não ASCII. CI pendente. Sem release.

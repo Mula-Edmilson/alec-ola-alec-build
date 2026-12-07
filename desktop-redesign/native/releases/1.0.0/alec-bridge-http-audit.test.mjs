@@ -24,6 +24,7 @@ test('real loopback admission rejects unknown session and records bounded reques
  const send=(body,token=env.ALEC_HTTP_AUDIT_TOKEN)=>fetch(url,{method:'POST',headers:{Authorization:token,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const id=randomUUID();
  assert.equal((await send({phase:'start',id,method:'POST'},'x'.repeat(64))).status,403);
+ assert.equal((await send({phase:'start',id,method:'POST'},'é'.repeat(64))).status,403);
  assert.equal((await send({phase:'start',id,method:'POST',path:'private-canary'})).status,400);
  assert.equal((await send({phase:'start',id,method:'POST'})).status,200);
  assert.equal((await send({phase:'start',id,method:'POST'})).status,429);
@@ -39,7 +40,7 @@ test('real Python HTTP handler cannot execute an effect after journal corruption
  const journal=createSecurityJournal({root:join(root,'audit')});
  const broker=createBridgeHttpAudit({audit:e=>journal.append(e)});t.after(()=>broker.dispose());
  await broker.prepare();const env=broker.begin();
- const code='import os,json,threading\nfrom http.server import ThreadingHTTPServer,BaseHTTPRequestHandler\n'+HTTP_AUDIT_PY+'\nclass Handler(BaseHTTPRequestHandler):\n    def do_POST(self):\n        with open(os.environ["FIXTURE_EFFECT"],"a",encoding="utf8") as f:f.write("effect\\n")\n        self.send_response(200);self.end_headers()\nwith ThreadingHTTPServer(("127.0.0.1",0),alec_audited_handler(Handler)) as s:\n    print(s.server_address[1],flush=True)\n    s.serve_forever()\n';
+ const code='import os,json,threading\nfrom http.server import ThreadingHTTPServer,BaseHTTPRequestHandler\n'+HTTP_AUDIT_PY+'\nclass Handler(BaseHTTPRequestHandler):\n    def do_POST(self):\n        with open(os.environ["FIXTURE_EFFECT"],"a",encoding="utf8",newline="\\n") as f:f.write("effect\\n")\n        self.send_response(200);self.end_headers()\nwith ThreadingHTTPServer(("127.0.0.1",0),alec_audited_handler(Handler)) as s:\n    print(s.server_address[1],flush=True)\n    s.serve_forever()\n';
  const child=spawn(process.env.ALEC_TEST_PYTHON||'python',['-I','-u','-c',code],{env:{...process.env,...env,FIXTURE_EFFECT:join(root,'effect.txt')},stdio:['ignore','pipe','ignore'],windowsHide:true});
  t.after(async()=>{if(child.exitCode===null&&child.signalCode===null){child.kill();await new Promise(resolve=>child.once('exit',resolve));}});
  const port=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('python_ready_timeout')),10000);child.once('error',e=>{clearTimeout(timer);reject(e);});child.once('exit',()=>{clearTimeout(timer);reject(Error('python_exited'));});child.stdout.once('data',b=>{clearTimeout(timer);resolve(Number(String(b).trim()));});});
