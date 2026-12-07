@@ -121,3 +121,37 @@ mod tests{
         fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+
+// HKLM policy is independent of inherited environment variables. A standard
+// user cannot delete an administrator-provisioned policy. Missing key permits
+// legacy mode only on installations where Guardian was never provisioned.
+#[cfg(windows)]
+pub fn guardian_policy()->io::Result<Option<String>>{
+    use std::{ffi::c_void,ptr};
+    type Hkey=*mut c_void;
+    #[link(name="advapi32")]
+    extern "system" {
+        fn RegOpenKeyExW(h:Hkey,sub:*const u16,options:u32,access:u32,out:*mut Hkey)->i32;
+        fn RegGetValueW(h:Hkey,sub:*const u16,name:*const u16,flags:u32,kind:*mut u32,data:*mut c_void,size:*mut u32)->i32;
+        fn RegCloseKey(h:Hkey)->i32;
+    }
+    let sub:Vec<u16>="SOFTWARE\\ALEC\\Guardian".encode_utf16().chain(Some(0)).collect();
+    let name:Vec<u16>="ClientConfig".encode_utf16().chain(Some(0)).collect();
+    let mut handle:Hkey=ptr::null_mut();
+    let root=(0x80000002u32 as i32 as isize) as Hkey;
+    let result=unsafe{RegOpenKeyExW(root,sub.as_ptr(),0,0x0101,&mut handle)};
+    if result==2||result==3{return Ok(None);}
+    if result!=0{return Err(io::Error::from_raw_os_error(result));}
+    let mut buffer=vec![0u16;32768];
+    let mut size=(buffer.len()*2) as u32;
+    let result=unsafe{RegGetValueW(handle,ptr::null(),name.as_ptr(),2,ptr::null_mut(),buffer.as_mut_ptr().cast(),&mut size)};
+    unsafe{RegCloseKey(handle);}
+    if result!=0{return Err(io::Error::from_raw_os_error(result));}
+    if size<4||size%2!=0||size as usize>buffer.len()*2{return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid Guardian policy size"));}
+    let n=size as usize/2;
+    if buffer[n-1]!=0||buffer[..n-1].contains(&0){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid Guardian policy string"));}
+    let path=String::from_utf16(&buffer[..n-1]).map_err(|_|io::Error::new(io::ErrorKind::InvalidData,"invalid Guardian policy encoding"))?;
+    if !Path::new(&path).is_absolute(){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid Guardian policy path"));}
+    Ok(Some(path))
+}

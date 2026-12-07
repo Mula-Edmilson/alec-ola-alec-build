@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {createSecurityJournal} from './alec-security-journal.mjs';
+import {createSecurityJournal,inspectLegacyJournalForGuardian} from './alec-security-journal.mjs';
 import {createLoopbackGuardianTransport} from './alec-guardian-transport.mjs';
 import {initializeGuardian,createGuardianAuthority,createGuardianClient,guardianDispatch} from './alec-guardian-anchor.mjs';
 const zero='0'.repeat(64),one='1'.repeat(64),two='2'.repeat(64);
@@ -75,4 +75,29 @@ test('real separate Guardian process authenticates journal checkpoints and detec
  assert.equal(open().status().available,false);
  assert.throws(()=>open().append({action:'rollback'}),/blocked/);
  assert.deepEqual(client.state(),{count:2,head:last.hash});
+});
+
+test('offline migration signs an existing verified head without rewriting prior local history',t=>{
+ const f=setup(t),root=dirname(f.file),journalRoot=join(root,'legacy');
+ const local=createSecurityJournal({root:journalRoot});local.append({action:'activate'});const second=local.append({action:'disable'});
+ const files=[join(journalRoot,'events.jsonl'),join(journalRoot,'checkpoint.json'),journalRoot+'.continuity.json',join(journalRoot,'continuity-id')];
+ const before=files.map(p=>readFileSync(p));
+ const baseline=inspectLegacyJournalForGuardian({root:journalRoot});
+ assert.deepEqual(baseline,{count:2,head:second.hash});
+ const file=join(root,'imported.jsonl');
+ initializeGuardian({...f,file,baseline});
+ const authority=createGuardianAuthority({...f,file});
+ const client=createGuardianClient({...f,transport:m=>guardianDispatch(authority,m)});
+ assert.deepEqual(client.state(),baseline);
+ files.forEach((p,i)=>assert.deepEqual(readFileSync(p),before[i]));
+ const imported=createSecurityJournal({root:journalRoot,guardian:client});
+ assert.equal(imported.status().available,true);
+ const receipt=imported.append({action:'rollback'});
+ assert.equal(receipt.sequence,3);assert.deepEqual(client.state(),{count:3,head:receipt.hash});
+});
+test('migration refuses altered legacy history without producing a baseline',t=>{
+ const f=setup(t),root=join(dirname(f.file),'legacy');
+ createSecurityJournal({root}).append({action:'activate'});
+ const file=join(root,'events.jsonl');writeFileSync(file,readFileSync(file,'utf8').replace('activate','disable'));
+ assert.throws(()=>inspectLegacyJournalForGuardian({root}),/chain_invalid/);
 });

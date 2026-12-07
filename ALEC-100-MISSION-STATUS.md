@@ -280,3 +280,8 @@ Implementado servidor standalone loopback, cliente síncrono limitado com pedido
 ## Engineering Completion — correcção do lançamento da prova Guardian
 
 fc606c0: protocolo Guardian passou os três testes iniciais; contas criadas mas Start-Process com redirecção devolveu Win32 parâmetro incorrecto. Substituído por ProcessStartInfo com domínio/conta explícitos, script fixo protegido e recibo numa pasta de fixture com ACL por SID, sem redirecção de handles. Asserções de SID, escrita guardian, recusas agent e conteúdo final preservadas. Nova execução CI pendente. Sem release.
+
+
+## Engineering Completion — migração e política nativa Guardian
+
+Base ae191f8 integração aprovada, incluindo separação ACL real e processo Guardian real. Inspecção offline estrita do histórico local, incluindo segmentos rodados e respectivos HMAC/continuidade, produz baseline assinável sem reescrever registos; autoridade permite genesis importado apenas no provisionamento exclusivo, nunca via rede. Host Rust consulta HKLM SOFTWARE\\ALEC\\Guardian (vista 64 bits), remove parâmetros Guardian herdados e fornece configuração obrigatória quando provisionada; chave existente com valor inválido/ausente impede arranque. Dois testes novos. Ainda falta instalar serviço e ACL de produção, prova de migração rodada e teste de downgrade no host instalado. Legado não retroactivamente certificado. CI pendente; sem release.

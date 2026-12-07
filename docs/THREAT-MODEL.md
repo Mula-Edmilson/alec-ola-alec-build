@@ -118,3 +118,8 @@ Transporte HTTP exclusivamente loopback, payload limitado, timeout, autenticaç�
 
 
 Correcção da prova Windows: após a descrição da conta corrigida, lançamento com credenciais/redirecção falhou antes da prova de ACL. O lançamento passa a usar ProcessStartInfo com domínio local e conta explícitos; o processo grava o recibo em pasta própria limitada pelo SID. Mantidas todas as condições de aceitação. CI pendente.
+
+
+### Engineering Completion — migração e política Windows protegida
+
+O administrador pode adoptar um baseline somente por inicialização exclusiva offline após verificar toda cadeia local e HMAC de rotação; não há operação de importação no protocolo HTTP. A inspecção usa lock e não reescreve histórico, recusa divergências. O histórico legado não ganha prova retroactiva independente. O host nativo remove configuração herdada e consulta HKLM (vista 64 bits) para activar Guardian; chave existente inválida bloqueia arranque. Chave ausente ainda permite modo legado, pelo que o provisionamento administrativo protegido, instalação do serviço, proibição de remoção por conta standard e ensaio E2E continuam obrigatórios. CI pendente.

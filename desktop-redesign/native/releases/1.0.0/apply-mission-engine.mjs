@@ -505,6 +505,20 @@ launch=replaceOnce(launch,'    let generation = GENERATION.fetch_add(1, Ordering
   '    };',
   '    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;',
 ].join('\n'));
+launch=replaceOnce(launch,'    own_group(&mut cmd);\n    let mut child = match cmd.spawn() {',[
+  '    #[cfg(windows)]',
+  '    {',
+  '        cmd.env_remove("ALEC_GUARDIAN_CONFIG");',
+  '        cmd.env_remove("ALEC_GUARDIAN_REQUIRED");',
+  '        match crate::alec_native_trust::guardian_policy(){',
+  '            Ok(Some(path))=>{cmd.env("ALEC_GUARDIAN_CONFIG",path).env("ALEC_GUARDIAN_REQUIRED","1");}',
+  '            Ok(None)=>{},',
+  '            Err(_)=>{fallback_menu(app,"ALEC: política Guardian inválida. Contacta o administrador.");return;}',
+  '        }',
+  '    }',
+  '    own_group(&mut cmd);',
+  '    let mut child = match cmd.spawn() {',
+].join('\n'));
 writeFileSync(launchRust,launch);
 const mainRust=readFileSync(rust,'utf8');
 writeFileSync(rust,replaceOnce(mainRust,'mod sidecar;','mod sidecar;\n#[cfg(windows)]\nmod alec_native_trust;'));

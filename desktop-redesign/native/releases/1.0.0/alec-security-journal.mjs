@@ -27,7 +27,9 @@ function atomic(file,text){
 function parseState(log,head,seed={count:0,last:ZERO}){
  const end=JSON.parse(regular(head,1024));
  if(!exact(end,['version','count','last','bytes'])||end.version!==1||!Number.isSafeInteger(end.count)||end.count<0||end.count<seed.count||end.count-seed.count>MAX_EVENTS||!SHA.test(end.last)||!Number.isSafeInteger(end.bytes)||end.bytes<0)throw Error('security_audit_anchor_invalid');
- const text=regular(log,MAX_BYTES);
+ return parseRecords(regular(log,MAX_BYTES),end,seed);
+}
+function parseRecords(text,end,seed){
  if(Buffer.byteLength(text)!==end.bytes||text&& !text.endsWith('\n'))throw Error('security_audit_truncated');
  const lines=text?text.slice(0,-1).split('\n'):[];let prev=seed.last,count=seed.count;
  if(lines.length!==end.count-seed.count)throw Error('security_audit_count_mismatch');
@@ -212,4 +214,51 @@ export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRo
  }
  function status(){try{return withLock(()=>{const end=checked();return {available:(end.count-seed().count<MAX_EVENTS&&end.bytes<MAX_BYTES-1024)||(rotation&&(archiveState?.segments.length??0)<MAX_ARCHIVES),count:end.count,capacity:rotation?MAX_EVENTS*(MAX_ARCHIVES+1):MAX_EVENTS,head:end.last};});}catch{return {available:false,count:null,capacity:MAX_EVENTS,head:null};}}
  return Object.freeze({append,status});
+}
+
+
+// Offline, read-only migration inspection. The caller must stop all writers.
+// The lock is exclusive with cooperating legacy writers; no repair/bootstrap.
+// Historical records predate independent protection and cannot be retroactively
+// certified against an attacker who could rewrite the entire old local store.
+export function inspectLegacyJournalForGuardian({root,loadRotationKey=windowsRotationKey}){
+ if(!isAbsolute(root))throw Error('guardian_migration_path');
+ const lock=root+'.writer-lock';
+ mkdirSync(lock,{mode:0o700});
+ let key;
+ try{
+  const stat=lstatSync(root);
+  if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('guardian_migration_root');
+  const id=regular(join(root,'continuity-id'),64);
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id))throw Error('guardian_migration_identity');
+  const index=root+'.rotation.json',keyFile=root+'.rotation-key.dpapi';
+  if(existsSync(index)!==existsSync(keyFile))throw Error('guardian_migration_rotation_missing');
+  let seed={count:0,last:ZERO},archive=null;
+  const signed=body=>createHmac('sha256',key).update(JSON.stringify(body)).digest('hex');
+  if(existsSync(index)){
+   key=loadRotationKey({file:keyFile,create:false});
+   if(!Buffer.isBuffer(key)||key.length!==32)throw Error('guardian_migration_key');
+   const record=JSON.parse(regular(index,32768));
+   if(!exact(record,['body','mac'])||record.mac!==signed(record.body))throw Error('guardian_migration_mac');
+   archive=record.body;
+   if(!exact(archive,['version','id','segments','count','last'])||archive.version!==1||archive.id!==id||
+      !Array.isArray(archive.segments)||archive.segments.length<1||archive.segments.length>MAX_ARCHIVES)throw Error('guardian_migration_index');
+   for(let i=0;i<archive.segments.length;i++){
+    const seg=archive.segments[i];
+    if(!exact(seg,['count','last','bytes','digest'])||!Number.isSafeInteger(seg.count)||seg.count<=seed.count||seg.count-seed.count>MAX_EVENTS||
+       !SHA.test(seg.last)||!SHA.test(seg.digest)||!Number.isSafeInteger(seg.bytes)||seg.bytes<1||seg.bytes>MAX_BYTES)throw Error('guardian_migration_segment');
+    const text=regular(root+'.archive-'+String(i+1).padStart(3,'0'),MAX_BYTES);
+    if(hash(text)!==seg.digest)throw Error('guardian_migration_archive_changed');
+    parseRecords(text,{count:seg.count,last:seg.last,bytes:seg.bytes},seed);
+    seed={count:seg.count,last:seg.last};
+   }
+   if(archive.count!==seed.count||archive.last!==seed.last)throw Error('guardian_migration_archive_head');
+  }
+  const end=parseState(join(root,'events.jsonl'),join(root,'checkpoint.json'),seed);
+  const expected={version:1,id,count:end.count,last:end.last,bytes:end.bytes};
+  if(archive){expected.archiveMac=signed(archive);expected.mac=signed(expected);}
+  const actual=JSON.parse(regular(root+'.continuity.json',1024));
+  if(!exact(actual,Object.keys(expected))||Object.keys(expected).some(k=>actual[k]!==expected[k]))throw Error('guardian_migration_continuity');
+  return Object.freeze({count:end.count,head:end.last});
+ }finally{key?.fill(0);rmdirSync(lock);}
 }

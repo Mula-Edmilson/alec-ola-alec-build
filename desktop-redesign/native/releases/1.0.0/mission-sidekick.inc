@@ -84,6 +84,7 @@ const alecTransformContractsAtStartup = (() => {
 })();
 let alecEvolutionBoundary,alecReservedApprovals,alecSecurityJournalStore;
 function alecSecurityJournal(){
+  if(process.env.ALEC_GUARDIAN_REQUIRED==='1'&&!process.env.ALEC_GUARDIAN_CONFIG)throw Error('guardian_required_configuration_missing');
   return alecSecurityJournalStore??=createSecurityJournal({root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-security-audit-v1'),rotation:true,guardian:process.env.ALEC_GUARDIAN_CONFIG?readGuardianClient(process.env.ALEC_GUARDIAN_CONFIG):null});
 }
 function alecSecurityAvailable(){try{return alecSecurityJournal().status().available===true;}catch{return false;}}

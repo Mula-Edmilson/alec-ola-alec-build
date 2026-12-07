@@ -32,11 +32,12 @@ function append(file,value,flag){
 }
 // Provisioning is deliberately a separate, exclusive engineering/admin action.
 // Never auto-bootstrap an absent authority ledger during runtime.
-export function initializeGuardian({file,id,privateKey}){
+export function initializeGuardian({file,id,privateKey,baseline={count:0,head:ZERO}}){
  if(!isAbsolute(file)||!UUID.test(id))throw Error('guardian_provision_invalid');
  const key=createPrivateKey(privateKey);
  if(key.asymmetricKeyType!=='ed25519')throw Error('guardian_key_type');
- append(file,signed({version:1,id,count:0,head:ZERO,previous:ZERO,nonce:randomUUID()},key),'wx');
+ if(!exact(baseline,['count','head'])||!Number.isSafeInteger(baseline.count)||baseline.count<0||!SHA.test(baseline.head)||(baseline.count===0)!==(baseline.head===ZERO))throw Error('guardian_baseline_invalid');
+ append(file,signed({version:1,id,count:baseline.count,head:baseline.head,previous:ZERO,nonce:randomUUID()},key),'wx');
 }
 export function createGuardianAuthority({file,id,privateKey,requestKey}){
  if(!isAbsolute(file)||!UUID.test(id))throw Error('guardian_configuration');
@@ -51,11 +52,11 @@ export function createGuardianAuthority({file,id,privateKey,requestKey}){
    if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size<1||stat.size>MAX)throw Error('guardian_ledger_invalid');
    const raw=readFileSync(file,'utf8');
    if(Buffer.byteLength(raw)!==stat.size||!raw.endsWith('\n'))throw Error('guardian_ledger_truncated');
-   let last=null,count=0;const nonces=new Set();
+   let last=null;const nonces=new Set();
    for(const line of raw.slice(0,-1).split('\n')){
     const b=verifyReceipt(JSON.parse(line),pub);
-    if(b.id!==id||b.count!==count++||b.previous!==(last?.head??ZERO)||nonces.has(b.nonce)||
-      (b.count===0?b.head!==ZERO:b.head===b.previous))throw Error('guardian_chain_invalid');
+    if(b.id!==id||b.previous!==(last?.head??ZERO)||nonces.has(b.nonce)||
+      (last?b.count!==last.count+1||b.head===b.previous:(b.count===0)!==(b.head===ZERO)))throw Error('guardian_chain_invalid');
     nonces.add(b.nonce);last=b;
    }
    if(known&&(known.count!==last.count||known.head!==last.head||known.nonce!==last.nonce))throw Error('guardian_external_change');
