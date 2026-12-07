@@ -26,8 +26,8 @@ const nativeSource = readFileSync(native, 'utf8');
 const agentTest=resolve(root,'test/agents.test.mjs');
 const agentTestSource=readFileSync(agentTest,'utf8');
 writeFileSync(agentTest,replaceOnce(agentTestSource,
-  "  await tick();\n  assert.equal(mgr.get(b.id).state, 'stopped');\n  assert.equal(lastOf('gone').agent.id, b.id);",
-  "  await until(() => lastOf('gone')?.agent.id === b.id);\n  assert.equal(mgr.get(b.id).state, 'stopped');\n  assert.equal(lastOf('gone').agent.id, b.id);"));
+  "  assert.equal(lastOf('gone').agent.id, b.id);",
+  "  await until(() => lastOf('gone')?.agent.id === b.id);\n  assert.equal(lastOf('gone').agent.id, b.id);"));
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +
