@@ -20,3 +20,8 @@ Adicionada pipeline independente de instalação limpa que reutiliza exactamente
 ## Instalação limpa independente — aprovada
 
 [Run 47900808750](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47900808750), job 146915213895: digest ZIP conferido, installer SHA-256 e recibo fixados, instalação em Windows limpo, PE x64 1.0.0 e self-tests nativos aprovados. [Evidência 16097220583](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47900808750/artifacts/16097220583). Isto aplica-se ao binário 5aa500a; qualquer alteração de runtime exige novo candidato e repetição dos gates. Sem assinatura ou publicação.
+
+
+## Candidato consolidado 843f726
+
+[Integration](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47904832644) e [Windows Build](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47904832740) aprovados. Os onze novos testes de manutenção persistente, grants reservados e MCP passaram nos logs. Integration: 248/249, 0 falhas e 1 skip. Desktop: 222/225 resultados Node, 0 falhas e 3 skips; não somar testes repetidos. PE instalado 1.0.0, migração e reinício e Guardian/MCP confirmados. [Artefacto interno](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47904832740/artifacts/16099154435), installer 100906079 bytes, SHA-256 5cc23d25092f51b933ec4a47b79101bfdfd151f56ce6b3753796557829d66d57, ZIP digest 340d9587c3d1b96114aabf34cd7620570ee7abd6deebbc379d16eab537a83ad6. Refixada pipeline de instalação limpa para verificar estes bytes exactos, sem recompilação. A aprovação 47900808750 permanece histórica e não certifica estes bytes. Sem assinatura/publicação. CI de instalação limpa pendente.

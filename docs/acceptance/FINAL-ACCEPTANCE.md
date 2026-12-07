@@ -61,3 +61,8 @@ Ambos workflows aprovados; versão real do EXE instalada e preservação de perf
 
 
 Instalação limpa independente de 5aa500a aprovada (47900808750). Nova revisão de engenharia altera o runtime de manutenção para orçamento persistente e auditoria por tentativa, portanto exige nova compilação e nova prova do instalador exacto. Mantêm-se os critérios e bloqueios anteriores; sem release.
+
+
+## Validação cumulativa 843f726
+
+248 PASS, 0 FAIL, 1 SKIP em Integration (47904832644). 222 PASS, 0 FAIL, 3 SKIP em resultados Node do Windows Candidate (47904832740). Os onze testes novos foram aprovados; sandbox real da revisão 9ec3a69 aprovada (47903805289). Nenhuma falha atribuída aos workflows intermédios cancelados. Testes reais demonstram manutenção restrita persistente, expiração/revogação de grant e revogação MCP independente antes de inicialização HTTP. Instalador 1.0.0 confirmado e preservação de perfil/reinício. Bench HTTP 12 amostras: baseline 1.1995 ms mediana / 2.4817 p95; resposta auditada 24.3995 / 48.4010; durável 49.8218 / 78.8947. Melhoria observada face ao run anterior, sem equivalência ao gate físico de 10%. Mantêm-se lacunas de engenharia (mediação universal, evolução/reparação geral, proactividade geral), GitHub autenticado e ensaios externos/físicos. Não alterar os 19 critérios. Fase 06 aberta; instalação limpa do candidato novo pendente; assinatura e publicação não executadas.

@@ -415,3 +415,6 @@ TK-02 continuação: revalidação de grants reservados antes e após efeitos as
 
 
 Continuação TK-02: fronteira MCP revalidada antes de transporte e cada pedido explícito, revogação independente durante obtenção de credencial não envia inicialização HTTP; marker e materialização de startup previnem reactivação por desaparecimento de store, escritores cooperativos serializados. Três regressões. Integration workflow_dispatch disponível como alternativa ao push. Revisões 9ec3a69 e 711c5ff sem runs listados no momento da consulta; esta revisão cumulativa requer CI real. Sem release.
+
+
+Validação cumulativa de 9ec3a69/711c5ff/843f726 aprovada nos dois workflows do SHA final. Onze regressões novas passaram, Integration 248 PASS/0 FAIL/1 skip, Desktop instalado 1.0.0 e Guardian/MCP confirmados. Refixada pipeline de instalação limpa para o artefacto 16099154435, sem alterar runtime. Critérios de certificação integral ainda abertos; sem assinatura ou release.

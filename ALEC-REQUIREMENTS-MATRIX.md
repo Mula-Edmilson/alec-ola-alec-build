@@ -171,3 +171,6 @@ Revisão correctiva operacional: [falha inicial](https://github.com/Mula-Edmilso
 
 
 TK-02: continuidade de grants e revalidação de autorização após recibo submetidas. Registo herdado rejeita duplicados e nomes reservados ao catálogo cognitivo; funções capturadas. Cobertura adicional do painel/Bridge, mantendo restrições e stop. CI pendente. Continuam caminhos upstream/Remote externos e prova física a certificar; TK-02 permanece parcial.
+
+
+Revisão 843f726: onze regressões de orçamento persistente, grant reservado e MCP aprovadas na CI cumulativa; prova de sandbox 9ec3a69 aprovada. Melhoria incremental TK-02 e Fases 04–05 no âmbito restrito; sem encerramento universal ou de evolução geral. Gates físicos e externos mantidos. Nova instalação limpa pendente. Ver docs/acceptance/FINAL-ACCEPTANCE.md.
