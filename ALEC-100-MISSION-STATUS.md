@@ -285,3 +285,8 @@ fc606c0: protocolo Guardian passou os três testes iniciais; contas criadas mas 
 ## Engineering Completion — migração e política nativa Guardian
 
 Base ae191f8 integração aprovada, incluindo separação ACL real e processo Guardian real. Inspecção offline estrita do histórico local, incluindo segmentos rodados e respectivos HMAC/continuidade, produz baseline assinável sem reescrever registos; autoridade permite genesis importado apenas no provisionamento exclusivo, nunca via rede. Host Rust consulta HKLM SOFTWARE\\ALEC\\Guardian (vista 64 bits), remove parâmetros Guardian herdados e fornece configuração obrigatória quando provisionada; chave existente com valor inválido/ausente impede arranque. Dois testes novos. Ainda falta instalar serviço e ACL de produção, prova de migração rodada e teste de downgrade no host instalado. Legado não retroactivamente certificado. CI pendente; sem release.
+
+
+## Engineering Completion — candidato de serviço Windows Guardian
+
+Adicionado host SCM C# fixo, conta virtual NT SERVICE\\ALECGuardian, provisionamento explícito elevado com manifesto SHA-256 fornecido por engenharia, ACL de Program Files/admin, chave privada separada, ledger gravável apenas pelo Guardian/admin, configuração cliente read-only ao agente standard. Verificação assinada do baseline antes de activar HKLM Registry64 e arranque automático. Migração invoca inspecção offline; novo modo recusa histórico existente. Não executado no PC pessoal, nem integrado automaticamente no instalador; requer CI real de serviço/ACL/registry, assinatura da cadeia de fornecimento, política contra downgrade por administrador fora do threat model, migração rodada e medição de latência. CI anterior do protocolo e ACL aprovadas, nova revisão pendente. Sem release.

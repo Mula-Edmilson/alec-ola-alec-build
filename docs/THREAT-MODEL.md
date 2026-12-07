@@ -123,3 +123,8 @@ Correcção da prova Windows: após a descrição da conta corrigida, lançament
 ### Engineering Completion — migração e política Windows protegida
 
 O administrador pode adoptar um baseline somente por inicialização exclusiva offline após verificar toda cadeia local e HMAC de rotação; não há operação de importação no protocolo HTTP. A inspecção usa lock e não reescreve histórico, recusa divergências. O histórico legado não ganha prova retroactiva independente. O host nativo remove configuração herdada e consulta HKLM (vista 64 bits) para activar Guardian; chave existente inválida bloqueia arranque. Chave ausente ainda permite modo legado, pelo que o provisionamento administrativo protegido, instalação do serviço, proibição de remoção por conta standard e ensaio E2E continuam obrigatórios. CI pendente.
+
+
+### Engineering Completion — candidato SCM Guardian
+
+Provisionamento separado e explícito, nunca pelo modelo. Executável SCM fixo inicia Node/servidor a partir de Program Files protegido sob conta virtual específica, não aceita argumentos de execução do cliente. ACL de raiz admin/Guardian/agent RX, privada sem agent, ledger Modify apenas Guardian e administradores; cliente read-only. HKLM só criado após atestação assinada do baseline. O manifesto exige verificação independente pelo administrador; não substitui assinatura de engenharia. Falhas conservam evidências e não removem a política. Requer ensaio real de instalação, token, ACL e downgrade e integração assinada; não constitui certificação TK-03/TK-04. O processo filho é encerrado no stop normal, falhas abruptas ainda requerem prova de Job Object. Nenhuma release.
