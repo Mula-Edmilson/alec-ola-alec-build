@@ -338,3 +338,8 @@ CI a747d46 detectou colisão lexical do identificador old entre benchmark e fixt
 ## Engineering Completion — primitive de migração cifrada
 
 Fonte valida histórico DPAPI e sela chave de rotação em RSA-OAEP-SHA256 com desafio RSA-3072 vinculado a root, nonce, count e head; administrador revalida integralmente história em memória, sem chave em claro em disco. Teste Windows de DPAPI real e adulteração de challenge/histórico. Esta revisão contém a primitive, ainda não fluxo de provisionamento entre identidades nem prova E2E. CI pendente. Sem release.
+
+
+## Engineering Completion — fluxo administrativo de migração cifrada
+
+Provisioner aceita MigrationCredential explícita da conta standard original. Processo fonte usa recursos protegidos, credencial via ProcessStartInfo/SecureString, challenge RSA temporário admin-owned e saída cifrada em pasta própria. Administrador revalida história, consome chave privada de transferência e não altera registos antigos. Em falha conserva ciphertext e evidências, elimina chave temporária protegida. Ainda falta prova instalada de duas identidades com histórico rodado. Sem release; CI pendente.

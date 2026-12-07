@@ -149,3 +149,6 @@ O handler Python gerado é envolvido antes do dispatch (incluindo variante Tails
 
 
 Guardian performance: cache apenas após verificação integral de assinaturas, condicionada a SHA-256 do conteúdo integral do ledger a cada pedido. Alteração de qualquer byte externo bloqueia. A comunicação síncrona usa worker isolado com resposta limitada e timeout, sem retries de resultado incerto. O serviço e o diário mantêm a persistência e autenticação existentes. Benchmark real comparativo na CI, não garantia de latência de produção. O custo de leitura dos arquivos e fsync continua. CI pendente.
+
+
+Migração cifrada integrada no provisioner administrativo: credencial original explícita e identidade distinta, processo fonte fixo em Program Files, challenge RSA-3072, OAEP ligado a nonce/root/head/count; administrador revalida todo histórico e elimina chave privada temporária. Nenhuma chave DPAPI em claro escrita em disco. A conta original continua parte do trust model do legado; a nova âncora não certifica retroactivamente eventos anteriores. Requer ensaio instalado entre contas e recuperação após interrupção. CI pendente.

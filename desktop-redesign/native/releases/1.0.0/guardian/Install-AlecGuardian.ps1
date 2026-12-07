@@ -8,6 +8,7 @@ param(
  [Parameter(Mandatory)][string]$AgentSid,
  [Parameter(Mandatory)][string]$JournalRoot,
  [Parameter(Mandatory,ParameterSetName='Legacy')][switch]$MigrateExisting,
+ [Parameter(ParameterSetName='Legacy')][pscredential]$MigrationCredential,
  [Parameter(Mandatory,ParameterSetName='New')][switch]$NewInstallation,
  [Parameter(Mandatory)][switch]$ConfirmProvision
 )
@@ -19,6 +20,7 @@ $agent=[Security.Principal.SecurityIdentifier]::new($AgentSid)
 if(!$agent.IsAccountSid()){throw 'Specific account SID required'}
 if($agent.Value -eq 'S-1-5-18' -or $agent.Value -eq 'S-1-5-19' -or $agent.Value -eq 'S-1-5-20'){throw 'System identity cannot be the agent'}
 $agentAccount=Get-LocalUser -SID $agent -ErrorAction Stop
+if($MigrationCredential -and $MigrationCredential.UserName -notin @($agentAccount.Name,('.\'+$agentAccount.Name),($env:COMPUTERNAME+'\'+$agentAccount.Name))){throw 'Migration credential must belong to the original standard agent account'}
 $admins=Get-LocalGroup -SID 'S-1-5-32-544'
 if(Get-LocalGroupMember -Group $admins | Where-Object SID -eq $agent){throw 'Guardian isolation requires a standard agent account'}
 if(![IO.Path]::IsPathFullyQualified($JournalRoot)){throw 'Absolute journal path required'}
@@ -86,8 +88,28 @@ try{
  $node=Join-Path $root 'roamies-node.exe'
  $init=Join-Path $root 'Initialize-Guardian.mjs'
  $mode=if($MigrateExisting){'--legacy'}else{'--new'}
- # A rotated legacy DPAPI key must be opened under the original account.
+ # Rotated DPAPI history requires the original account. A separate admin
+ # may explicitly supply that account's credential for a one-time seal.
  $env:NODE_OPTIONS=$null;$env:NODE_PATH=$null
+ if($MigrationCredential){
+  $receiptDir=Join-Path $root 'migration-receipt'
+  New-Item -ItemType Directory -Path $receiptDir | Out-Null
+  Set-ProtectedDirectory $receiptDir ($ownerRules+@(@{Sid=$agent;Rights='Modify'}))
+  & $node $init --migration-challenge $JournalRoot
+  if($LASTEXITCODE -ne 0){throw 'Guardian migration challenge failed'}
+  $info=[Diagnostics.ProcessStartInfo]::new()
+  $info.FileName=$node
+  $info.ArgumentList.Add($init);$info.ArgumentList.Add('--migration-seal');$info.ArgumentList.Add($JournalRoot)
+  $info.WorkingDirectory=$root
+  $info.UseShellExecute=$false;$info.UserName=$agentAccount.Name;$info.Domain=$env:COMPUTERNAME
+  $info.Password=$MigrationCredential.Password;$info.LoadUserProfile=$true
+  $probe=[Diagnostics.Process]::Start($info)
+  try{
+   if(!$probe.WaitForExit(120000)){ $probe.Kill();throw 'Guardian source migration timed out' }
+   if($probe.ExitCode -ne 0){throw 'Original identity could not validate and seal history'}
+  }finally{$probe.Dispose()}
+  $mode='--legacy-sealed'
+ }
  & $node $init $mode $JournalRoot
  if($LASTEXITCODE -ne 0){throw 'Guardian baseline provisioning failed'}
  Start-Service -Name ALECGuardian
@@ -106,6 +128,10 @@ try{
  Write-Output 'PASS: Guardian provisioned; protected machine policy active'
 }catch{
  if($created){Stop-Service -Name ALECGuardian -ErrorAction SilentlyContinue}
+ # Remove a one-time decryption key even if the source process failed.
+ # This path is protected by the provisioning ACL, never source-writable.
+ $temporary=Join-Path $root 'private\migration-transfer.pem'
+ if(Test-Path -LiteralPath $temporary){Remove-Item -LiteralPath $temporary -Force}
  # Preserve partial state and any policy for authorised incident review.
  # Never delete, reset or overwrite the anchor automatically.
  throw

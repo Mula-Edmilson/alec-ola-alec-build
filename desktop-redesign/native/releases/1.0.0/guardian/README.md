@@ -11,9 +11,13 @@ management, .NET Framework x64 C# compiler, a distinct standard local
 agent account, trusted engineering source and Node executable, independently
 verified SHA-256 manifest of the seven exact files listed in the script.
 An administrator must stop ALEC and all journal writers before migration.
-The script must run under the original journal account if its rotated
-DPAPI key must be opened; if this cannot be arranged safely, migration
-is blocked rather than reset. Never run with user-writable unreviewed
+For migration between distinct accounts, an administrator can explicitly provide
+`-MigrationCredential` for the original standard account. A protected challenge
+is generated, the source process validates its DPAPI history and seals the
+rotation key using RSA-OAEP-SHA256. The administrator independently revalidates
+the history in memory. The one-time private transfer key is removed and no
+plaintext rotation key is written to disk. Stop all journal writers before this
+operation. If validation fails, migration is blocked rather than reset. Never run with user-writable unreviewed
 source or manifest. No source signing or automatic installer integration
 is claimed. Do not run on the personal PC until acceptance.
 
