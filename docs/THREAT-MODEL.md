@@ -105,3 +105,8 @@ A origem de IPC Bridge e Remote access é marcada por Rust no painel, não por c
 ### Engineering Completion — prova de identidade Windows independente
 
 A CI passa a exigir uma prova real com dois utilizadores Windows standard efémeros. Guardian tem Modify na fixture protegida, agent apenas Read/Execute, proprietário Administrators e herança desactivada; o agent deve falhar escrita, eliminação, criação de substituto e alteração de proprietário. A prova não usa credenciais reais, verifica SIDs efectivos e conteúdo, e remove a fixture e contas no fim. Não prova ainda serviço guardian instalado, canal autenticado ou imutabilidade contra administrador; é pré-requisito para integração de raiz externa e auditoria, não encerramento TK-03/TK-04. CI pendente.
+
+
+### Engineering Completion — protocolo de âncora Guardian
+
+Núcleo sem execução de comandos nem caminhos controlados pelo cliente. Avanço autenticado HMAC com ID/seq/hash anterior/novo hash/nonce, recibo Ed25519 e atestação por desafio fresco. A autoridade escreve ledger append-only sob identidade a provisionar separadamente; nunca inicializa automaticamente ledger ausente. Chave pública deve vir de configuração independente. Um agente com chave de pedido pode propor avanços falsos (não pode assinar ou recuar o ledger); validação integral de eventos, transporte de produção, exclusão de escritores independentes e provisionamento continuam obrigatórios. Testes actuais exercitam ficheiros reais mas transporte em processo, não a fronteira Windows. Não fecha TK-03/TK-04. CI pendente.

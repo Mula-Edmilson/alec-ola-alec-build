@@ -29,7 +29,7 @@ function Invoke-FixedProbe([pscredential]$Credential,[string]$Body,[string]$Rece
 try {
     $guard = New-LocalUser -Name $guardName -Password $guardPassword -Description 'Ephemeral ALEC guardian acceptance identity'
     $created += $guardName
-    $agent = New-LocalUser -Name $agentName -Password $agentPassword -Description 'Ephemeral ALEC unprivileged agent acceptance identity'
+    $agent = New-LocalUser -Name $agentName -Password $agentPassword -Description 'ALEC standard agent CI identity'
     $created += $agentName
     $users = Get-LocalGroup -SID 'S-1-5-32-545'
     $admins = Get-LocalGroup -SID 'S-1-5-32-544'

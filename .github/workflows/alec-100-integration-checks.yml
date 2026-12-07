@@ -39,6 +39,8 @@ jobs:
         run: node --test desktop-redesign/native/releases/1.0.0/alec-security-journal.test.mjs
       - name: Verify mandatory sandbox integrity and exact reserved grants
         run: node --test desktop-redesign/native/releases/1.0.0/alec-evolution-boundary.test.mjs
+      - name: Verify Guardian monotonic signed anchor protocol
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-guardian-anchor.test.mjs
       - name: Prove independent Windows guardian and agent ACL boundary (fixed fixture)
         shell: pwsh
         run: ./desktop-redesign/native/releases/1.0.0/test-independent-trust-identity.ps1

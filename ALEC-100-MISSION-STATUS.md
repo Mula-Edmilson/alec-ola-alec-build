@@ -265,3 +265,8 @@ Base 7369cb2: integração e Windows aprovadas. O host Rust exige painel local p
 ## Engineering Completion — prova de identidade Windows separada
 
 Novo ensaio obrigatório na CI Windows com duas contas standard efémeras distintas, guardian e agent. ACL e proprietário explícitos em fixture isolada; guardian pode acrescentar ao anchor e agent pode ler mas deve falhar escrita, eliminação, criação de substituto e alteração de proprietário/ACL. O ensaio valida SID efectivo e conteúdo final, limpa contas e fixture. Prova de infraestrutura, não serviço de produção: não instala guardian, não integra um protocolo autenticado de checkpoint, não altera conta pessoal nem protege a raiz real. CI pendente. Sem release.
+
+
+## Engineering Completion — correcção CI e núcleo Guardian
+
+7e467e7: journal 26/26, grants/sandbox 5/5; prova Windows interrompida por descrição de conta de 53 caracteres (limite 48). Corrigido apenas texto de provisionamento, mantidas as asserções ACL. Novo módulo Guardian com inicialização exclusiva, ledger assinado Ed25519, autenticação HMAC de pedidos de avanço, sequência monotónica e hash anterior, desafio fresco para atestação, bloqueio perante corrupção e limite. Três testes de armazenamento real e protocolo; transportes ainda injectados em processo, não serviço instalado. A autoridade necessita de identidade Windows protegida e chave inacessível ao agente. Não há integração de produção nem migração de diário existente nesta revisão; CI pendente. Sem release.
