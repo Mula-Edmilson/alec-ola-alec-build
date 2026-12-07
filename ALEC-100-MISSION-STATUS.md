@@ -310,3 +310,8 @@ Novo catálogo fixo de admissão dos IPC herdados já marcados localmente, sem c
 ## Engineering Completion — Guardian no pacote NSIS e migração rodada
 
 Base eaaa425: dois workflows aprovados. Adicionada inclusão de recursos Guardian no instalador NSIS, manifesto SHA-256 de nove ficheiros gerado no build Rust com hash do Node real, verificação dos bytes instalados contra manifesto e checkout. Provisionamento continua explicitamente administrativo, não eleva em silêncio, não activa serviço por defeito. Novo teste Windows migra segmento rodado com DPAPI real, preserva os sete ficheiros existentes, continua sequência e recusa arquivo alterado. Teste na identidade original da fixture, não resolve transferência de DPAPI entre contas; migração de conta standard para administrador distinto ainda bloqueada. CI pendente; sem release.
+
+
+## Engineering Completion — auditoria HTTP managed Remote
+
+Adicionado broker loopback host-owned de sessão, autenticação com token aleatório, esquema limitado e recibo persistente antes de despachar todos os pedidos HTTP parseados pelo handler managed (LAN e Tailscale). O Python não recebe chave Guardian; eventos só guardam método e correlação, sem URL, payload ou token. Registo final após handler, não certifica efeito; falha final bloqueia pedidos seguintes, resposta já transmitida não pode ser retirada. Limites de 32 pendentes e 60 admissões/10s, não garante defesa contra saturação por cliente externo; medir performance e pressão do journal. Testes de broker e servidor Python real fixture, não ZIP externo V16/telefone. CI pendente. Sem release.

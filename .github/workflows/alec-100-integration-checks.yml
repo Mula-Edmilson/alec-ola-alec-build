@@ -38,6 +38,11 @@ jobs:
         run: node --test desktop-redesign/native/releases/1.0.0/alec-precision-evidence.test.mjs
       - name: Verify durable security journal and fail-closed corruption recovery
         run: node --test desktop-redesign/native/releases/1.0.0/alec-security-journal.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify managed Remote HTTP audit and real Python denial before effect
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-bridge-http-audit.test.mjs
       - name: Verify Remote protected roots against real paths and junctions
         run: node --test desktop-redesign/native/releases/1.0.0/alec-bridge-protected-roots.test.mjs
       - name: Verify mandatory sandbox integrity and exact reserved grants

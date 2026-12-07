@@ -182,7 +182,12 @@ source = replaceOnce(source, "  if (m.type === 'menu') onMenu(m.id, m.via).catch
   "  if(!alecAuthorizeBridgeControl(m))return;",
   "  if (m.type === 'menu') onMenu(m.id, m.via).catch((e) => console.error('menu', e));",
 ].join('\n'));
+source = replaceOnce(source, "const alecBridge = createBridgeSupervisor({", "const alecBridge = createBridgeSupervisor({\n  audit:event=>alecSecurityJournal().append(event),");
+source = replaceOnce(source, "function startAlecBridge(settings){", "async function startAlecBridge(settings){\n  const auditGeneration=alecTailnetGeneration;\n  await alecBridge.prepareAudit();\n  if(auditGeneration!==alecTailnetGeneration)throw Error('Bridge start cancelled');");
 source = replaceOnce(source, "const saved=alecBridge.start(valid);", "const saved=alecAuditedBridgeStart(()=>alecBridge.start(valid));");
+source = replaceOnce(source, "startAlecBridge({...settings,bind,tailnet:true});", "await startAlecBridge({...settings,bind,tailnet:true});");
+source = replaceOnce(source, "if(m.type==='alec_bridge_start')startAlecBridge(settings);", "if(m.type==='alec_bridge_start')void startAlecBridge(settings).catch(()=>panelNote('Bridge não iniciado: auditoria indisponível.',true));");
+source = replaceOnce(source, "else try{startAlecBridge(config.alecBridge);}catch(e){panelNote('Bridge não iniciado: '+String(e.message).slice(0,300),true);}", "else void startAlecBridge(config.alecBridge).catch(()=>panelNote('Bridge não iniciado: auditoria indisponível.',true));");
 source = replaceOnce(source, "config.alecRemoteEnabled=settings.ask; saveConfig();", "config.alecRemoteEnabled=settings.ask&&alecSecurityAvailable(); saveConfig();");
 source = replaceOnce(source, "  if(typeof m.type==='string'&&m.type.startsWith('alec_folder_')){", [
   "  if(!alecAuthorizeInheritedPanel(m))return;",

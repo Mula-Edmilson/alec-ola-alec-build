@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
+import {createServer} from 'node:http';
 import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {makePairMatrix,buildPairRunner} from './alec-qr-runtime.mjs';
@@ -140,12 +141,132 @@ export function cleanBridgeSettings(input){
   const model=v=>typeof v==='string'?v.slice(0,240):'';
   return {project,python,bind:input.bind,tailnet:input.tailnet===true,roots,transfer,ask:input.ask===true,screen:input.screen===true,camera:input.camera===true,auto:input.auto===true,visionServer:model(input.visionServer),visionModel:model(input.visionModel),ollamaModel:model(input.ollamaModel)};
 }
-export function createBridgeSupervisor({changed=()=>{},ready=()=>{},closed=()=>{}}={}){
+
+// A bounded host-owned loopback admission channel. The Bridge child receives
+// only a fresh session token, not the Guardian key or journal write authority.
+export function createBridgeHttpAudit({audit,clock=Date.now}){
+ if(typeof audit!=='function')throw Error('bridge_http_audit_required');
+ const methods=new Set(['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS','OTHER']);
+ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+ const pending=new Map();let token=null,active=false,failed=false,recent=[],listening=null;
+ const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:4096},(req,res)=>{
+  const reply=code=>{if(!res.headersSent){res.writeHead(code,{'Connection':'close','Content-Length':'0'});res.end();}};
+  const auth=req.headers.authorization;
+  if(!active||failed||req.method!=='POST'||req.url!=='/v1/bridge-audit'||req.socket.remoteAddress!=='127.0.0.1'||
+    typeof auth!=='string'||!token||auth.length!==token.length||!timingSafeEqual(Buffer.from(auth),Buffer.from(token))){reply(403);req.resume();return;}
+  let size=0,chunks=[];
+  req.on('data',b=>{size+=b.length;if(size>1024){reply(413);req.destroy();}else chunks.push(b);});
+  req.on('end',()=>{
+   if(size>1024||res.headersSent)return;
+   let x;try{x=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{reply(400);return;}
+   if(!x||typeof x!=='object'||!uuid.test(x.id)||!methods.has(x.method)){reply(400);return;}
+   const now=clock();
+   if(x.phase==='start'&&Object.keys(x).sort().join(',')==='id,method,phase'){
+    recent=recent.filter(t=>now-t<10000);
+    if(pending.size>=32||recent.length>=60||pending.has(x.id)){reply(429);return;}
+    try{
+     audit({action:'bridge_http',resource:x.method,correlation:x.id,outcome:'started'});
+     pending.set(x.id,{method:x.method});recent.push(now);reply(200);
+    }catch{failed=true;reply(503);}
+   }else if(x.phase==='finish'&&Object.keys(x).sort().join(',')==='id,method,phase,status'&&Number.isInteger(x.status)&&x.status>=0&&x.status<=599){
+    const prior=pending.get(x.id);
+    if(!prior||prior.method!==x.method){reply(403);return;}
+    pending.delete(x.id);
+    try{
+     audit({action:'bridge_http',resource:x.method,correlation:x.id,outcome:x.status>=200&&x.status<500?'recorded':'failed_or_uncertain'});
+     reply(200);
+    }catch{failed=true;reply(503);}
+   }else reply(400);
+  });
+  req.on('error',()=>reply(400));
+ });
+ server.maxConnections=40;
+ server.on('error',()=>{failed=true;});
+ function prepare(){
+  if(server.listening)return Promise.resolve();
+  if(!listening)listening=new Promise((resolve,reject)=>{
+   server.once('error',reject);
+   server.listen(0,'127.0.0.1',()=>{server.removeListener('error',reject);server.unref();resolve();});
+  });
+  return listening;
+ }
+ function begin(){
+  if(!server.listening||failed||active)throw Error('bridge_http_audit_unavailable');
+  token=randomBytes(32).toString('hex');active=true;recent=[];
+  return {ALEC_HTTP_AUDIT_PORT:String(server.address().port),ALEC_HTTP_AUDIT_TOKEN:token};
+ }
+ function end(){
+  active=false;token=null;
+  for(const [id,x] of pending){
+   try{audit({action:'bridge_http',resource:x.method,correlation:id,outcome:'failed_or_uncertain'});}catch{failed=true;}
+  }
+  pending.clear();
+ }
+ function dispose(){end();server.close();}
+ return Object.freeze({prepare,begin,end,dispose});
+}
+export const HTTP_AUDIT_PY=String.raw`
+import http.client, uuid
+def alec_audited_handler(base):
+    port=int(os.environ.pop('ALEC_HTTP_AUDIT_PORT'))
+    token=os.environ.pop('ALEC_HTTP_AUDIT_TOKEN')
+    def record(payload):
+        data=json.dumps(payload).encode('utf-8')
+        conn=http.client.HTTPConnection('127.0.0.1',port,timeout=10)
+        try:
+            conn.request('POST','/v1/bridge-audit',data,{'Authorization':token,'Content-Type':'application/json'})
+            response=conn.getresponse()
+            response.read(1024)
+            if response.status!=200:raise OSError('Audit admission denied')
+        finally:conn.close()
+    class Audited(base):
+        def parse_request(self):
+            if not super().parse_request():return False
+            method=self.command if self.command in ('GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS') else 'OTHER'
+            identifier=str(uuid.uuid4())
+            try:record({'phase':'start','id':identifier,'method':method})
+            except Exception:
+                self.close_connection=True
+                self.send_error(503,'Audit unavailable')
+                return False
+            self._alec_audit_id=identifier
+            self._alec_audit_method=method
+            return True
+        def send_response(self,code,message=None):
+            if getattr(self,'_alec_audit_id',None) and code>=200:self._alec_audit_status=code
+            return super().send_response(code,message)
+        def handle_one_request(self):
+            self._alec_audit_id=None
+            self._alec_audit_status=0
+            try:return super().handle_one_request()
+            except BaseException:
+                self._alec_audit_status=0
+                raise
+            finally:
+                if self._alec_audit_id:
+                    try:record({'phase':'finish','id':self._alec_audit_id,'method':self._alec_audit_method,'status':self._alec_audit_status})
+                    except Exception:self.close_connection=True
+    return Audited
+`;
+export function buildAuditedBridgeRunner(runner){
+ const anchor='with server.ThreadingHTTPServer((bind,server.PORT),';
+ if(runner.split(anchor).length!==2)throw Error('Audited Bridge handler integration changed');
+ const patched=runner.replace(anchor+'server.Handler) as srv:',HTTP_AUDIT_PY+'\nwith server.ThreadingHTTPServer((bind,server.PORT),alec_audited_handler(server.Handler)) as srv:');
+ if(patched!==runner)return patched;
+ const tailnet=runner.replace(anchor+'handler) as srv:',HTTP_AUDIT_PY+'\nwith server.ThreadingHTTPServer((bind,server.PORT),alec_audited_handler(handler)) as srv:');
+ if(tailnet===runner)throw Error('Audited Bridge handler integration missing');
+ return tailnet;
+}
+
+export function createBridgeSupervisor({changed=()=>{},ready=()=>{},closed=()=>{},audit=null}={}){
+  const httpAudit=audit?createBridgeHttpAudit({audit}):null;
+  const prepareAudit=()=>httpAudit?httpAudit.prepare():Promise.resolve();
   let child=null,timer=null,qrTimer=null,info={phase:'stopped'},started=null;
   const emit=(next)=>{info=next;changed();};
   function renewPairing(){if(child&&info.phase==='running'&&started?.tailnet)child.stdin.write('rotate\n');}
   function revokeDevices(){if(child&&info.phase==='running'&&started?.tailnet)child.stdin.write('revoke-all\n');}
   function stop(){
+    httpAudit?.end();
     if(!child)return;
     clearTimeout(timer);clearTimeout(qrTimer); const c=child;
     emit({phase:'stopping'});
@@ -162,9 +283,16 @@ export function createBridgeSupervisor({changed=()=>{},ready=()=>{},closed=()=>{
     const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'alec-v16-'));
     let dir;
     try{dir=path.join(copyAuditedBridge(settings.project,path.join(scratch,'source')),'bridge');}catch(e){fs.rmSync(scratch,{recursive:true,force:true});throw e;}
-    const args=[...(/^py\.exe$/i.test(path.basename(settings.python))?['-3']:[]),'-I','-B','-u','-c',settings.tailnet?buildPairRunner(RUNNER):RUNNER,dir];
+    let runner=settings.tailnet?buildPairRunner(RUNNER):RUNNER;
+    try{
+     if(httpAudit){
+      runner=buildAuditedBridgeRunner(runner);
+      Object.assign(env,httpAudit.begin());
+     }
+    }catch(e){fs.rmSync(scratch,{recursive:true,force:true});throw e;}
+    const args=[...(/^py\.exe$/i.test(path.basename(settings.python))?['-3']:[]),'-I','-B','-u','-c',runner,dir];
     let c;
-    try{c=spawn(settings.python,args,{env,cwd:os.homedir(),windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});}catch(e){fs.rmSync(scratch,{recursive:true,force:true});throw e;}
+    try{c=spawn(settings.python,args,{env,cwd:os.homedir(),windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});}catch(e){httpAudit?.end();fs.rmSync(scratch,{recursive:true,force:true});throw e;}
     child=c;started=settings;emit({phase:'starting'});
     let buf='',failure=null;
     c.stdin.on('error',()=>{});
@@ -205,11 +333,11 @@ export function createBridgeSupervisor({changed=()=>{},ready=()=>{},closed=()=>{
     c.once('error',()=>{failure='Não foi possível iniciar Python.';});
     c.once('close',code=>{
       if(child!==c)return;
-      clearTimeout(timer);clearTimeout(qrTimer);child=null;started=null;try{fs.rmSync(scratch,{recursive:true,force:true});}catch{}closed();
+      httpAudit?.end();clearTimeout(timer);clearTimeout(qrTimer);child=null;started=null;try{fs.rmSync(scratch,{recursive:true,force:true});}catch{}closed();
       emit(failure?{phase:'error',error:failure}:info.phase==='stopping'?{phase:'stopped'}:{phase:'error',error:'Bridge terminou ('+String(code)+'). Verifique a porta 8765, Python e pastas.'});
     });
     timer=setTimeout(()=>{if(child===c&&info.phase==='starting'){failure='Tempo limite no arranque. Confirme Python e porta 8765.';c.kill();}},20000);timer.unref();
     return settings;
   }
-  return {start,stop,renewPairing,revokeDevices,snapshot:()=>({...info,interfaces:interfaces(),defaults:{project:bundledProject(),python:pythonDefault()}}),settings:()=>started};
+  return {start,stop,prepareAudit,renewPairing,revokeDevices,snapshot:()=>({...info,interfaces:interfaces(),defaults:{project:bundledProject(),python:pythonDefault()}}),settings:()=>started};
 }

@@ -141,3 +141,8 @@ Catálogo fechado de admissão das operações IPC herdadas atestadas pelo host,
 ### Engineering Completion — distribuição e migração rodada
 
 Pacote NSIS inclui provisioner Guardian e manifesto gerado com hash do Node e recursos de engenharia. CI verifica todos os bytes instalados; manifesto local não é assinatura externa e deve ser verificado por administrador antes do provisionamento. Não há elevação automática. Teste de migração de arquivo rodado utiliza DPAPI CurrentUser real na conta original e valida preservação de bytes e continuidade; transferência para administrador de identidade distinta ainda exige fluxo autenticado de migração, sem exportar chave em claro. CI pendente.
+
+
+### Engineering Completion — HTTP managed Remote
+
+O handler Python gerado é envolvido antes do dispatch (incluindo variante Tailscale); autentica-se ao broker loopback host por token de sessão, pede registo antes de executar e envia resultado HTTP limitado após handler. Sem tokens, caminhos ou corpos no journal. A política original de autenticação do Bridge continua obrigatória; a admissão não significa autorização do utilizador nem confirmação de efeito. Falha de conclusão pode ocorrer depois da resposta, e bloqueia futuros despachos. Limites de admissão reduzem mas não eliminam saturação e impactam polling/latência; prova E2E do ZIP V16 e telefone e medição real continuam necessárias. CI pendente.
