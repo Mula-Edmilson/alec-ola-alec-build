@@ -55,6 +55,6 @@ try{
 }finally{
  await client.close().catch(()=>{});
  if(app.pid&&app.exitCode===null)try{execFileSync('taskkill.exe',['/PID',String(app.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}catch{}
- // Restart only the disposable service installed by the surrounding fixture.
- try{execFileSync('sc.exe',['start','ALECGuardian'],{stdio:'ignore',windowsHide:true});}catch{}
+ // Leave service lifecycle to the enclosing fixture. On success it is
+ // already stopped; do not race its cleanup with an asynchronous SCM start.
 }

@@ -78,8 +78,20 @@ test('measure real Python HTTP baseline versus Guardian-backed durable audit',as
  }
  const [port]=await start(process.execPath,[fileURLToPath(new URL('./alec-guardian-server.mjs',import.meta.url)),config],process.env,/^GUARDIAN_READY (\d+)\r?$/m);
  const guardian=createGuardianClient({id,publicKey,requestKey,transport:createLoopbackGuardianTransport(port)});
- const journal=createSecurityJournal({root:join(root,'audit'),guardian});let completed=0;
- const broker=createBridgeHttpAudit({audit:e=>{journal.append(e);if(e.outcome==='recorded')completed++;}});t.after(()=>broker.dispose());
+ // Profile actual synchronous work without changing the journal or authority.
+ // The local residual includes full validation, file IO, crypto and locking;
+ // advance includes the Guardian's durable append, not just transport.
+ const eventTimings=[];let activeTiming=null;
+ const measuredGuardian={
+  state(){const at=performance.now();try{return guardian.state();}finally{if(activeTiming)activeTiming.attestMs+=performance.now()-at;}},
+  advance(input){const at=performance.now();try{return guardian.advance(input);}finally{if(activeTiming)activeTiming.advanceMs+=performance.now()-at;}}
+ };
+ const journal=createSecurityJournal({root:join(root,'audit'),guardian:measuredGuardian});let completed=0;
+ const broker=createBridgeHttpAudit({audit:e=>{
+  const timing={outcome:e.outcome,attestMs:0,advanceMs:0},at=performance.now();activeTiming=timing;
+  try{journal.append(e);timing.totalMs=performance.now()-at;timing.localMs=Math.max(0,timing.totalMs-timing.attestMs-timing.advanceMs);eventTimings.push(timing);if(e.outcome==='recorded')completed++;}
+  finally{activeTiming=null;}
+ }});t.after(()=>broker.dispose());
  await broker.prepare();const env=broker.begin();
  const code='import os,json,threading\nfrom http.server import ThreadingHTTPServer,BaseHTTPRequestHandler\n'+HTTP_AUDIT_PY+'\nclass Handler(BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200);self.send_header("Content-Length","0");self.end_headers()\na=ThreadingHTTPServer(("127.0.0.1",0),Handler)\nb=ThreadingHTTPServer(("127.0.0.1",0),alec_audited_handler(Handler))\nthreading.Thread(target=a.serve_forever,daemon=True).start()\nprint(str(a.server_address[1])+" "+str(b.server_address[1]),flush=True)\nb.serve_forever()\n';
  const [baselinePort,auditedPort]=await start(process.env.ALEC_TEST_PYTHON||'python',['-I','-u','-c',code],{...process.env,...env},/^(\d+) (\d+)\r?$/m);
@@ -96,6 +108,14 @@ test('measure real Python HTTP baseline versus Guardian-backed durable audit',as
  const report={samples:12,baseline:stats(baseline),auditedResponse:stats(visible),auditedDurable:stats(durable)};
  report.relativeMedianOverhead=(report.auditedResponse.medianMs/report.baseline.medianMs-1)*100;
  console.log('REMOTE_HTTP_BENCHMARK '+JSON.stringify(report));
+ assert.equal(eventTimings.length,26);
+ const phases={};
+ for(const outcome of ['started','recorded']){
+  const events=eventTimings.filter(x=>x.outcome===outcome).slice(1);
+  assert.equal(events.length,12);
+  phases[outcome]=Object.fromEntries(['totalMs','localMs','attestMs','advanceMs'].map(key=>[key,stats(events.map(x=>x[key]))]));
+ }
+ console.log('REMOTE_HTTP_AUDIT_BREAKDOWN '+JSON.stringify({samplesPerPhase:12,phases}));
  assert.equal(guardian.state().count,26);
  assert.equal(journal.status().count,26);
 });

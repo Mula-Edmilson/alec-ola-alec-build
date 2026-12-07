@@ -248,10 +248,32 @@ console.log('PASS: installed Guardian preserved imported baseline and new anchor
  if($child -and !$child.HasExited){$child.Kill();$child.WaitForExit(5000)|Out-Null}
  if($child){$child.Dispose()}
  # Only this dedicated CI runner passed the no-existing-installation guard above.
- if(Get-Service ALECGuardian -ErrorAction SilentlyContinue){
-  Stop-Service ALECGuardian -ErrorAction Stop
+ $service=Get-Service ALECGuardian -ErrorAction SilentlyContinue
+ if($service){
+  # On the success path the runtime probe has already stopped the service.
+  # On earlier failure handle transitional SCM states without ignoring errors.
+  $deadline=[DateTime]::UtcNow.AddSeconds(40)
+  while($true){
+   $service.Refresh()
+   if($service.Status -eq [ServiceProcess.ServiceControllerStatus]::Stopped){break}
+   if([DateTime]::UtcNow -ge $deadline){throw 'Guardian cleanup: service did not stop'}
+   if($service.Status -in @([ServiceProcess.ServiceControllerStatus]::StartPending,[ServiceProcess.ServiceControllerStatus]::StopPending,[ServiceProcess.ServiceControllerStatus]::ContinuePending,[ServiceProcess.ServiceControllerStatus]::PausePending)){
+    Start-Sleep -Milliseconds 250;continue
+   }
+   Stop-Service -InputObject $service -ErrorAction Stop
+   $service.WaitForStatus([ServiceProcess.ServiceControllerStatus]::Stopped,[TimeSpan]::FromSeconds(30))
+  }
+  $service.Dispose()
   & sc.exe delete ALECGuardian | Out-Null
   if($LASTEXITCODE -ne 0){throw 'CI service cleanup failed'}
+  # Confirm SCM removal before deleting any of its protected files.
+  $deadline=[DateTime]::UtcNow.AddSeconds(30)
+  while($null -ne ($remaining=Get-Service ALECGuardian -ErrorAction SilentlyContinue)){
+   $remaining.Dispose()
+   if([DateTime]::UtcNow -ge $deadline){throw 'Guardian cleanup: SCM deletion unconfirmed'}
+   Start-Sleep -Milliseconds 250
+  }
+  Write-Output 'PASS: Guardian CI service stopped and SCM removal confirmed'
  }
  if(Test-Path -LiteralPath $policy){Remove-Item -LiteralPath $policy -Recurse -Force}
  if(Test-Path -LiteralPath $serviceRoot){Remove-Item -LiteralPath $serviceRoot -Recurse -Force}
