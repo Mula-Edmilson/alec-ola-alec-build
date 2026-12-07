@@ -6,7 +6,7 @@ import { createApprovedMcpClient, validateApprovedMcpProfile } from './alec-mcp-
 const MAX_PROFILES = 8;
 const MAX_FILE_BYTES = 32_768;
 
-export function createMcpGateway({ file, startupProfile, getBearer, credentialStore, audit = () => {} }) {
+export function createMcpGateway({ file, startupProfile, getBearer, credentialStore, audit = () => {}, auditInvocation = () => {}, authorizeInvocation = () => true }) {
   const startup = startupProfile && validateApprovedMcpProfile(startupProfile);
   const clients = new Map();
   const diagnostics = new Map();
@@ -72,13 +72,24 @@ export function createMcpGateway({ file, startupProfile, getBearer, credentialSt
       clients.set(id, entry);
     }
     const combined = signal ? AbortSignal.any([signal, entry.controller.signal]) : entry.controller.signal;
-    try {
-      const result = await operation(entry.client, combined);
+    const correlation=randomUUID();
+    const recordEvent=outcome=>auditInvocation({action:'mcp_outbound',resource:id+':'+action,correlation,outcome});
+    const gate=()=>{
       combined.throwIfAborted();
+      if(authorizeInvocation()!==true)throw Error('mcp_invocation_not_authorized');
+      const current=list().find(x=>x.enabled&&x.profile.id===id);
+      if(!current||JSON.stringify(current.profile)!==key||clients.get(id)!==entry)throw Error('mcp_server_configuration_changed');
+    };
+    let started=false,recorded=false;
+    try {
+      gate();recordEvent('started');started=true;gate();
+      const result = await operation(entry.client, combined);
+      gate();recordEvent('recorded');recorded=true;
       diagnostics.set(id, { state: 'available', at: new Date().toISOString() });
       audit({ server: id, action, outcome: 'verified' });
       return result;
     } catch (error) {
+      if(started&&!recorded){try{recordEvent('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}}
       const reason = error?.message === 'mcp_credentials_unavailable' ? 'credentials_required' : 'unavailable';
       if (clients.get(id) === entry) diagnostics.set(id, { state: reason, at: new Date().toISOString() });
       audit({ server: id, action, outcome: reason });

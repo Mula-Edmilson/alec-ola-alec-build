@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createApprovedMcpClient, readApprovedMcpProfile } from '../alec-mcp-client.mjs';
 import { createMcpGateway } from '../alec-mcp-gateway.mjs';
+import { createSecurityJournal } from '../alec-security-journal.mjs';
 import { createWindowsMcpCredentialStore } from '../alec-mcp-credential.mjs';
 import { createApprovedGitHubReader } from '../alec-github-reader.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
@@ -303,4 +304,57 @@ test('MCP Gateway revocation during credential lookup aborts the call before any
     await denied;assert.equal(requests,0);
     await assert.rejects(createMcpGateway({file}).discover(profile.id),/mcp_server_not_approved/);
   }finally{release?.();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(root,{recursive:true,force:true});}
+});
+
+
+test('outbound MCP requires durable admission before starting real stdio and withholds results after audit loss',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'alec-mcp-audit-'));
+ try{
+  const profile=await fixtureProfile(root),file=path.join(root,'gateway.json'),auditRoot=path.join(root,'audit');
+  const journal=createSecurityJournal({root:auditRoot});
+  let enabled=true,corrupt=false;
+  const gateway=createMcpGateway({file,authorizeInvocation:()=>enabled,auditInvocation:e=>{
+   if(corrupt&&e.outcome==='recorded')throw Error('fixture completion unavailable');
+   return journal.append(e);
+  }});
+  gateway.save(profile);gateway.setEnabled(profile.id,true);
+  enabled=false;await assert.rejects(gateway.discover(profile.id),/not_authorized/);
+  assert.equal(journal.status().count,0);
+  enabled=true;assert.deepEqual((await gateway.discover(profile.id)).tools,['read_count']);
+  const records=(await readFile(path.join(auditRoot,'events.jsonl'),'utf8')).trimEnd().split('\n').map(JSON.parse);
+  assert.deepEqual(records.map(x=>[x.body.action,x.body.outcome]),[['mcp_outbound','started'],['mcp_outbound','recorded']]);
+  assert.equal(records[0].body.correlation,records[1].body.correlation);
+  corrupt=true;await assert.rejects(gateway.readReceipt(profile.id,'read_count'),/completion unavailable/);
+  const last=(await readFile(path.join(auditRoot,'events.jsonl'),'utf8')).trimEnd().split('\n').map(JSON.parse).at(-1);
+  assert.equal(last.body.outcome,'failed_or_uncertain');
+  corrupt=false;await unlink(path.join(auditRoot,'checkpoint.json'));
+  await assert.rejects(gateway.discover(profile.id),/blocked/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('outbound MCP rechecks persisted enablement after an actual HTTP reply',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'alec-mcp-audit-revoke-'));
+ let gate,entered;const waiting=new Promise(r=>{entered=r;});const blocked=new Promise(r=>{gate=r;});
+ const server=createServer(async(req,res)=>{
+  if(req.method!=='POST'){res.writeHead(405).end();return;}
+  let text='';for await(const part of req)text+=part;const q=JSON.parse(text);
+  if(q.id===undefined){res.writeHead(202).end();return;}
+  let result;
+  if(q.method==='initialize')result={protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1'}};
+  else if(q.method==='tools/list'){entered();await blocked;result={tools:[{name:'read_count',inputSchema:{type:'object'}}]};}
+  else{res.writeHead(400).end();return;}
+  res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+  const file=path.join(root,'gateway.json'),journal=createSecurityJournal({root:path.join(root,'audit')});
+  const g=createMcpGateway({file,auditInvocation:e=>journal.append(e)});
+  g.save({id:'fixture',transport:'http',url:'http://127.0.0.1:'+server.address().port+'/mcp',requiresBearer:false,readTools:['read_count']});g.setEnabled('fixture',true);
+  const running=g.discover('fixture'),denied=assert.rejects(running,/configuration_changed/);
+  await waiting;
+  // Independent gateway writer: no shared AbortController.
+  createMcpGateway({file}).setEnabled('fixture',false);gate();await denied;
+  const rows=(await readFile(path.join(root,'audit','events.jsonl'),'utf8')).trimEnd().split('\n').map(JSON.parse);
+  assert.deepEqual(rows.map(x=>x.body.outcome),['started','failed_or_uncertain']);
+ }finally{gate?.();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(root,{recursive:true,force:true});}
 });

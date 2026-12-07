@@ -7,6 +7,8 @@ function alecMcpGateway(){
     startupProfile:readApprovedMcpProfile(alecMcpProfileAtStartup),
     credentialStore:createWindowsMcpCredentialStore(alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-mcp-credentials')),
     audit:event=>logLine('alec_mcp_gateway',event),
+    auditInvocation:event=>alecSecurityJournal().append(event),
+    authorizeInvocation:()=>!update.installing&&!alecContext.getStore()&&config.allowActions===true,
   });
 }
 function alecMcpPanelData(){

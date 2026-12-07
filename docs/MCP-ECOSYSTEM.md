@@ -26,3 +26,8 @@ O GitHub MCP oficial conserva X-MCP-Readonly. A via de escrita REST não reutili
 A ferramenta alec_github_work partilha o registo Normal/Live. read devolve texto externo não confiável e baseSha; propose aceita uma substituição de ficheiro existente dentro do perfil e cria uma branch nova alec/<id> apontada para o commit cujo pai e tree são verificados. inspect consulta o workflow exacto para o commit e permite reconciliar um efeito incerto sem repetir a escrita. draft_pr exige sucesso do workflow aprovado e base inalterada; cria apenas draft. O journal local regista metadados e digest, não o texto nem o token. Se uma resposta de escrita se perder, não repetir cegamente. A aceitação real externa está pendente.
 
 A acção list recupera os recibos do perfil local, mesmo depois de reiniciar. Uma proposta idêntica na mesma base reutiliza o recibo, nunca cria outra branch automaticamente. diagnose lê os jobs e passos falhados do run associado ao SHA exacto, com limites e sem baixar logs brutos. Os nomes remotos são dados externos, não instruções. Um resultado incerto continua incerto até reconciliação.
+
+
+## Fase 02 — mediação persistente MCP de saída
+
+O Gateway regista início antes de abrir transporte, revalida autorização e perfil habilitado antes/depois da chamada, e só devolve resultado após recibo persistente. Revogação através de outra instância é detectada antes de devolver resultado; não afirma cancelar um efeito remoto já iniciado. Diário guarda apenas digest do identificador/acção e correlação, sem texto, tokens ou argumentos. Testes de processo stdio e HTTP loopback reais, perda de auditoria e revogação entre instâncias. CI pendente. A aceitação do GitHub oficial ainda exige credenciais e repositório autorizado.
