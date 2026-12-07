@@ -49,6 +49,12 @@ try{
  New-Item -ItemType Directory -Path $data | Out-Null
  Set-FixtureAcl $data 'M'
  $journal=Join-Path $data 'journal'
+ if($InstalledDesktop){
+  $profileDir=Join-Path $data 'Roamies\Data'
+  New-Item -ItemType Directory -Force $profileDir | Out-Null
+  Set-Content -LiteralPath (Join-Path $profileDir 'settings.json') '{"onboarded":true,"setupVersion":2,"voice":false,"allowActions":true,"alecRemoteEnabled":false,"seenVersion":"0.1.51"}' -Encoding utf8NoBOM
+  $journal=Join-Path $profileDir 'alec-security-audit-v1'
+ }
  $seedScript=Join-Path $fixture 'seed.mjs'
  [IO.File]::WriteAllText($seedScript,@'
 import {pathToFileURL} from 'node:url';
@@ -228,6 +234,15 @@ console.log('PASS: installed Guardian preserved imported baseline and new anchor
 '@)
  & $node $verifyScript $serviceRoot $clientConfig $journal
  if($LASTEXITCODE -ne 0){throw 'Service restart acceptance failed'}
+ }
+ if($InstalledDesktop){
+  $sidecar=Join-Path $env:GITHUB_WORKSPACE 'upstream\showcase\tauri\sidecar'
+  $runtimeProbe=Join-Path $sidecar 'alec-ci-installed-guardian-runtime.mjs'
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'test-installed-guardian-runtime.mjs') -Destination $runtimeProbe
+  try{
+   & $node $runtimeProbe $InstalledDesktop $data $serviceRoot $clientConfig $journal
+   if($LASTEXITCODE -ne 0){throw 'Installed Desktop Guardian runtime acceptance failed'}
+  }finally{Remove-Item -LiteralPath $runtimeProbe -Force}
  }
 }finally{
  if($child -and !$child.HasExited){$child.Kill();$child.WaitForExit(5000)|Out-Null}

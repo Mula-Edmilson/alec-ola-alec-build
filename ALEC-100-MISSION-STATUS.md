@@ -348,3 +348,8 @@ Provisioner aceita MigrationCredential explícita da conta standard original. Pr
 ## Engineering Completion — prova SCM de migração entre identidades
 
 CI mantém prova simples e acrescenta variante: conta standard efémera cria rotação DPAPI real (4097 registos), administrador deve falhar unprotect directo, provisioner usa credencial original e transferência cifrada, hashes dos sete ficheiros anteriores preservados, conta original acrescenta evento e verifica reinício, arquivo original intacto. Chave temporária eliminada. Teste real pendente. Sem release.
+
+
+## Engineering Completion — prova Desktop e benchmark HTTP
+
+CI Windows Candidate executa agora o Desktop realmente instalado com perfil efémero e política HKLM Guardian, spoof de ambiente, chamada MCP real runtime_state, exige dois recibos ancorados com correlação, e nega nova chamada quando serviço pára. Executa no utilizador do runner (prova de identidade standard separada no ensaio SCM), não certifica Live acústico nem efeitos universais. CI integração mede 12 pedidos HTTP Python por variante, mesma operação real, Guardian separado com recibos persistentes; distingue resposta e conclusão durável, reporta overhead sem relaxar limite de desempenho. CI pendente. Sem release.
