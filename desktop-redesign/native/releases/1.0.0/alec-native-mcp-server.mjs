@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
@@ -60,7 +60,7 @@ export function createNativeMcpTransformTools({ ids, getStore }) {
   }));
 }
 
-export function createNativeMcpEndpoint({ tools, authorize, audit = () => {} }) {
+export function createNativeMcpEndpoint({ tools, authorize, audit = () => {}, auditInvocation = () => {} }) {
   const names = new Set();
   for (const tool of tools) {
     if (!TOOL.test(tool.name) || names.has(tool.name)) throw Error('invalid_native_mcp_tool');
@@ -84,17 +84,27 @@ export function createNativeMcpEndpoint({ tools, authorize, audit = () => {} }) 
             audit({ tool: tool.name, outcome: 'denied' });
             return deny;
           }
+          const correlation=randomUUID();
+          const record=outcome=>auditInvocation({action:'native_mcp_invoke',resource:tool.name,correlation,outcome});
+          // A diagnostic log is not the durable invocation receipt. Do not
+          // start a tool or disclose a result when the latter is unavailable.
+          try{record('started');}
+          catch{audit({tool:tool.name,outcome:'failed'});return deny;}
           try {
+            if(!authorize(tool.name)||context.signal?.aborted){record('denied');audit({tool:tool.name,outcome:'denied'});return deny;}
             const value = await tool.execute(args, context.signal);
             if (!authorize(tool.name) || context.signal?.aborted) {
+              record('denied');
               audit({ tool: tool.name, outcome: 'denied' });
               return deny;
             }
             const text = JSON.stringify(value);
             if (typeof text !== 'string' || Buffer.byteLength(text) > 32_768) throw Error('native_mcp_result_limit');
+            record('completed');
             audit({ tool: tool.name, outcome: 'observed' });
             return { content: [{ type: 'text', text }] };
           } catch {
+            try{record('failed_or_uncertain');}catch{}
             audit({ tool: tool.name, outcome: 'failed' });
             return deny;
           }

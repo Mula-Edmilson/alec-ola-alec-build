@@ -215,3 +215,8 @@ Base e497e02: integração e compilação Windows aprovadas, incluindo DPAPI. Au
 ## Engineering Completion — mediação adicional de actos reservados
 
 Activação/restauro e revogação de receitas declarativas, eliminação do histórico de missão e descarte da quarentena passam pelo mesmo broker de grants exactos, consentimento explícito e diário persistente dos modos Normal/Live. Confirmação recusada não pode alterar a receita nem apagar a missão. Testes de escopo, revogação, diário e registo gerado adicionados, mantendo os existentes. CI pendente; não constitui mediação universal de todas as ferramentas nem protecção independente do armazenamento. Sem release.
+
+
+## Engineering Completion — auditoria do MCP nativo
+
+As invocações autenticadas e autorizadas do MCP nativo passam a exigir recibo persistente antes de executar a ferramenta e antes de devolver o resultado. Registam-se apenas acção, hash do nome da ferramenta, correlação e resultado; nenhum argumento, credencial ou conteúdo. Sem diário válido não se inicia a ferramenta nem se expõe uma resposta. Falhas de autenticação continuam no diagnóstico transitório para não permitir que pedidos anónimos encham o diário limitado. Ensaio novo usa cliente e HTTP real, journal em disco e eliminação controlada do checkpoint durante leitura. CI pendente. Sem release.

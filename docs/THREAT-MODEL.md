@@ -55,3 +55,8 @@ A exclusão mútua cobre bootstrap, leitura validada, append e checkpoint com um
 ### Engineering Completion — mediação adicional
 
 As quatro acções recipe_activate, recipe_disable, mission_forget e quarantine_discard passam pelo broker reservado, com âmbito por ID, política local e confirmação explícita mesmo em autonomia total. A rota de restauro usa o mesmo grant de activação. O diário regista pedidos, decisões e resultados; falha de auditoria bloqueia o despacho. Os testes cobrem consentimento recusado e paridade do registo gerado. A suspensão de despacho também bloqueia estes actos reservados; não é revogação universal nem cobertura completa de todos os pontos de entrada.
+
+
+### Engineering Completion — recibos de invocações MCP
+
+O endpoint de produção exige auditoria persistente das chamadas autenticadas autorizadas (início e resultado), além de revalidar autorização antes do despacho e após leitura. Se o diário falhar, não devolve conteúdo e impede novos despachos. Não há persistência de argumentos, credenciais, resultados ou pedidos anónimos; este último limite evita exaustão por tráfego não autenticado. O limite do diário permanece fixo e a rotação autenticada é necessária para operação prolongada. Não é auditoria universal do cliente MCP nem prova de resistência contra adulteração coordenada. CI pendente.

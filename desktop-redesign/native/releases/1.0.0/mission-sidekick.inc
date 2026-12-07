@@ -229,8 +229,9 @@ function alecMaybeStartNativeMcp() {
   delete process.env.ALEC_NATIVE_MCP_SESSION_SECRET;
   const allowed = new Set((process.env.ALEC_NATIVE_MCP_TOOLS ?? '').split(','));
   const endpoint = createNativeMcpEndpoint({
-    authorize: name => allowed.has(name) && alecMissionAuthorized() && alecMissions().dispatchStatus().enabled===true && (!name.startsWith('transform_')||alecTransformSkills().canObserve(name.slice(10))),
+    authorize: name => allowed.has(name) && alecMissionAuthorized() && alecSecurityAvailable() && alecMissions().dispatchStatus().enabled===true && (!name.startsWith('transform_')||alecTransformSkills().canObserve(name.slice(10))),
     audit: event => logLine('alec_native_mcp', event),
+    auditInvocation:event=>alecSecurityJournal().append(event),
     tools: [
       ...createNativeMcpTransformTools({ids:alecTransformContractsAtStartup.map(c=>c.id),getStore:alecTransformSkills}),
       ...createNativeMcpReadTools({ getWindowsOperations:alecMissionOperations, getMemory:alecMemory,

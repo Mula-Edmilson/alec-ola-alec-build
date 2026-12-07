@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { createNativeMcpEndpoint, createNativeMcpReadTools, createNativeMcpTrans
 import { createTransformSkills } from '../alec-transform-skills.mjs';
 import { createMemory } from '../alec-adaptive-memory.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
+import { createSecurityJournal } from '../alec-security-journal.mjs';
 
 test('native MCP HTTP authenticates, reports a real local mission and revokes the tool', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'alec-native-mcp-'));
@@ -177,4 +178,32 @@ test('native MCP discards an in-flight read result after authorization is revoke
     assert.ok(events.some(e=>e.tool==='status'&&e.outcome==='denied'));
     assert.ok(!JSON.stringify(events).includes(marker));
   }finally{release?.();await c.close();await listener.close();}
+});
+
+test('authenticated MCP invocation requires durable audit before execution and before disclosing a result',async()=>{
+ const directory=await mkdtemp(path.join(os.tmpdir(),'alec-native-mcp-audit-'));
+ const root=path.join(directory,'audit'),journal=createSecurityJournal({root});
+ const secret=randomBytes(32).toString('base64url');
+ const marker='private synthetic output';let calls=0,failCompletion=false;
+ const endpoint=createNativeMcpEndpoint({
+  tools:[{name:'status',description:'Read fixture.',execute:async()=>{
+   calls++;if(failCompletion)await unlink(path.join(root,'checkpoint.json'));return {marker};
+  }}],authorize:()=>true,auditInvocation:e=>journal.append(e),
+ });
+ const listener=await endpoint.listen({port:0,secret});
+ const c=new Client({name:'native-audit-test',version:'1'});
+ try{
+  await c.connect(new StreamableHTTPClientTransport(new URL(listener.url),{requestInit:{headers:{authorization:'Bearer '+secret}}}));
+  const call=()=>c.callTool({name:'status',arguments:{}});
+  const first=await call();assert.equal(first.isError||false,false);
+  const raw=await readFile(path.join(root,'events.jsonl'),'utf8');
+  const events=raw.trimEnd().split('\n').map(l=>JSON.parse(l).body);
+  assert.deepEqual(events.map(e=>e.outcome),['started','completed']);
+  assert.equal(events[0].correlation,events[1].correlation);
+  assert.ok(!raw.includes(marker)&&!raw.includes(secret));
+  failCompletion=true;
+  const withheld=await call();assert.equal(withheld.isError,true);assert.ok(!JSON.stringify(withheld).includes(marker));
+  assert.equal(calls,2);
+  const blocked=await call();assert.equal(blocked.isError,true);assert.equal(calls,2);
+ }finally{await c.close();await listener.close();await rm(directory,{recursive:true,force:true});}
 });
