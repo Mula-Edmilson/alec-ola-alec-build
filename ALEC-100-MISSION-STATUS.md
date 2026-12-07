@@ -300,3 +300,8 @@ Adicionado host SCM C# fixo, conta virtual NT SERVICE\\ALECGuardian, provisionam
 ## Engineering Completion — raízes Remote protegidas
 
 7ac255d: integração completa aprovada, incluindo instalação SCM Guardian e migração reais; compilação Windows ainda em curso quando observado. Bridge rejeita raízes protegidas incluindo pasta Guardian, ancestrais (incluindo raiz de drive), aliases e junctions usando paths reais; aplica-se a leitura e transferência. Dois testes novos, incluindo junction real. Não comprova protecção per-request do servidor HTTP Python externo nem troca de caminhos após arranque. Não fechar TK-02/TK-04. Sem release; CI pendente.
+
+
+## Engineering Completion — fronteira IPC herdada
+
+Novo catálogo fixo de admissão dos IPC herdados já marcados localmente, sem conteúdo/credenciais no diário; recusa tipos novos nos prefixos conhecidos, e mantém cancelamento/revogação estritos perante falha da auditoria. Um novo teste. Gate apenas comprova admissão, não resultados de todos os handlers; servidor HTTP Python externo e execução Remote per-request ainda carecem de prova. Não fecha TK-02/TK-04. Sem release; CI pendente.

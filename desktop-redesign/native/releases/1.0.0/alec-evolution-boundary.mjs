@@ -240,3 +240,33 @@ export function runAuditedBridgeStart({authorized,audit,operation}){
  try{record('recorded');}catch{throw Error('security_audit_outcome_unconfirmed');}
  return result;
 }
+
+
+// Previously local-marked inherited configuration channels. Unknown actions
+// in these namespaces cannot inherit authorization silently.
+const inheritedPanelPrefixes=['alec_folder_','alec_learn_','alec_adaptive_','alec_cloud_','alec_evolution_','alec_agents_','alec_universal_','alec_proactive_','alec_update_'];
+const inheritedPanelActions=new Set([
+ 'alec_folder_check','alec_folder_dismiss_pending','alec_folder_grant','alec_folder_grant_many','alec_folder_grant_pending','alec_folder_revoke',
+ 'alec_learn_start','alec_learn_stop','alec_learn_discard','alec_adaptive_add','alec_adaptive_cloud','alec_adaptive_review','alec_adaptive_traits',
+ 'alec_cloud_clear','alec_cloud_export','alec_cloud_import','alec_cloud_restore_persona','alec_evolution_review','alec_evolution_scan',
+ 'alec_agents_ask','alec_agents_cancel','alec_agents_clear_plan','alec_agents_close','alec_agents_confirm','alec_agents_discard','alec_agents_import_plan','alec_agents_open','alec_agents_stage','alec_agents_stage_plan',
+ 'alec_universal_recipe','alec_universal_single','alec_proactive_clear','alec_proactive_google_connect','alec_proactive_google_disconnect','alec_proactive_google_monitor','alec_proactive_google_refresh','alec_proactive_google_restore',
+ 'alec_proactive_inbox_clear','alec_proactive_inbox_learning','alec_proactive_inbox_priority','alec_proactive_inbox_read','alec_proactive_inbox_read_all',
+ 'alec_proactive_microsoft_connect','alec_proactive_microsoft_disconnect','alec_proactive_microsoft_monitor','alec_proactive_microsoft_refresh','alec_proactive_microsoft_restore',
+ 'alec_proactive_scan','alec_proactive_settings','alec_proactive_spotify_action','alec_proactive_spotify_connect','alec_proactive_spotify_disconnect','alec_proactive_spotify_open','alec_proactive_spotify_restore','alec_proactive_status','alec_proactive_windows_config',
+ 'alec_update_install','alec_update_now','alec_skill_approve','panel_local_add',
+]);
+const restrictivePanelActions=new Set(['alec_folder_revoke','alec_folder_dismiss_pending','alec_learn_stop','alec_learn_discard','alec_agents_cancel','alec_agents_close','alec_agents_discard','alec_agents_clear_plan','alec_proactive_google_disconnect','alec_proactive_microsoft_disconnect','alec_proactive_spotify_disconnect']);
+export function authorizeInheritedPanelControl({message,local,authorized,audit}){
+ const type=message?.type;
+ if(typeof type!=='string'||!inheritedPanelActions.has(type)&&!inheritedPanelPrefixes.some(p=>type.startsWith(p)))return true;
+ if(local!==true||!inheritedPanelActions.has(type))return false;
+ const restrictive=restrictivePanelActions.has(type)||
+  ['alec_adaptive_cloud','alec_proactive_google_monitor','alec_proactive_microsoft_monitor','alec_proactive_inbox_learning'].includes(type)&&message.enabled===false||
+  type==='alec_proactive_windows_config'&&['enabled','crossDevice'].includes(message.key)&&message.value===false;
+ const correlation=randomUUID(),record=outcome=>audit({action:'inherited_panel',resource:type,correlation,outcome});
+ if(!restrictive&&authorized()!==true){try{record('denied');}catch{}return false;}
+ try{record('approved');}catch{if(!restrictive)return false;}
+ // Admission is not proof that the downstream handler performed an effect.
+ return true;
+}

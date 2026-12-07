@@ -102,6 +102,11 @@ function alecPanelConfiguration(message,operation,authorized=alecMissionAuthoriz
   return mediatePanelConfiguration({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
     authorized,audit:event=>alecSecurityJournal().append(event),operation});
 }
+function alecAuthorizeInheritedPanel(message){
+  if(process.platform!=='win32')return true;
+  return authorizeInheritedPanelControl({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
+    authorized:()=>!update.installing&&!alecContext.getStore(),audit:event=>alecSecurityJournal().append(event)});
+}
 function alecAuthorizeBridgeControl(message){
   return authorizeBridgeControl({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
     authorized:()=>process.platform==='win32'&&!update.installing&&!alecContext.getStore(),

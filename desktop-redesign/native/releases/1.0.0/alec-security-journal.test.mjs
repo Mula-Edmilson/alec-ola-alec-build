@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createSecurityJournal} from './alec-security-journal.mjs';
-import {createScopedApproval,mediateCognitiveTools,mediateInheritedTools,mediatePanelMission,mediatePanelConfiguration,authorizeBridgeControl,runAuditedBridgeStart} from './alec-evolution-boundary.mjs';
+import {createScopedApproval,mediateCognitiveTools,mediateInheritedTools,mediatePanelMission,mediatePanelConfiguration,authorizeBridgeControl,runAuditedBridgeStart,authorizeInheritedPanelControl} from './alec-evolution-boundary.mjs';
 import {createTrust} from '../../alec-trust.mjs';
 function setup(t){
  const folder=mkdtempSync(join(tmpdir(),'alec-security-'));t.after(()=>rmSync(folder,{recursive:true,force:true}));
@@ -312,4 +312,22 @@ test('inherited remote dispatch revalidates disabled access after an in-flight c
  const [tool]=mediateInheritedTools({tools:[{name:'read_file',execute:async()=>{remoteAllowed=false;return 'private remote canary';}}],available:()=>remoteAllowed,actionsAllowed:()=>true,audit:e=>j.append(e)});
  await assert.rejects(tool.execute({},{}),/outcome_unconfirmed/);
  assert.ok(!readFileSync(f.log,'utf8').includes('private remote canary'));
+});
+
+test('inherited IPC admission is fixed, local, confidential and preserves restrictive operations',t=>{
+ const f=setup(t),j=f.open();
+ const check=(message,local=true,authorized=true)=>authorizeInheritedPanelControl({message,local,authorized:()=>authorized,audit:e=>j.append(e)});
+ assert.equal(check({type:'alec_folder_grant',alecLocalPanel:true},false),false);
+ assert.equal(check({type:'alec_folder_future_unreviewed'}),false);
+ assert.equal(check({type:'alec_proactive_google_connect',credentials:'synthetic-private-token'}),true);
+ assert.equal(check({type:'alec_agents_confirm'},true,false),false);
+ assert.ok(!readFileSync(f.log,'utf8').includes('synthetic-private-token'));
+ unlinkSync(f.head);
+ assert.equal(check({type:'alec_skill_approve'}),false);
+ assert.equal(check({type:'alec_folder_revoke'}),true);
+ assert.equal(check({type:'alec_adaptive_cloud',enabled:false}),true);
+ assert.equal(check({type:'alec_adaptive_cloud',enabled:true}),false);
+ assert.equal(check({type:'alec_agents_cancel'}),true);
+ assert.equal(check({type:'alec_proactive_google_disconnect'},false),false);
+ assert.equal(check({type:'menu'}),true);
 });

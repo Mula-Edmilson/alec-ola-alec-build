@@ -131,3 +131,8 @@ Provisionamento separado e explícito, nunca pelo modelo. Executável SCM fixo i
 
 
 Prova de serviço instalada na CI: requer conta standard real, serviço virtual SCM real, política HKLM de leitura para agent e chave privada inacessível, migração sem mudança de bytes e novo checkpoint persistente após reinício. A fixture usa hashes do checkout, não prova assinatura de distribuição. Não inclui teste de adulteração do host/admin nem integração de instalador assinado. CI pendente.
+
+
+### Engineering Completion — IPC herdado e recursos Guardian no Remote
+
+Catálogo fechado de admissão das operações IPC herdadas atestadas pelo host, sem persistir argumentos, com revogação/cancelamento disponíveis quando diário indisponível. A admissão não equivale à verificação de todos os efeitos. Configuração do Bridge rejeita sobreposição lexical e canónica com armazenamento protegido e Guardian, incluindo ancestrais e junctions. Ainda não comprova protecção per-request do servidor Python externo, nem troca de caminhos após arranque. CI pendente.

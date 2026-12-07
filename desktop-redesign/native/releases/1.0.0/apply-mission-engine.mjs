@@ -37,7 +37,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
   "import { createTransformMaintenance } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
-  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission, mediatePanelConfiguration, authorizeBridgeControl, runAuditedBridgeStart } from './alec-evolution-boundary.mjs';\n" +
+  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission, mediatePanelConfiguration, authorizeBridgeControl, runAuditedBridgeStart, authorizeInheritedPanelControl } from './alec-evolution-boundary.mjs';\n" +
   "import { createSecurityJournal } from './alec-security-journal.mjs';\n" +
   "import { readGuardianClient } from './alec-guardian-transport.mjs';\n" +
   "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
@@ -184,6 +184,10 @@ source = replaceOnce(source, "  if (m.type === 'menu') onMenu(m.id, m.via).catch
 ].join('\n'));
 source = replaceOnce(source, "const saved=alecBridge.start(valid);", "const saved=alecAuditedBridgeStart(()=>alecBridge.start(valid));");
 source = replaceOnce(source, "config.alecRemoteEnabled=settings.ask; saveConfig();", "config.alecRemoteEnabled=settings.ask&&alecSecurityAvailable(); saveConfig();");
+source = replaceOnce(source, "  if(typeof m.type==='string'&&m.type.startsWith('alec_folder_')){", [
+  "  if(!alecAuthorizeInheritedPanel(m))return;",
+  "  if(typeof m.type==='string'&&m.type.startsWith('alec_folder_')){",
+].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
 shell = replaceOnce(shell, localMark, localMark + ' || t.starts_with("alec_bridge_") || t == "alec_remote_access" || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_github_write_credential" || t == "alec_cognitive_policy" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
