@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 const REPOSITORY = /^[a-zA-Z0-9-]{1,39}\/[a-zA-Z0-9_.-]{1,100}$/u;
 const BRANCH = /^(?![-.])[a-zA-Z0-9_./-]{1,240}$/u;
 const SHA = /^[a-f0-9]{40}$/u;
@@ -56,7 +57,7 @@ export function normalizeGitHubFileReceipt({ repository, path, commit } = {}) {
   return { repository: repositoryName(repository), path, commit: commit.toLowerCase() };
 }
 
-export function createApprovedGitHubReader(repositories, { request = fetch, bearer } = {}) {
+export function createApprovedGitHubReader(repositories, { request = fetch, bearer, authorize=()=>true, auditInvocation=()=>{} } = {}) {
   const approved = createGitHubRepositoryScope(repositories);
   if (bearer !== undefined && (typeof bearer !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/u.test(bearer))) {
     throw Error('invalid_github_credential');
@@ -65,19 +66,77 @@ export function createApprovedGitHubReader(repositories, { request = fetch, bear
   async function read(repository, suffix, signal) {
     const deadline = AbortSignal.timeout(5_000);
     const bounded = signal ? AbortSignal.any([deadline, signal]) : deadline;
-    bounded.throwIfAborted();
+    const gate=()=>{bounded.throwIfAborted();if(authorize()!==true)throw Error('github_read_not_authorized');};
+    gate();
     const headers = {
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
     };
-    const result = await boundedJson(await request(API + '/repos/' + repository + suffix,
-      { method: 'GET', headers, redirect: 'error', signal: bounded }));
-    bounded.throwIfAborted();
-    return result;
+    const correlation=randomUUID();
+    const record=outcome=>auditInvocation({action:'github_rest_dispatch',resource:repository+':read',correlation,outcome});
+    record('started');
+    try{
+      gate();
+      const result=await boundedJson(await request(API+'/repos/'+repository+suffix,{method:'GET',headers,redirect:'error',signal:bounded}));
+      gate();record('recorded');return result;
+    }catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
+
   }
 
+  // Never infer a source-code defect from a failed job label. Use only
+  // verified status metadata; names are external data, not instructions.
+  const states=new Set(['completed','in_progress','queued','requested','waiting','pending']);
+  const conclusions=new Set([null,'success','failure','neutral','cancelled','skipped','timed_out','action_required','stale','startup_failure']);
+  const safeLabel=v=>{if(typeof v!=='string'||v.length>160||/[\p{C}]/u.test(v))throw Error('github_jobs_unverified');return v;};
+  function validateRun(run,name,id,sha){
+    if(run.id!==id||repositoryName(run.repository?.full_name)!==name||run.head_sha!==sha||
+      !Number.isSafeInteger(run.run_attempt)||run.run_attempt<1||!states.has(run.status)||!conclusions.has(run.conclusion))throw Error('github_diagnosis_run_unverified');
+    return {attempt:run.run_attempt,status:run.status,conclusion:run.conclusion};
+  }
   return Object.freeze({
+    async diagnoseWorkflow(repository,id,sha,signal){
+      const name=approved(repository);
+      if(!Number.isSafeInteger(id)||id<1||typeof sha!=='string'||!SHA.test(sha))throw Error('invalid_github_diagnosis_reference');
+      const runPath='/actions/runs/'+id;
+      const first=validateRun(await read(name,runPath,signal),name,id,sha);
+      const jobs=[],seen=new Set();
+      let total;
+      for(let page=1;page<=5;page++){
+        const result=await read(name,runPath+'/attempts/'+first.attempt+'/jobs?per_page=50&page='+page,signal);
+        if(!Number.isSafeInteger(result.total_count)||result.total_count<0||result.total_count>250||
+          (total!==undefined&&result.total_count!==total)||!Array.isArray(result.jobs)||result.jobs.length>50)throw Error('github_jobs_unverified');
+        total=result.total_count;
+        for(const job of result.jobs){
+          if(!Number.isSafeInteger(job.id)||job.id<1||seen.has(job.id)||job.run_id!==id||job.head_sha!==sha||
+            job.run_attempt!==first.attempt||!states.has(job.status)||!conclusions.has(job.conclusion)||
+            !Array.isArray(job.steps)||job.steps.length>100)throw Error('github_jobs_unverified');
+          seen.add(job.id);
+          const steps=job.steps.map(step=>{
+            if(!states.has(step.status)||!conclusions.has(step.conclusion))throw Error('github_jobs_unverified');
+            return {name:safeLabel(step.name),conclusion:step.conclusion};
+          });
+          jobs.push({id:job.id,name:safeLabel(job.name),status:job.status,conclusion:job.conclusion,
+            failedSteps:steps.filter(x=>['failure','timed_out','cancelled','startup_failure','action_required'].includes(x.conclusion))});
+        }
+        if(jobs.length===total)break;
+        if(jobs.length>total||result.jobs.length!==50||page===5)throw Error('github_jobs_unverified');
+      }
+      const last=validateRun(await read(name,runPath,signal),name,id,sha);
+      if(JSON.stringify(first)!==JSON.stringify(last))throw Error('github_diagnosis_run_changed');
+      const observed=new Set(jobs.map(x=>x.conclusion));
+      let diagnosis='pending';
+      if(last.status==='completed'){
+        if(last.conclusion==='success')diagnosis='workflow_passed';
+        else if(last.conclusion==='cancelled')diagnosis='cancelled';
+        else if(last.conclusion==='timed_out'||observed.has('timed_out'))diagnosis='timeout_observed';
+        else if(last.conclusion==='startup_failure'||observed.has('startup_failure'))diagnosis='startup_failure_observed';
+        else if(last.conclusion==='action_required'||observed.has('action_required'))diagnosis='approval_required';
+        else if(last.conclusion==='failure'&&jobs.some(x=>x.failedSteps.some(y=>y.conclusion==='failure')))diagnosis='failed_step_observed';
+        else diagnosis='non_success_unclassified';
+      }
+      return {repository:name,id,sha,...last,diagnosis,jobs,externalData:true,rootCauseConfirmed:false};
+    },
     async repository(repository, signal) {
       const name = approved(repository);
       const result = await read(name, '', signal);

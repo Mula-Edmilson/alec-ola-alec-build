@@ -41,3 +41,8 @@ A ferramenta partilhada `alec_mcp_read_receipt` mantém a chamada original (kind
 ### Auditoria GitHub REST por dispatch
 
 O broker mantém grants reservados, verificações de árvore/commit/ref/CI e PR draft. Cada dispatch REST passa a exigir recibo iniciado persistente e revalidar autorização antes/depois da chamada; só devolve resposta após recibo registado. Regista apenas hash de repositório/categoria fixa e correlação, nunca conteúdo/credencial. Resposta registada não equivale a efeito comprovado; os gates semânticos existentes continuam obrigatórios. Testes de transporte controlado com journal real, falha antes de dispatch e perda de recibo após criação de ref, reconciliada sem repetir POST. Ensaio GitHub externo continua pendente. CI pendente.
+
+
+### Diagnóstico de Actions independente do broker de escrita
+
+Leitor autorizado diagnostica runId + SHA exacto e tentativa específica, pagina até 250 jobs e verifica run_id/head_sha/run_attempt, revalida estado do run no fim. Classificação determinística de estados observados (timeout, cancelamento, falha de passo etc.), nunca inferência de causa raiz nem execução de nomes externos. Cada GET sujeito ao journal persistente e gate no runtime. Testes controlados e prova de metadados do run real em CI com token de leitura existente. Sem rerun, escrita, merge ou release. CI pendente.

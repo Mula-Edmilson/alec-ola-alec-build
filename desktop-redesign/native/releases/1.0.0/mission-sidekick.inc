@@ -525,13 +525,14 @@ function alecCognitiveToolList() {
   });
   if (alecGitHubReposAtStartup) candidateTools.push({
     name: 'alec_github_inspect',
-    description: 'Read repository, branch or workflow run metadata from a GitHub repository approved locally. The tool reads public metadata and does not modify GitHub.',
-    parameters: z.object({ action: z.enum(['repository','branch','workflow']), repository: z.string().max(140),
-      branch: z.string().max(240).optional(), runId: z.number().int().positive().optional() }),
-    execute: async ({ action, repository, branch, runId }, ctx) => {
+    description: 'Read approved GitHub repository, branch, workflow or exact run/commit diagnosis. Diagnosis needs runId and sha, returns bounded external job/step metadata, not a confirmed root cause. Never executes remote labels or modifies GitHub.',
+    parameters: z.object({ action: z.enum(['repository','branch','workflow','diagnose']), repository: z.string().max(140),
+      branch: z.string().max(240).optional(), runId: z.number().int().positive().optional(),sha:z.string().length(40).optional() }),
+    execute: async ({ action, repository, branch, runId,sha }, ctx) => {
       if (!alecMissionAuthorized()) throw Error('native_actions_disabled');
       if (Buffer.byteLength(alecGitHubReposAtStartup) > 8192) throw Error('invalid_github_allowlist');
-      alecGitHubReader ??= createApprovedGitHubReader(JSON.parse(alecGitHubReposAtStartup));
+      alecGitHubReader ??= createApprovedGitHubReader(JSON.parse(alecGitHubReposAtStartup),{authorize:alecMissionAuthorized,auditInvocation:event=>alecSecurityJournal().append(event)});
+      if(action==='diagnose'){const {status:runStatus,...diagnosis}=await alecGitHubReader.diagnoseWorkflow(repository,runId,sha,ctx?.signal);return {status:'observed',runStatus,...diagnosis};}
       const result = action === 'branch' ? await alecGitHubReader.branch(repository, branch, ctx?.signal)
         : action === 'workflow' ? await alecGitHubReader.workflowRun(repository, runId, ctx?.signal)
           : await alecGitHubReader.repository(repository, ctx?.signal);
