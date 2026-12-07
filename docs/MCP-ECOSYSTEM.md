@@ -51,3 +51,8 @@ Leitor autorizado diagnostica runId + SHA exacto e tentativa específica, pagina
 ### Missões compostas e isolamento do GitHub MCP
 
 O GitHub MCP oficial recusa ferramentas genéricas sem escopo de repositório; leitura de ficheiro mantém adaptador exacto. URLs alternativas do host oficial são recusadas. `verify_mcp_read` admite kind resource/prompt no motor persistente, preservando o formato anterior para tool. A prova Windows composta mantém ficheiro real, processo MCP real e Actions REST real, acrescenta recursos/prompts via Gateway e exige cinco passos verificados após reabertura e recibos duráveis das missões/conectores. Registry de teste é uma fixture explícita, não Desktop/voz final. CI pendente.
+
+
+### Aceitação instalada dos conectores
+
+Native MCP disponibiliza connector_catalog e connector_receipt apenas quando os nomes estão aprovados pelo host e ALEC_NATIVE_MCP_CONNECTOR_IDS contém o ID exacto (por defeito vazio). Gateway mantém autorização própria; somente digest, sem editar perfis, credenciais ou operações GitHub de escrita. Prova Windows Candidate estende o Desktop instalado com Guardian a um servidor stdio real efémero, catálogo filtrado, três recibos, quatro eventos duráveis por invocação, rejeição fora de escopo e revogação persistente por escritor local separado. Não prova painel visual, áudio Live ou serviço GitHub externo. CI pendente.

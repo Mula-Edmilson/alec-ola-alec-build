@@ -380,3 +380,6 @@ Fase 02: baseline 9b28957 Integration e Windows Candidate aprovados. Leitor GitH
 
 
 Fase 02: fecha passagem genérica do GitHub oficial e aliases de endpoint, mantém leitura exacta scoped; missões partilhadas suportam recibos resource/prompt sem alterar planos tool antigos. Ensaio Windows composto passa a usar Gateway real com journal real, cinco passos local/MCP/GitHub REST e reabertura de missão, verifica recibos duráveis; usa registry de fixture e não comprova Desktop/Live acústico nem GitHub MCP autenticado externo. CI pendente. Sem release.
+
+
+Fase 02: a31aa3b ambos workflows aprovados. Exposição Native MCP de catálogo/recibo de conector com lista independente explícita de IDs e nomes; sem exposição por defeito, sem texto bruto ou credenciais. Teste instalado Desktop + Guardian + stdio real verifica catálogo, tool/resource/prompt, quatro recibos ancorados por chamada, rejeição fora de escopo e desactivação persistida. Teste de escopo adicional. CI pendente. Permanecem aceitação visual do painel, Normal/Live físico, GitHub oficial e escrita em repo externo autorizado. Sem release.

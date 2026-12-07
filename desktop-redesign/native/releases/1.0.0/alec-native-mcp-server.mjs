@@ -41,6 +41,42 @@ export function createNativeMcpReadTools({ getWindowsOperations, getMemory, allo
   ];
 }
 
+// A separate host scope is required for exposing outbound connector reads
+// to native MCP clients. No profile edit, credential, raw prompt or GitHub
+// file/write operation is exposed. Gateway revalidates its own permissions.
+export function createNativeMcpConnectorTools({getGateway,allowedServerIds=[]}){
+ if(!Array.isArray(allowedServerIds)||allowedServerIds.length>8||allowedServerIds.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9_.:-]{1,96}$/u.test(id))||new Set(allowedServerIds).size!==allowedServerIds.length)throw Error('invalid_native_connector_scope');
+ const scope=new Set(allowedServerIds);
+ if(!scope.size)return [];
+ const approved=server=>{
+  if(!scope.has(server))throw Error('native_connector_not_approved');
+  const gateway=getGateway();
+  if(!gateway.list().some(x=>x.id===server&&x.enabled))throw Error('native_connector_not_approved');
+  return gateway;
+ };
+ const server=z.string().min(1).max(96);
+ return [{
+  name:'connector_catalog',description:'Read approved identifiers from one explicitly shared enabled MCP connector.',
+  schema:z.object({server}).strict(),
+  execute:async({server},signal)=>{
+   const result=await approved(server).discover(server,signal);
+   approved(server);return result;
+  }
+ },{
+  name:'connector_receipt',description:'Verify one explicitly shared approved connector identifier; return only a digest.',
+  schema:z.object({server,kind:z.enum(['tool','resource','prompt']),identifier:z.string().min(1).max(426)}).strict(),
+  execute:async({server,kind,identifier},signal)=>{
+   const gateway=approved(server);
+   const result=kind==='tool'?await gateway.readReceipt(server,identifier,signal)
+    :kind==='resource'?await gateway.resourceReceipt(server,identifier,signal)
+    :await gateway.promptReceipt(server,identifier,signal);
+   approved(server);
+   if(result.server!==server||result[kind]!==identifier||typeof result.sha256!=='string'||!/^[a-f0-9]{64}$/u.test(result.sha256))throw Error('native_connector_unverified');
+   return {server,kind,identifier,sha256:result.sha256};
+  }
+ }];
+}
+
 // Pure transformations only. Host approves the exact tool names and active versions.
 export function createNativeMcpTransformTools({ ids, getStore }) {
   if (!Array.isArray(ids) || ids.length > 16 || typeof getStore !== 'function') throw Error('invalid_native_transform_scope');

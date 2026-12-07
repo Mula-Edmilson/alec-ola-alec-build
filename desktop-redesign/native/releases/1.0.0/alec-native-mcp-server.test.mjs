@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import * as z from 'zod/v4';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { createNativeMcpEndpoint, createNativeMcpReadTools, createNativeMcpTransformTools } from '../alec-native-mcp-server.mjs';
+import { createNativeMcpEndpoint, createNativeMcpReadTools, createNativeMcpTransformTools, createNativeMcpConnectorTools } from '../alec-native-mcp-server.mjs';
 import { createTransformSkills } from '../alec-transform-skills.mjs';
 import { createMemory } from '../alec-adaptive-memory.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
@@ -206,4 +206,18 @@ test('authenticated MCP invocation requires durable audit before execution and b
   assert.equal(calls,2);
   const blocked=await call();assert.equal(blocked.isError,true);assert.equal(calls,2);
  }finally{await c.close();await listener.close();await rm(directory,{recursive:true,force:true});}
+});
+
+
+test('native connector exposure requires an independent exact host scope and returns only digest',async()=>{
+ let called=0,enabled=true;
+ const gateway={list:()=>[{id:'approved',enabled}],readReceipt:async(server,tool)=>{called++;return {server,tool,sha256:'a'.repeat(64),content:'private canary'};}};
+ assert.deepEqual(createNativeMcpConnectorTools({getGateway:()=>gateway}),[]);
+ const tools=createNativeMcpConnectorTools({getGateway:()=>gateway,allowedServerIds:['approved']});
+ const receipt=tools.find(t=>t.name==='connector_receipt');
+ await assert.rejects(receipt.execute({server:'other',kind:'tool',identifier:'read'}),/not_approved/);
+ assert.equal(called,0);
+ assert.deepEqual(await receipt.execute({server:'approved',kind:'tool',identifier:'read'}),{server:'approved',kind:'tool',identifier:'read',sha256:'a'.repeat(64)});
+ enabled=false;await assert.rejects(receipt.execute({server:'approved',kind:'tool',identifier:'read'}),/not_approved/);
+ assert.equal(called,1);
 });

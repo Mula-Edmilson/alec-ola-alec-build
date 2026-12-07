@@ -271,6 +271,7 @@ function alecMaybeStartNativeMcp() {
     auditInvocation:event=>alecSecurityJournal().append(event),
     tools: [
       ...createNativeMcpTransformTools({ids:alecTransformContractsAtStartup.map(c=>c.id),getStore:alecTransformSkills}),
+      ...createNativeMcpConnectorTools({getGateway:alecMcpGateway,allowedServerIds:(process.env.ALEC_NATIVE_MCP_CONNECTOR_IDS??'').split(',').filter(Boolean)}),
       ...createNativeMcpReadTools({ getWindowsOperations:alecMissionOperations, getMemory:alecMemory,
         allowedMemoryIds:(process.env.ALEC_NATIVE_MCP_MEMORY_IDS ?? '').split(',') }),
       {
