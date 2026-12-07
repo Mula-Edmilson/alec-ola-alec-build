@@ -111,6 +111,19 @@ export function createEvolutionActivationState({ file, verifyVersion, verifyTria
     if (verifyTrial(Object.freeze({ ...state.previous }), state.generation) !== true) throw Error('evolution_recovery_not_verified');
     return write(state, { active: state.previous, previous: null, pending: null });
   }
+  // Recovery may replace a damaged version only after the host has proved
+  // the new candidate in its independent isolation boundary. Prefer rollback
+  // if any previously approved version is still healthy.
+  function restoreGenerated(candidate,expectedGeneration,expectedActive){
+    const state=read(),next=version(candidate);
+    if(state.generation!==expectedGeneration||state.active?.digest!==expectedActive)throw Error('evolution_recovery_stale_state');
+    if(!state.active||state.active.id!==next.id||same(state.active,next)||same(state.pending,next))throw Error('invalid_evolution_transition');
+    const healthy=v=>v!==null&&verifyVersion(Object.freeze({...v}))===true&&verifyTrial(Object.freeze({...v}),state.generation)===true;
+    if(healthy(state.active)||healthy(state.previous))throw Error('evolution_verified_recovery_exists');
+    verify(next);
+    if(verifyTrial(Object.freeze({...next}),state.generation)!==true)throw Error('evolution_recovery_not_verified');
+    return write(state,{active:next,previous:null,pending:null});
+  }
   // Explicit trusted-host revocation: do not load or verify the revoked code.
   function deactivate() {
     const state = read();
@@ -118,5 +131,5 @@ export function createEvolutionActivationState({ file, verifyVersion, verifyTria
     return write(state, { active: null, previous: null, pending: null });
   }
   function stable() { const state = read(); verify(state.active); return structuredClone(state.active); }
-  return Object.freeze({ inspect: () => structuredClone(read()), stable, begin, confirm, recoverInterrupted, rollback, restorePrevious, deactivate });
+  return Object.freeze({ inspect: () => structuredClone(read()), stable, begin, confirm, recoverInterrupted, rollback, restorePrevious, restoreGenerated, deactivate });
 }

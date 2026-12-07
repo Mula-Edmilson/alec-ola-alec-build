@@ -7,6 +7,7 @@ import {createTransformSkills} from './alec-transform-skills.mjs';
 import {createTransformMaintenance,transformMaintenanceEnabled} from './alec-transform-repair.mjs';
 import {createEvolutionActivationState} from './alec-evolution-activation-state.mjs';
 import {compileTransform} from './alec-transform-runtime.mjs';
+import {createSecurityJournal} from './alec-security-journal.mjs';
 const example=(n,y)=>({input:JSON.stringify([{name:n}]),expected:JSON.stringify([{name:y}])});
 const spec={id:'clean',gate:[example(' a ','A'),example(' b ','B')],trial:[example(' c ','C'),example(' d ','D')]};
 const program=expr=>JSON.stringify({version:1,columns:[{name:'name',expr}]});
@@ -183,7 +184,7 @@ test('first approved isolated version recovers exact corrupted bytes from verifi
  assert.equal(readFileSync(file+'.damaged','utf8'),'damaged');
  assert.deepEqual(store.inspect('clean'),before);
  assert.equal((await open().run('clean','[{"name":" X "}]')).output,'[{"name":"X"}]');
- assert.ok(events.some(e=>e.action==='exact_recovery'&&e.after===version.digest));
+ assert.ok(events.some(e=>e.action==='maintain'&&e.outcome==='completed'&&e.after===version.digest));
  allowed=false;assert.equal(monitor.tick().status,'disabled_or_busy');
 });
 
@@ -195,4 +196,46 @@ test('first isolated version cannot be recovered from a corrupted recovery copy'
  await assert.rejects(store.maintain('clean'),/no_verified_recovery/);
  assert.equal(readFileSync(file,'utf8'),'corrupt');
  assert.equal(store.inspect('clean').active.digest,version.digest);
+});
+
+test('real journal accepts recovery records and host-approved regeneration of a new digest when every copy is damaged',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-regenerate-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const approved={...spec,training:[example(' q ','Q'),example(' r ','R')],autoRepair:true};
+ const journal=createSecurityJournal({root:join(root,'journal')});
+ let allowed=true,proof=true,policy=approved;
+ const config={root:join(root,'skills'),getContracts:()=>[policy],authorize:()=>allowed,
+  audit:e=>journal.append({action:e.action,outcome:e.outcome??'recorded',resource:e.id,before:e.before??null,after:e.after??e.digest??null}),
+  sandbox:{async verify(source,inputs){if(!proof)throw Error('sandbox offline');return receipt(source,inputs);}}};
+ const open=()=>createTransformSkills(config),store=open();
+ const first=await store.activate('clean',b),file=join(config.root,'clean',first.digest+'.json');
+ const state=store.inspect('clean');assert.equal(state.previous,null);
+ writeFileSync(file,'bad active');writeFileSync(file+'.recovery','bad recovery');
+ policy={...approved,autoRepair:false};
+ await assert.rejects(open().maintain('clean'),/no_verified_recovery/);
+ policy=approved;proof=false;
+ await assert.rejects(open().maintain('clean'),/sandbox offline/);
+ assert.deepEqual(store.inspect('clean'),state);
+ proof=true;
+ const monitor=createTransformMaintenance({store:open(),enabled:()=>true,canRun:()=>allowed,
+  auditAttempt:event=>journal.append(event)});
+ const result=await monitor.tick();
+ assert.equal(result.status,'restored');assert.equal(result.regenerated,true);assert.notEqual(result.digest,first.digest);
+ assert.equal(readFileSync(file,'utf8'),'bad active');assert.equal(readFileSync(file+'.recovery','utf8'),'bad recovery');
+ assert.equal(open().inspect('clean').active.digest,result.digest);
+ assert.equal((await open().run('clean','[{"name":" X "}]')).output,'[{"name":"X"}]');
+ assert.equal(journal.status().available,true);
+ const records=readFileSync(join(root,'journal','events.jsonl'),'utf8').trim().split('\n').map(s=>JSON.parse(s).body);
+ assert.ok(records.some(e=>e.action==='maintain'&&e.outcome==='completed'&&e.before===first.digest&&e.after===result.digest));
+});
+
+test('revocation during regeneration proof never switches the active digest',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-regenerate-revoked-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const approved={...spec,training:[example(' q ','Q'),example(' r ','R')],autoRepair:true};
+ let revoke=false,allowed=true;
+ const store=createTransformSkills({root,getContracts:()=>[approved],authorize:()=>allowed,sandbox:{async verify(source,inputs){if(revoke)allowed=false;return receipt(source,inputs);}}});
+ const first=await store.activate('clean',b),file=join(root,'clean',first.digest+'.json');
+ writeFileSync(file,'bad');writeFileSync(file+'.recovery','bad');revoke=true;
+ await assert.rejects(store.maintain('clean'),/not_authorized/);
+ allowed=true;assert.equal(store.inspect('clean').active.digest,first.digest);
+ assert.equal(readFileSync(file,'utf8'),'bad');
 });

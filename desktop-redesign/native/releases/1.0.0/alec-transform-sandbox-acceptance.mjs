@@ -45,6 +45,24 @@ assert.equal(readFileSync(firstFile+'.damaged','utf8'),'first version corrupted 
 assert.deepEqual(open().inspect('clean'),firstState);
 assert.deepEqual(JSON.parse(readFileSync(join(root,'first-recovery-budget.json'),'utf8')).entries,[]);
 console.log('PASS: first version exact recovery without previous version after real AppContainer proof; evidence preserved, unavailable sandbox blocked recovery.');
+// Regenerate a different version after both copies of the first one fail.
+const regenContract={...contract,id:'regenerate',autoRepair:true};
+const regenOpen=()=>createTransformSkills({root:join(root,'regenerated-skills'),getContracts:()=>[regenContract],authorize:()=>allowed,sandbox});
+const regenStore=regenOpen();
+const initialProgram=JSON.stringify({version:1,columns:[{name:'name',expr:{op:'trim',arg:{op:'upper',arg:{op:'field',name:'name'}}}}]});
+const initialVersion=await regenStore.activate('regenerate',initialProgram);
+const damagedFile=join(root,'regenerated-skills','regenerate',initialVersion.digest+'.json');
+writeFileSync(damagedFile,'damaged version');
+writeFileSync(damagedFile+'.recovery','damaged recovery copy');
+const regenMonitor=createTransformMaintenance({store:regenOpen(),enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'regenerate-budget.json')});
+const regenerated=await regenMonitor.tick();
+assert.equal(regenerated.status,'restored');assert.equal(regenerated.regenerated,true);
+assert.equal(regenerated.isolation,'windows_appcontainer');assert.notEqual(regenerated.digest,initialVersion.digest);
+assert.equal(readFileSync(damagedFile,'utf8'),'damaged version');
+assert.equal(readFileSync(damagedFile+'.recovery','utf8'),'damaged recovery copy');
+assert.equal(regenOpen().inspect('regenerate').active.digest,regenerated.digest);
+assert.equal((await regenOpen().run('regenerate','[{"name":" successful "}]')).output,'[{"name":"SUCCESSFUL"}]');
+console.log('PASS: newly generated restricted corrective source independently proved inside real AppContainer and activated after both original copies were damaged.');
 const restarted=open();
 const actual=await restarted.run('clean','[{"name":" Mula "}]');
 assert.equal(actual.output,'[{"name":"MULA"}]');assert.equal(actual.digest,activated.digest);
