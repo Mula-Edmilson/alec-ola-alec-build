@@ -135,3 +135,54 @@ export function mediateCognitiveTools({tools,authorized,dispatchEnabled,audit}){
   }};
  });
 }
+
+
+// Additional audit boundary for the inherited shared registry. The original
+// per-tool trust policy remains authoritative for resource and remote grants.
+const inheritedEffects=new Set(['open','write_file','run_command','act_in_app','window_control']);
+export function mediateInheritedTools({tools,available,actionsAllowed,audit}){
+ if(!Array.isArray(tools)||typeof available!=='function'||typeof actionsAllowed!=='function'||typeof audit!=='function')throw Error('trust_inherited_configuration');
+ return tools.map(tool=>{
+  const name=tool.name;
+  if(typeof name!=='string'||!/^[a-zA-Z0-9_.:-]{1,128}$/u.test(name)||typeof tool.execute!=='function')throw Error('trust_inherited_invalid_tool');
+  return {...tool,async execute(args,ctx){
+   const allowed=()=>available(name)===true&&(!inheritedEffects.has(name)||actionsAllowed()===true)&&!ctx?.signal?.aborted;
+   const correlation=randomUUID(),record=outcome=>audit({action:'inherited_dispatch',resource:name,correlation,outcome});
+   if(!allowed()){try{record('denied');}catch{}throw Error('permission_revoked');}
+   record('started');
+   let result;
+   try{
+    if(!allowed())throw Error('permission_revoked');
+    result=await tool.execute.call(tool,args,ctx);
+   }catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
+   if(!allowed()){try{record('failed_or_uncertain');}catch{}throw Error('security_audit_outcome_unconfirmed');}
+   try{record(result?.status==='effect_unknown'||result?.fileVerified===false?'failed_or_uncertain':'recorded');}
+   catch{throw Error('security_audit_outcome_unconfirmed');}
+   // A returned receipt is not independent proof of the effect.
+   return result;
+  }};
+ });
+}
+
+const panelMissionActions=new Set(['alec_mission_prepare_document','alec_mission_start','alec_mission_resume','alec_mission_pause','alec_mission_cancel','alec_mission_dispatch']);
+export function mediatePanelMission({message,local,authorized,audit,operation}){
+ const type=message?.type;
+ if(!panelMissionActions.has(type)||local!==true||typeof operation!=='function')throw Error('trust_panel_not_authorized');
+ const stop=type==='alec_mission_pause'||type==='alec_mission_cancel'||type==='alec_mission_dispatch'&&message.enabled===false;
+ const record=outcome=>audit({action:'panel_mission',resource:type,correlation,outcome});
+ const correlation=randomUUID();
+ if(stop){
+  try{record('started');}catch{}
+  try{const result=operation();try{record('recorded');}catch{}return result;}
+  catch(error){try{record('failed_or_uncertain');}catch{}throw error;}
+ }
+ if(authorized()!==true){try{record('denied');}catch{}throw Error('trust_panel_not_authorized');}
+ record('started');
+ let result;
+ try{
+  if(authorized()!==true)throw Error('trust_panel_not_authorized');
+  result=operation();
+ }catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
+ try{record('recorded');}catch{throw Error('security_audit_outcome_unconfirmed');}
+ return result;
+}

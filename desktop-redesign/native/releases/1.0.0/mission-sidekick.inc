@@ -87,6 +87,16 @@ function alecSecurityJournal(){
   return alecSecurityJournalStore??=createSecurityJournal({root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-security-audit-v1'),rotation:true});
 }
 function alecSecurityAvailable(){try{return alecSecurityJournal().status().available===true;}catch{return false;}}
+function alecAuditInherited(tools){
+  if(process.platform!=='win32')return tools;
+  // Never infer Remote authorization from a local flag. Existing inherited
+  // adapters continue to enforce their authenticated origin and resource.
+  return mediateInheritedTools({tools,available:()=>!update.installing,actionsAllowed:()=>!!config.allowActions,audit:event=>alecSecurityJournal().append(event)});
+}
+function alecPanelMission(message,operation){
+  return mediatePanelMission({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
+    authorized:alecMissionAuthorized,audit:event=>alecSecurityJournal().append(event),operation});
+}
 function alecRecordSecurity(event){
   const resource=event.repository&&event.path?event.repository+':'+event.path:event.id??null;
   return alecSecurityJournal().append({action:event.action,outcome:event.outcome??'recorded',resource,correlation:event.id??null,before:event.before??null,after:event.after??event.digest??event.commit??null});

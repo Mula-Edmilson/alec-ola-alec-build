@@ -245,3 +245,8 @@ Base 03d3abd: integração e Windows aprovadas. Novo mediador obrigatório para 
 ## Engineering Completion — passos de missão e referência nativa da Sandbox
 
 Cada passo do motor de missões instalado exige recibo persistente antes da execução e após verificação, incluindo recuperação sem reexecutar efeitos incertos; falha da auditoria depois de um efeito mantém o estado incerto. O host Rust fixa independentemente os hashes dos três recursos da Sandbox no build, verifica e mantém handles dos cinco componentes de confiança durante arranque. A ausência/adulteração destes recursos bloqueia o arranque e apresenta alerta existente. Novos testes reais de ficheiros e Rust; CI pendente. A referência permanece dentro do executável raiz não assinado, não é uma identidade externa ao mesmo utilizador Windows. Sem release.
+
+
+## Engineering Completion — ferramentas herdadas e IPC de missões
+
+Base a201ee1: integração aprovada; Windows em execução. O registo partilhado gerado passa a auditar chamadas das ferramentas herdadas no Windows antes e depois de execução, preservando a política original por recurso/origem e reforçando o switch de acções para cinco ferramentas de efeito. Recibo herdado não é promovido a efeito verificado. IPC local de preparar/iniciar/retomar/reactivar missões exige autorização e diário; suspensão, pausa e cancelamento permanecem disponíveis com diário corrompido. Dois testes dirigidos reais de ficheiros e política; CI pendente. Cobertura não universal: outros IPC, operações fora do registo partilhado, autorização Remote por recurso e raiz com identidade independente permanecem abertos. Sem release.

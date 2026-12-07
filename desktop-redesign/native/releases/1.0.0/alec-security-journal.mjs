@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,rmdirSync,writeFileSync} from 'node:fs';
 import {dirname,isAbsolute,join,win32} from 'node:path';
 const ZERO='0'.repeat(64),SHA=/^[a-f0-9]{64}$/u,MAX_BYTES=2*1024*1024,MAX_EVENTS=4096;
-const ACTIONS=new Set(['activate','disable','github_propose','github_pr','sandbox_integrity','proof_begin','proof_end','recovery_detected','rollback','model_forge_prepare','model_forge_accepted','model_forge_rejected','github_proposal_prepared','github_branch_verified','github_draft_pr_verified','pending_recovery','maintenance','run','observe','maintain','recipe_activate','recipe_disable','mission_forget','quarantine_discard','native_mcp_invoke','cognitive_dispatch','mission_step']);
+const ACTIONS=new Set(['activate','disable','github_propose','github_pr','sandbox_integrity','proof_begin','proof_end','recovery_detected','rollback','model_forge_prepare','model_forge_accepted','model_forge_rejected','github_proposal_prepared','github_branch_verified','github_draft_pr_verified','pending_recovery','maintenance','run','observe','maintain','recipe_activate','recipe_disable','mission_forget','quarantine_discard','native_mcp_invoke','cognitive_dispatch','mission_step','inherited_dispatch','panel_mission']);
 const OUTCOMES=new Set(['requested','approved','denied','started','completed','failed_or_uncertain','blocked','recorded']);
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));

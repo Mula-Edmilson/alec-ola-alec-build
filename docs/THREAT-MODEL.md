@@ -85,3 +85,8 @@ Todos os nomes/acções do catálogo cognitivo 1.0 passam por uma classificaçã
 ### Engineering Completion — passos internos e referência nativa
 
 O motor auditado exige evento de início antes de cada passo e evento final antes de creditar verificação; efeito com auditoria final indisponível fica incerto e não é repetido em retoma. A referência nativa Rust inclui os três recursos Sandbox além de Node e sidekick, verificados sob handles de leitura antes do arranque; a integridade falhada bloqueia o arranque, incluindo o modo normal, até recuperação autorizada. A âncora continua a exigir assinatura original e fronteira de escrita independente do utilizador Windows. Não existe ainda serviço privilegiado/identidade distinta provisionada; não declarar TK-03 encerrado. CI pendente.
+
+
+### Engineering Completion — cobertura adicional do registo e IPC
+
+Chamadas herdadas pelo registo partilhado Windows passam pelo diário com início/resultado, sem argumentos ou conteúdo. A política específica existente continua a decidir acesso aos recursos e origens, incluindo Remote; cinco ferramentas de efeito exigem adicionalmente allowActions. O gate não concede grants e o resultado retornado é registado como recorded, não como verificação independente. IPC local de missões exige diário para novas operações; suspensão/pausa/cancelamento são excepções deliberadas de segurança. Restam IPC de configuração, directos fora do registo e certificação de Remote. Não é mediação universal. CI pendente.

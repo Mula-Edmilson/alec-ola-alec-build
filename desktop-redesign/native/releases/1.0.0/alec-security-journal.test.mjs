@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createSecurityJournal} from './alec-security-journal.mjs';
-import {createScopedApproval,mediateCognitiveTools} from './alec-evolution-boundary.mjs';
+import {createScopedApproval,mediateCognitiveTools,mediateInheritedTools,mediatePanelMission} from './alec-evolution-boundary.mjs';
 import {createTrust} from '../../alec-trust.mjs';
 function setup(t){
  const folder=mkdtempSync(join(tmpdir(),'alec-security-'));t.after(()=>rmSync(folder,{recursive:true,force:true}));
@@ -231,4 +231,30 @@ test('cognitive gate withholds result after revocation and preserves status and 
  assert.equal((await tool.execute({action:'cancel'},{})).status,'observed');
  await assert.rejects(tool.execute({action:'create'},{}),/dispatch_denied/);
  assert.deepEqual(calls,['start','status','pause','cancel']);
+});
+
+test('inherited registry audits real writes and denies revoked or corrupt dispatch without creating files',async t=>{
+ const f=setup(t),j=f.open(),target=join(f.root,'effect.txt');let enabled=false,calls=0;
+ const [tool]=mediateInheritedTools({tools:[{name:'write_file',execute:async args=>{calls++;writeFileSync(target,args.content);return {status:'effect_unknown'};}}],available:()=>true,actionsAllowed:()=>enabled,audit:e=>j.append(e)});
+ await assert.rejects(tool.execute({content:'private canary'},{}),/permission_revoked/);
+ assert.equal(existsSync(target),false);
+ enabled=true;assert.equal((await tool.execute({content:'private canary'},{})).status,'effect_unknown');
+ assert.equal(readFileSync(target,'utf8'),'private canary');
+ const raw=readFileSync(f.log,'utf8');assert.ok(!raw.includes('private canary'));
+ assert.ok(raw.includes('failed_or_uncertain'));
+ unlinkSync(f.head);await assert.rejects(tool.execute({content:'never written'},{}),/blocked/);
+ assert.equal(calls,1);assert.equal(readFileSync(target,'utf8'),'private canary');
+});
+test('panel mission activation requires local origin and healthy audit while stop survives failure',t=>{
+ const f=setup(t),j=f.open();let enabled=true,calls=[];
+ const run=(type,local=true,extra={})=>mediatePanelMission({message:{type,...extra},local,authorized:()=>enabled,audit:e=>j.append(e),operation:()=>{calls.push(type);return type;}});
+ assert.throws(()=>run('alec_mission_start',false),/not_authorized/);
+ assert.throws(()=>run('unknown'),/not_authorized/);
+ assert.equal(run('alec_mission_start'),'alec_mission_start');
+ enabled=false;assert.throws(()=>run('alec_mission_resume'),/not_authorized/);
+ unlinkSync(f.head);enabled=true;
+ assert.throws(()=>run('alec_mission_dispatch',true,{enabled:true}),/blocked/);
+ assert.equal(run('alec_mission_dispatch',true,{enabled:false}),'alec_mission_dispatch');
+ assert.equal(run('alec_mission_cancel'),'alec_mission_cancel');
+ assert.deepEqual(calls,['alec_mission_start','alec_mission_dispatch','alec_mission_cancel']);
 });

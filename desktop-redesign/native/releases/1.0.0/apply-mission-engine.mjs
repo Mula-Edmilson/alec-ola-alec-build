@@ -37,7 +37,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
   "import { createTransformMaintenance } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
-  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools } from './alec-evolution-boundary.mjs';\n" +
+  "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission } from './alec-evolution-boundary.mjs';\n" +
   "import { createSecurityJournal } from './alec-security-journal.mjs';\n" +
   "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
@@ -46,8 +46,8 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createMissionSkills } from './alec-mission-skills.mjs';\n" +
   "import { createMissionOperations } from './alec-mission-operations.mjs';\n" + source;
 const raw = ' const raw=()=>tools.filter(';
-source = replaceOnce(source, raw, ' const raw=()=>[...tools,...alecCognitiveToolList()].filter(');
-const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
+source = replaceOnce(source, raw, ' const raw=()=>[...alecAuditInherited(tools),...alecCognitiveToolList()].filter(');
+const lite = 'const raw=()=>[...alecAuditInherited(tools),...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
 source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'||t.name==='alec_github_work'||t.name==='alec_cognitive_context'");
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
@@ -150,7 +150,7 @@ source = replaceOnce(source, ipc, [
   "  } else if(m.type==='alec_mission_dispatch'){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore())return;",
   "    try{",
-  "      const dispatch=alecMissions().setDispatchEnabled(m.enabled);",
+  "      const dispatch=alecPanelMission(m,()=>alecMissions().setDispatchEnabled(m.enabled));",
   "      panelNote(dispatch.enabled?'Despacho de missões reactivado. Retoma a missão em pausa quando quiseres.':'Despacho suspenso. O passo em curso termina antes de pausar.');",
   "    }catch{panelNote('O registo do despacho está indisponível. Consulta o estado antes de sair.',true);}",
   "    panel();",
@@ -158,7 +158,7 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||!alecMissionAuthorized())return;",
   "    try{",
   "      const plan=alecPlanDocumentSummary(m.source,m.destination,m.review);",
-  "      alecMissions().create(plan.goal,plan.steps);",
+  "      alecPanelMission(m,()=>alecMissions().create(plan.goal,plan.steps));",
   "      panelNote('Missão pronta. Selecciona Iniciar missão quando quiseres executá-la.');",
   "      panel();",
   "    }catch{panelNote('Não foi possível criar a missão. Indica um documento suportado e um novo caminho DOCX.',true);}",
@@ -166,12 +166,12 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||alecContext.getStore())return;",
   "    try{",
   "      const missions=alecMissions();",
-  "      if(m.type==='alec_mission_pause')missions.pause(m.id);",
-  "      else if(m.type==='alec_mission_cancel')missions.cancel(m.id);",
+  "      if(m.type==='alec_mission_pause')alecPanelMission(m,()=>missions.pause(m.id));",
+  "      else if(m.type==='alec_mission_cancel')alecPanelMission(m,()=>missions.cancel(m.id));",
   "      else{",
   "        const expected=m.type==='alec_mission_start'?'ready':'paused';",
   "        if(missions.status(m.id).state!==expected)throw Error('invalid_mission_state');",
-  "        alecStartMission(m.id);",
+  "        alecPanelMission(m,()=>alecStartMission(m.id));",
   "      }",
   "      panel();",
   "    }catch{panelNote('Não foi possível alterar o estado da missão.',true);}",
