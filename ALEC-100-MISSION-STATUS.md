@@ -409,3 +409,6 @@ Fase 07: 5aa500a Integration e Windows Candidate aprovados. EXE 1.0.0 confirmado
 
 
 Instalação limpa independente 5aa500a aprovada (47900808750, evidência 16097220583). Continuação de engenharia antes de assinatura: orçamento persistente de manutenção restrita, reserva antes de cada tentativa, 3 falhas consecutivas, lock cooperativo por tick, corrupção e lock interrompido bloqueiam novas recuperações; journal de início/fim no runtime, teste transversal AppContainer com orçamento real. Três testes novos. Sem reset automático de lock nem alegação de protecção contra reescrita maliciosa integral. CI e novo candidato pendentes; instalação limpa anterior só vale para os bytes anteriores. Sem release.
+
+
+TK-02 continuação: revalidação de grants reservados antes e após efeitos assíncronos e depois de auditoria; recibos incertos não são sucesso. Colisões de nomes no registo herdado recusadas; revalidação após auditoria de despacho cognitivo/herdado, painel e Bridge. Cinco regressões adicionais. A CI da revisão 9ec3a69 ainda não estava listada quando iniciada esta intervenção; validação cumulativa exigida. Não declarar universalidade nem certificar release. Sem publicação.

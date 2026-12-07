@@ -168,3 +168,6 @@ Revisão correctiva operacional: [falha inicial](https://github.com/Mula-Edmilso
 ### Baseline de aceitação Fase 06 — ccf28f3
 
 [Auditoria de aceitação por cenário](docs/acceptance/FINAL-ACCEPTANCE.md): três workflows aprovados no mesmo SHA; AppContainer real, prova transversal cognitiva, migração Guardian entre contas, missão composta, diagnóstico Actions real, Desktop instalado e revogação MCP. Reclassificação conservadora: 17 parciais, 2 bloqueados, 0 integralmente certificados. Os ensaios restritos não encerram os requisitos gerais. Campanha física 0/100 documentados em cada modo. GitHub MCP autenticado skip; desempenho físico e assinatura final pendentes. Nenhum critério alterado.
+
+
+TK-02: continuidade de grants e revalidação de autorização após recibo submetidas. Registo herdado rejeita duplicados e nomes reservados ao catálogo cognitivo; funções capturadas. Cobertura adicional do painel/Bridge, mantendo restrições e stop. CI pendente. Continuam caminhos upstream/Remote externos e prova física a certificar; TK-02 permanece parcial.

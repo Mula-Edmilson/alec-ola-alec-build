@@ -152,3 +152,8 @@ Guardian performance: cache apenas após verificação integral de assinaturas, 
 
 
 Migração cifrada integrada no provisioner administrativo: credencial original explícita e identidade distinta, processo fonte fixo em Program Files, challenge RSA-3072, OAEP ligado a nonce/root/head/count; administrador revalida todo histórico e elimina chave privada temporária. Nenhuma chave DPAPI em claro escrita em disco. A conta original continua parte do trust model do legado; a nova âncora não certifica retroactivamente eventos anteriores. Requer ensaio instalado entre contas e recuperação após interrupção. CI pendente.
+
+
+### Continuação TK-02 — revogação durante efeitos assíncronos
+
+Grant reservado revalidado após admissão, após operação e antes de devolver resultado. Expiração, sinal cancelado, revogação ou efeito incerto não produzem sucesso; efeitos já ocorridos não são desfeitos automaticamente. Registos herdados recusam duplicados e colisões com catálogo cognitivo, capturam função de execução, revalidam após recibo. IPC de missão/configuração e admissões Bridge/herdadas revalidam política após auditoria, preservando stop/revogação. Cinco regressões incluindo efeito real num ficheiro descartável após expiração. CI pendente. Não equivale a mediação universal de directos upstream, transporte externo ou identidade independente. Nenhuma release.

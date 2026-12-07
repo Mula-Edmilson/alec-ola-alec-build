@@ -68,12 +68,26 @@ export function createScopedApproval({trust,origin,allowed,confirm,audit=()=>{}}
     const scope=action+':'+resource;
     const entry=trust.grant({capability:capabilities[action],origin,scope,ttl:120000,approvedBy:'local-user'});
     try{return await context.run({id:entry.id,action,scope},async()=>{
-      if(!authorize(action,resource))throw Error('trust_reserved_not_authorized');
+      const stillAllowed=()=>!signal?.aborted&&authorize(action,resource);
+      if(!stillAllowed())throw Error('trust_reserved_not_authorized');
       record('started');
       let result;
-      try{result=await operation();}
-      catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
+      try{
+        if(!stillAllowed())throw Error('trust_reserved_not_authorized');
+        result=await operation();
+        if(!stillAllowed())throw Error('trust_reserved_outcome_unconfirmed');
+        if(result?.status==='effect_unknown'||result?.fileVerified===false)throw Error('trust_reserved_outcome_unconfirmed');
+      }catch(error){
+        try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}
+        throw error;
+      }
       try{record('completed');}catch{throw Error('security_audit_outcome_unconfirmed');}
+      // Audit itself may yield to an independent authorization change. Never
+      // disclose a result after revocation, even if the effect already happened.
+      if(!stillAllowed()){
+        try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}
+        throw Error('trust_reserved_outcome_unconfirmed');
+      }
       return result;
     });}finally{trust.revoke(entry.id);}
   }
@@ -127,6 +141,7 @@ export function mediateCognitiveTools({tools,authorized,dispatchEnabled,audit}){
      return result;
     }
     try{record('completed');}catch{throw Error('security_audit_outcome_unconfirmed');}
+    if(!allowed())throw Error('trust_cognitive_outcome_unconfirmed');
     return result;
    }catch(error){
     try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}
@@ -142,9 +157,12 @@ export function mediateCognitiveTools({tools,authorized,dispatchEnabled,audit}){
 const inheritedEffects=new Set(['open','write_file','run_command','act_in_app','window_control']);
 export function mediateInheritedTools({tools,available,actionsAllowed,audit}){
  if(!Array.isArray(tools)||typeof available!=='function'||typeof actionsAllowed!=='function'||typeof audit!=='function')throw Error('trust_inherited_configuration');
+ const names=new Set();
  return tools.map(tool=>{
   const name=tool.name;
-  if(typeof name!=='string'||!/^[a-zA-Z0-9_.:-]{1,128}$/u.test(name)||typeof tool.execute!=='function')throw Error('trust_inherited_invalid_tool');
+  if(typeof name!=='string'||!/^[a-zA-Z0-9_.:-]{1,128}$/u.test(name)||typeof tool.execute!=='function'||names.has(name)||Object.hasOwn(cognitivePolicy,name))throw Error('trust_inherited_invalid_tool');
+  names.add(name);
+  const execute=tool.execute;
   return {...tool,async execute(args,ctx){
    const allowed=()=>available(name)===true&&(!inheritedEffects.has(name)||actionsAllowed()===true)&&!ctx?.signal?.aborted;
    const correlation=randomUUID(),record=outcome=>audit({action:'inherited_dispatch',resource:name,correlation,outcome});
@@ -153,11 +171,12 @@ export function mediateInheritedTools({tools,available,actionsAllowed,audit}){
    let result;
    try{
     if(!allowed())throw Error('permission_revoked');
-    result=await tool.execute.call(tool,args,ctx);
+    result=await execute.call(tool,args,ctx);
    }catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
    if(!allowed()){try{record('failed_or_uncertain');}catch{}throw Error('security_audit_outcome_unconfirmed');}
    try{record(result?.status==='effect_unknown'||result?.fileVerified===false?'failed_or_uncertain':'recorded');}
    catch{throw Error('security_audit_outcome_unconfirmed');}
+   if(!allowed()){try{record('failed_or_uncertain');}catch{}throw Error('security_audit_outcome_unconfirmed');}
    // A returned receipt is not independent proof of the effect.
    return result;
   }};
@@ -183,7 +202,9 @@ export function mediatePanelMission({message,local,authorized,audit,operation}){
   if(authorized()!==true)throw Error('trust_panel_not_authorized');
   result=operation();
  }catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
+ if(authorized()!==true){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw Error('trust_panel_outcome_unconfirmed');}
  try{record('recorded');}catch{throw Error('security_audit_outcome_unconfirmed');}
+ if(authorized()!==true){try{record('failed_or_uncertain');}catch{}throw Error('trust_panel_outcome_unconfirmed');}
  return result;
 }
 
@@ -204,6 +225,7 @@ export function mediatePanelConfiguration({message,local,authorized,audit,operat
  const completed=result=>{
   if(!revoke&&authorized()!==true)return failed(Error('trust_panel_outcome_unconfirmed'));
   try{record('recorded');}catch{if(!revoke)throw Error('security_audit_outcome_unconfirmed');}
+  if(!revoke&&authorized()!==true)return failed(Error('trust_panel_outcome_unconfirmed'));
   return result;
  };
  let value;
@@ -228,6 +250,7 @@ export function authorizeBridgeControl({message,local,authorized,audit}){
  if(!restrictive&&authorized()!==true){try{record('denied');}catch{}return false;}
  // This is admission only, not proof that the handler ran or succeeded.
  try{record('approved');}catch{if(!restrictive)return false;}
+ if(!restrictive&&authorized()!==true){try{record('denied');}catch{}return false;}
  return true;
 }
 export function runAuditedBridgeStart({authorized,audit,operation}){
@@ -237,7 +260,9 @@ export function runAuditedBridgeStart({authorized,audit,operation}){
  let result;
  try{if(authorized()!==true)throw Error('trust_bridge_start_denied');result=operation();}
  catch(error){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw error;}
+ if(authorized()!==true){try{record('failed_or_uncertain');}catch{throw Error('security_audit_outcome_unconfirmed');}throw Error('trust_bridge_outcome_unconfirmed');}
  try{record('recorded');}catch{throw Error('security_audit_outcome_unconfirmed');}
+ if(authorized()!==true){try{record('failed_or_uncertain');}catch{}throw Error('trust_bridge_outcome_unconfirmed');}
  return result;
 }
 
@@ -267,6 +292,7 @@ export function authorizeInheritedPanelControl({message,local,authorized,audit})
  const correlation=randomUUID(),record=outcome=>audit({action:'inherited_panel',resource:type,correlation,outcome});
  if(!restrictive&&authorized()!==true){try{record('denied');}catch{}return false;}
  try{record('approved');}catch{if(!restrictive)return false;}
+ if(!restrictive&&authorized()!==true){try{record('denied');}catch{}return false;}
  // Admission is not proof that the downstream handler performed an effect.
  return true;
 }

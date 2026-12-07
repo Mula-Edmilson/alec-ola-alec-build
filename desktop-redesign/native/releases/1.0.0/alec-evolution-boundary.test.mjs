@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync,renameSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,renameSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createInstalledSandbox,createScopedApproval,SANDBOX_FILES,hashRegularFile} from './alec-evolution-boundary.mjs';
+import {createInstalledSandbox,createScopedApproval,mediateInheritedTools,mediateCognitiveTools,mediatePanelMission,mediatePanelConfiguration,authorizeBridgeControl,authorizeInheritedPanelControl,runAuditedBridgeStart,SANDBOX_FILES,hashRegularFile} from './alec-evolution-boundary.mjs';
 import {createTrust} from '../../alec-trust.mjs';
 function setup(t){
   const root=mkdtempSync(join(tmpdir(),'alec-trust-boundary-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -47,7 +47,7 @@ test('reserved grants are explicit, resource/action scoped, async-context bound,
     entered();await wait;
     assert.equal(boundary.authorize('activate','clean'),false);
   });
-  await ready;assert.equal(boundary.authorize('activate','clean'),false);allowed=false;release();await running;
+  await ready;assert.equal(boundary.authorize('activate','clean'),false);allowed=false;release();await assert.rejects(running,/outcome_unconfirmed/);
   assert.equal(confirms,1);assert.equal(trust.list().length,0);
 });
 test('denied confirmation, cancelled signal and revoked host never create a reserved grant',async()=>{
@@ -58,4 +58,59 @@ test('denied confirmation, cancelled signal and revoked host never create a rese
   const c=createScopedApproval({trust,origin,allowed:()=>true,confirm:async()=>{}});
   await assert.rejects(c.run('activate','clean','approval',{},AbortSignal.abort(),()=>calls++));
   assert.equal(calls,0);assert.equal(trust.list().length,0);
+});
+
+
+test('reserved effect already performed is never reported successful after real grant expiry',async t=>{
+ const f=setup(t),file=join(f.root,'effect.txt');let now=1000;const trust=createTrust({clock:()=>now}),events=[];
+ const b=createScopedApproval({trust,origin:{kind:'desktop',id:'local',verified:true},allowed:()=>true,confirm:async()=>{},audit:e=>events.push(e)});
+ await assert.rejects(b.run('activate','clean','approval',{},undefined,async()=>{
+   writeFileSync(file,'one effect',{flag:'wx'});now+=120001;return {status:'verified'};
+ }),/outcome_unconfirmed/);
+ assert.equal(readFileSync(file,'utf8'),'one effect');
+ assert.deepEqual(events.map(e=>e.outcome),['requested','approved','started','failed_or_uncertain']);
+ assert.equal(new Set(events.map(e=>e.correlation)).size,1);
+ assert.equal(trust.list().length,0);
+});
+test('reserved admission rechecks after journal start and never dispatches on revocation',async()=>{
+ let allowed=true,calls=0;const trust=createTrust(),events=[];
+ const b=createScopedApproval({trust,origin:{kind:'desktop',id:'local',verified:true},allowed:()=>allowed,confirm:async()=>{},
+ audit:e=>{events.push(e);if(e.outcome==='started')allowed=false;}});
+ await assert.rejects(b.run('activate','clean','approval',{},undefined,()=>calls++),/not_authorized/);
+ assert.equal(calls,0);assert.equal(events.at(-1).outcome,'failed_or_uncertain');assert.equal(trust.list().length,0);
+});
+test('inherited catalogue rejects duplicates and cognitive name collisions and captures executable at admission',async()=>{
+ let calls=0;const tool={name:'open',execute:async()=>{calls++;return {status:'verified'};}};
+ const opts={available:()=>true,actionsAllowed:()=>true,audit:()=>{}};
+ assert.throws(()=>mediateInheritedTools({...opts,tools:[tool,tool]}),/invalid_tool/);
+ assert.throws(()=>mediateInheritedTools({...opts,tools:[{...tool,name:'alec_mission'}]}),/invalid_tool/);
+ const [wrapped]=mediateInheritedTools({...opts,tools:[tool]});
+ tool.execute=()=>assert.fail('replacement bypass');
+ assert.equal((await wrapped.execute({},{})).status,'verified');assert.equal(calls,1);
+});
+test('inherited and cognitive results withheld if authorization revoked by durable completion callback',async()=>{
+ let allowed=true;const events=[];
+ const audit=e=>{events.push(e);if(['recorded','completed'].includes(e.outcome))allowed=false;};
+ const [inherited]=mediateInheritedTools({tools:[{name:'open',execute:async()=>({status:'verified'})}],available:()=>true,actionsAllowed:()=>allowed,audit});
+ await assert.rejects(inherited.execute({},{}),/outcome_unconfirmed/);
+ assert.deepEqual(events.map(e=>e.outcome),['started','recorded','failed_or_uncertain']);
+ allowed=true;events.length=0;
+ const [cognitive]=mediateCognitiveTools({tools:[{name:'alec_local_reflex',execute:async()=>({status:'verified'})}],authorized:()=>allowed,dispatchEnabled:()=>true,audit});
+ await assert.rejects(cognitive.execute({},{}),/outcome_unconfirmed/);
+ assert.deepEqual(events.map(e=>e.outcome),['started','completed','failed_or_uncertain']);
+});
+test('panel and bridge admission recheck revocation without disabling restrictive recovery paths',()=>{
+ let allowed=true,calls=0;const events=[];
+ const audit=e=>{events.push(e);if(['recorded','approved'].includes(e.outcome))allowed=false;};
+ const options={local:true,authorized:()=>allowed,audit};
+ assert.throws(()=>mediatePanelMission({...options,message:{type:'alec_mission_start'},operation:()=>++calls}),/outcome_unconfirmed/);
+ allowed=true;
+ assert.throws(()=>mediatePanelConfiguration({...options,message:{type:'alec_mcp_save'},operation:()=>++calls}),/outcome_unconfirmed/);
+ allowed=true;assert.equal(authorizeBridgeControl({...options,message:{type:'alec_bridge_start'}}),false);
+ allowed=true;assert.equal(authorizeInheritedPanelControl({...options,message:{type:'alec_folder_grant'}}),false);
+ allowed=true;assert.throws(()=>runAuditedBridgeStart({authorized:()=>allowed,audit,operation:()=>++calls}),/outcome_unconfirmed/);
+ assert.equal(calls,3);
+ assert.equal(authorizeBridgeControl({...options,message:{type:'alec_bridge_stop'}}),true);
+ assert.equal(authorizeInheritedPanelControl({...options,message:{type:'alec_folder_revoke'}}),true);
+ assert.equal(mediatePanelMission({...options,message:{type:'alec_mission_cancel'},operation:()=>++calls}),4);
 });

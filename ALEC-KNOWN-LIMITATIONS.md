@@ -45,3 +45,6 @@ Bloco 03–05: diagnóstico cognitivo local e estado de missões não equivalem 
 
 
 Continuação do orçamento de manutenção: persistência local e reserva antes do dispatch submetidas, CI pendente. Lock abandonado por encerramento abrupto requer revisão explícita; ficheiro não é raiz de confiança independente e não protege de reescrita integral pelo mesmo utilizador/admin. Não equivale a agendamento geral persistente nem reparação geral de código. Os gates de desempenho e físicos continuam abertos.
+
+
+TK-02: novo controlo de expiração/revogação de grant reservado e recusa de resultado após alteração de política. Não desfaz efeitos já realizados; journal pode conter recibo seguido de incerteza quando revogação ocorre na fronteira final. Mediação universal não comprovada. CI pendente.
