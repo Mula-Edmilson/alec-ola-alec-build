@@ -50,6 +50,17 @@ const lite = 'const raw=()=>[...tools,...alecCognitiveToolList()].filter(t=>(!co
 source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'||t.name==='alec_github_work'||t.name==='alec_cognitive_context'");
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
+// Desktop full-path access does not override the explicit native-action switch.
+source = replaceOnce(source, 'registry:raw,allowed:()=>alecLocalFiles.local()||!!config.allowActions,', 'registry:raw,allowed:()=>!!config.allowActions,');
+source = replaceOnce(source, 'actionsAllowed:()=>alecLocalFiles.local()||!!config.allowActions,redact:value=>redact(value)', 'actionsAllowed:()=>!!config.allowActions,redact:value=>redact(value)');
+source = replaceOnce(source, 'allowActions: () => alecLocalFiles.local() || config.allowActions,', 'allowActions: () => !!config.allowActions,');
+source = replaceOnce(source, " local:()=>process.platform==='win32'&&!alecContext.getStore()&&!alecCurrent", " enabled:()=>!!config.allowActions,\n local:()=>process.platform==='win32'&&!alecContext.getStore()&&!alecCurrent");
+const localAccessPath=resolve(root,'alec-folder-access.mjs');
+let localAccess=readFileSync(localAccessPath,'utf8');
+localAccess=replaceOnce(localAccess,'export function createDesktopFileAccess({local}){','export function createDesktopFileAccess({local,enabled=()=>true}){');
+localAccess=replaceOnce(localAccess,'  available(signal);\n  const file=write?destination(value):fs.realpathSync.native(value);','  available(signal);\n  if(write&&!enabled())throw Error("permission_revoked");\n  const file=write?destination(value):fs.realpathSync.native(value);');
+localAccess=replaceOnce(localAccess,'   available(signal);\n   if(destination(value)!==file)throw Error(', '   available(signal);\n   if(!enabled())throw Error("permission_revoked");\n   if(destination(value)!==file)throw Error(');
+writeFileSync(localAccessPath,localAccess);
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = replaceOnce(source, nativePermission, glue + 'async function alecExtensionPermission(label,args,signal,reserved=false){');
 source = replaceOnce(source,"if(!config.skipAllow&&!isYes(await ask({placeholder:label+", "if((reserved||!config.skipAllow)&&!isYes(await ask({placeholder:label+");
@@ -336,6 +347,28 @@ transport = replaceOnce(transport, '  if(m.setupComplete!==undefined', [
   "  if(m.setupComplete!==undefined",
 ].join('\n'));
 transport = "import { classifyLiveProviderError, discoverCompatibleLiveModel } from './alec-live-provider-error.mjs';\n" + transport;
+// Preserve structured native write evidence in the shared Normal registry.
+transport = replaceOnce(transport, "  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool))throw Error('permission_revoked');};", "  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool)||(tool==='write_file'&&!allowed()))throw Error('permission_revoked');};");
+transport = replaceOnce(transport, "   return verified?'Escrita verificada por leitura independente do conteúdo exacto.':'Escrita solicitada; leitura independente não confirmou o conteúdo. '+evidenceNote;", [
+ "   return {tool,status:verified?'verified':'effect_unknown',fileVerified:verified,output:verified?",
+ "     'Escrita verificada por leitura independente do conteúdo exacto.':",
+ "     'Escrita solicitada; leitura independente não confirmou o conteúdo. '+evidenceNote};",
+].join('\n'));
+transport = replaceOnce(transport, "  if(mode==='action'&&!actionsAllowed())throw Error('native_actions_disabled');", "  if((mode==='action'||name==='write_file')&&!actionsAllowed())throw Error('permission_revoked');");
+transport = replaceOnce(transport, "if(signal.aborted||!available(name)||(mode==='action'&&!actionsAllowed()))throw Error('permission_revoked');", "if(signal.aborted||!available(name)||((mode==='action'||name==='write_file')&&!actionsAllowed()))throw Error('permission_revoked');");
+transport = replaceOnce(transport, "  if(name==='write_file'){\n   // Independent native readback of the exact locally approved path.", [
+ "  if(name==='write_file'){",
+ "   // A post-dispatch revocation cannot be represented as a verified write.",
+ "   if(!actionsAllowed()||!available(name))throw Error('permission_revoked');",
+ "   // Independent native readback of the exact locally approved path.",
+].join('\n'));
+transport = replaceOnce(transport, "   return {tool:name,status:verified?'file_verified':'write_requested',fileVerified:verified,output:verified?'Native readback matched the exact approved content.':'Write returned, but exact readback could not be verified. Never claim a verified write.'};", [
+ "   if(signal.aborted||!actionsAllowed()||!available(name))throw Error('permission_revoked');",
+ "   // The shared wrapper also verified the write. Never promote its unknown",
+ "   // receipt to success by a second read; a raw adapter still uses readback.",
+ "   if(result?.fileVerified===false)verified=false;",
+ "   return {tool:name,status:verified?'file_verified':'effect_unknown',fileVerified:verified,output:verified?'Native readback matched the exact approved content.':'Write returned, but exact readback could not be verified. Never claim a verified write.'};",
+].join('\n'));
 const openReceipt = "   report({tool,id,state});\n   if(state==='verified')return result;";
 transport = replaceOnce(transport, openReceipt, [
   "   const application=state==='verified'?localIntent('abre '+windowsOpenOperation(args)?.target)?.args.target:undefined;",
@@ -410,6 +443,7 @@ nativeUpdated = replaceOnce(nativeUpdated, '  for (let i = 0; i < 30; i++) {\n  
 nativeUpdated = replaceOnce(nativeUpdated, 'await launchApp(plan.app, scopedHands))', 'await launchApp(plan.app, scopedHands, ctx?.signal))');
 copyFileSync(new URL('./alec-windows-launch.mjs', import.meta.url), resolve(root, 'alec-windows-launch.mjs'));
 copyFileSync(new URL('./alec-windows-launch.test.mjs', import.meta.url), resolve(root, 'test/alec-windows-launch.test.mjs'));
+nativeUpdated = replaceOnce(nativeUpdated, 'if(localFiles?.local())return localFiles.writeFile(expand(at(p)),Buffer.from(content),ctx);', 'if(localFiles?.local()){if(!allowActions())throw Error("permission_revoked");return localFiles.writeFile(expand(at(p)),Buffer.from(content),ctx);}');
 nativeUpdated = applyVisionCapture(nativeUpdated);
 copyFileSync(new URL('./alec-vision-capture.test.mjs', import.meta.url), resolve(root, 'test/alec-vision-capture.test.mjs'));
 copyFileSync(new URL('./alec-mcp-client.mjs', import.meta.url), resolve(root, 'alec-mcp-client.mjs'));

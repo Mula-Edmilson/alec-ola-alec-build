@@ -9,3 +9,7 @@ Cada wake contém 40 entradas {attemptId,voice,condition,phrase,positive,recogni
 ## Cobertura controlada, não campanha física
 
 O novo teste executa directamente ferramentas reais Windows read_file/write_file nos registos partilhados, Normal e Live Direct, em pastas de ensaio independentes, para IDs 040–048 e 096. Verifica bytes, nomes, ausência inicial, fonte preservada, autorização e ausência de abertura de browser/confirmacões não previstas. Teste de missão existente acrescenta cancelamento por Live durante leitura real controlada, estado persistido e dependência não iniciada. A CI não mede compreensão da frase, microfone, GUI física ou desempenho Latitude. Nenhum dos 200 pedidos de aceitação física é creditado por estes ensaios.
+
+## Correcção de regressão f8219d1
+
+As duas pipelines anteriores falharam nos mesmos dois testes da nova prova: Normal devolvia texto em vez de recibo estruturado, e a rota local permitia escrita com allowActions desligado. Corrigido o registo comum para emitir status verified/effect_unknown, fileVerified e texto após leitura independente. Live mantém a verificação e não promove um recibo desconhecido; a autorização é verificada antes/depois da chamada. A opção de acções desligada prevalece sobre acesso local total, sem reduzir o âmbito de caminhos quando activada. O writer nativo verifica enabled antes do destino e antes da publicação; testes novos de bloqueio de escrita directa e de retorno incerto. As asserções originais (recibo, conteúdo exacto e recusa) permanecem. CI pendente.

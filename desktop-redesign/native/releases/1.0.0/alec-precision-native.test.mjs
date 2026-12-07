@@ -16,7 +16,7 @@ for(const mode of ['normal','live'])test('fixed corpus real TXT effects and inde
  const root=await mkdtemp(path.join(os.homedir(),'alec-precision-'+mode+'-'));
  let local=true,allowed=true,asks=0,seq=0;const verified=[];
  const source=path.join(root,'Codigo.txt'),code='LIRA-42';await writeFile(source,code);
- const access=createDesktopFileAccess({local:()=>local});
+ const access=createDesktopFileAccess({local:()=>local,enabled:()=>allowed});
  const {tools}=createTools({localFiles:access,allowActions:()=>allowed,skipAllow:()=>false,workdir:root,userName:'precision-fixture',ui:()=>{},ask:async()=>{asks++;throw Error('Unexpected confirmation');},openUrl:()=>{throw Error('Unexpected browser opening');},onCommitments:()=>{},showList:()=>{},fmtWhen:()=>'',commitmentsText:()=>''});
  const wrapped=createReliableRegistry({registry:()=>tools,allowed:()=>allowed,available:n=>tools.some(t=>t.name===n)});
  const core=createLiveCore({registry:wrapped.tools,nativePolicy:true,actionsAllowed:()=>allowed,schema:t=>z.toJSONSchema(t.parameters)});
@@ -49,6 +49,39 @@ for(const mode of ['normal','live'])test('fixed corpus real TXT effects and inde
   if(mode==='normal')await assert.rejects(wrapped.tools().find(t=>t.name==='write_file').execute({path:dest,content:'denied'},{signal,toolCallId:'deny'}));
   else {live.beginObjective();const denied=await live.call({id:'deny',name:'write_file',args:{path:dest,content:'denied'}});assert.equal(denied.status,'failed');}
   assert.equal(await readFile(dest,'utf8'),values[3]);assert.equal(verified.length,10);
+  await assert.rejects(access.writeFile(dest,Buffer.from('denied raw write'),{signal}),/permission_revoked/);
+  assert.equal(await readFile(dest,'utf8'),values[3]);
+  // New objective, disabled: no new target even through the raw writer.
+  const blocked=path.join(root,'Blocked.txt');
+  await assert.rejects(access.writeFile(blocked,Buffer.from('denied'),{signal}),/permission_revoked/);
+  await assert.rejects(stat(blocked),{code:'ENOENT'});
+  allowed=true;
+  const again=await call('read_file',{path:dest});assert.equal(typeof again==='string'?again:again.output,values[3]);
   console.log('CONTROLLED NATIVE ADAPTER '+mode+': '+verified.join(',')+' verified real file effects; denial preserved destination. Not a 100-request or microphone campaign.');
  }finally{live.close();await rm(root,{recursive:true,force:true});}
+});
+
+
+test('shared Normal and Live reject disabled writes before native dispatch and retain uncertainty on failed readback',async()=>{
+ let enabled=true,writes=0,reads=0;
+ const tools=[
+  {name:'write_file',parameters:z.object({path:z.string(),content:z.string()}),execute:async()=>{writes++;return {verified:true};}},
+  {name:'read_file',parameters:z.object({path:z.string()}),execute:async()=>{reads++;return 'different content';}},
+ ];
+ const wrapped=createReliableRegistry({registry:()=>tools,allowed:()=>enabled});
+ const normal=wrapped.tools().find(t=>t.name==='write_file'),args={path:'fixture.txt',content:'expected'};
+ const core=createLiveCore({registry:wrapped.tools,nativePolicy:true,actionsAllowed:()=>enabled,schema:t=>z.toJSONSchema(t.parameters)});
+ const live=createDirectLiveActions({core,authorize:()=>true});
+ try{
+  const normalReceipt=await normal.execute(args,{signal:new AbortController().signal,toolCallId:'normal-unverified'});
+  assert.equal(normalReceipt.fileVerified,false);assert.equal(operationEvidence('write_file',normalReceipt),'effect_unknown');
+  const liveReceipt=await live.call({id:'live-unverified',name:'write_file',args});
+  assert.equal(liveReceipt.result.fileVerified,false);assert.equal(liveReceipt.status,'effect_unknown');
+  assert.equal(writes,2);assert.ok(reads>=2);
+  enabled=false;
+  await assert.rejects(normal.execute(args,{signal:new AbortController().signal,toolCallId:'normal-denied'}),/permission_revoked/);
+  live.beginObjective();
+  assert.equal((await live.call({id:'live-denied',name:'write_file',args})).status,'failed');
+  assert.equal(writes,2);
+ }finally{live.close();}
 });

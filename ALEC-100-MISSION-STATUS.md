@@ -197,3 +197,7 @@ Base f086d5d aprovada em integração e Windows. Diário encadeado persistente c
 ## Certificação operacional Normal e Live — primeira intervenção
 
 Base 4826c24: integração, Windows e Sandbox aprovados. Corpus original 100 por modo intacto. Novo verificador de evidências físicas com cobertura, hashes, unicidade, modo acústico e gates numéricos; testes sintéticos apenas da validação. Nova prova real de efeitos de TXT no Windows pelos dois adapters (10 IDs por modo), fonte preservada, negação sem efeito, e cancelamento Live durante leitura controlada com checkpoint persistido. CI pendente; 0/100 por modo creditados na campanha física. Sem publicação.
+
+## Correcção de falhas da certificação operacional
+
+f8219d1: dois testes novos falharam em ambas as pipelines; verificador da campanha e cancelamento/retoma passaram. Causa: recibo Normal convertido em texto e acesso local sobrepunha allowActions. Corrigidos contratos e gates na camada 1.0; acrescentada prova de efeito desconhecido e bloqueio no writer real, sem eliminar asserções. Sem release. Nova CI pendente.
