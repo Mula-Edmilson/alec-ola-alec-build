@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {mkdtempSync,readFileSync,writeFileSync,rmSync,appendFileSync,unlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {spawnSync} from 'node:child_process';
 import {createSecurityJournal} from './alec-security-journal.mjs';
 import {createScopedApproval} from './alec-evolution-boundary.mjs';
 import {createTrust} from '../../alec-trust.mjs';
@@ -62,4 +63,33 @@ test('audit failure after effect cannot return success or retain grant',async()=
  const b=createScopedApproval({trust,origin,allowed:()=>true,confirm:async()=>{},audit:e=>{if(e.outcome==='completed')throw Error('disk unavailable');}});
  await assert.rejects(b.run('activate','clean','label',{},undefined,()=>++calls),/security_audit_outcome_unconfirmed/);
  assert.equal(calls,1);assert.equal(trust.list().length,0);
+});
+
+const journalModule=new URL('./alec-security-journal.mjs',import.meta.url).href;
+function childJournal(root,source){
+ return spawnSync(process.execPath,['--input-type=module','-e',
+  'import {createSecurityJournal} from '+JSON.stringify(journalModule)+';const root='+JSON.stringify(root)+';'+source],
+  {encoding:'utf8',timeout:10000,windowsHide:true});
+}
+test('real independent process cannot enter while another writer holds the journal lock',t=>{
+ const f=setup(t);
+ const j=createSecurityJournal({root:f.root,clock:()=>{
+  const child=childJournal(f.root,`const j=createSecurityJournal({root});
+   if(j.status().available)process.exit(2);
+   try{j.append({action:'disable'});process.exit(3);}catch(e){if(!/writer_busy_or_interrupted/.test(e.message))process.exit(4);}`);
+  assert.ifError(child.error);assert.equal(child.status,0,child.stderr);
+  return 1234;
+ }});
+ j.append({action:'activate'});
+ const next=f.open();assert.equal(next.status().count,1);
+ next.append({action:'disable'});assert.equal(f.open().status().count,2);
+});
+test('abruptly terminated writer leaves its lock and evidence intact after restart',t=>{
+ const f=setup(t);f.open().append({action:'activate'});
+ const before=readFileSync(f.log,'utf8'),checkpoint=readFileSync(f.head,'utf8');
+ const child=childJournal(f.root,`const j=createSecurityJournal({root,clock:()=>process.exit(71)});j.append({action:'disable'});`);
+ assert.ifError(child.error);assert.equal(child.status,71,child.stderr);
+ const reopened=f.open();assert.equal(reopened.status().available,false);
+ assert.throws(()=>reopened.append({action:'rollback'}),/writer_busy_or_interrupted/);
+ assert.equal(readFileSync(f.log,'utf8'),before);assert.equal(readFileSync(f.head,'utf8'),checkpoint);
 });

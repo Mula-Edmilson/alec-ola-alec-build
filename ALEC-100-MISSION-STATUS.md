@@ -205,3 +205,8 @@ f8219d1: dois testes novos falharam em ambas as pipelines; verificador da campan
 ## Correcção da preparação Windows c172066
 
 As duas pipelines falharam antes dos testes, no ponto exacto de integração da linha 61 em apply-mission-engine.mjs. A origem do módulo de ficheiros pode ser CRLF e não pertence aos 21 ficheiros normalizados pelo patch anterior. Reproduzida a ausência das duas âncoras multilinha com CRLF; as mesmas âncoras existem uma única vez em LF. Transformação extraída para apply-local-write-policy.mjs com normalização BOM/CRLF e validação de unicidade mantida. Novos testes sobre fonte real LF/CRLF, escrita e leitura reais, revogação e ausência de ficheiros temporários. Não são substituição dos testes de paridade originais; nova CI pendente. Nenhuma release.
+
+
+## Engineering Completion — exclusão mútua do diário
+
+Base e497e02: integração e compilação Windows aprovadas, incluindo DPAPI. Autorização de conclusão recebida. O diário adquire um lock de directório exclusivo entre processos antes de bootstrap, validação, escrita ou substituição do checkpoint. Não remove automaticamente locks de processos interrompidos; o estado fica indisponível e a evidência intacta. Dois novos testes com processos Node reais exercitam escritor concorrente e saída abrupta. CI desta revisão pendente. Permanecem abertas a âncora externa, protecção contra adulteração coordenada, rotação autenticada, mediação universal e cobertura integral. Sem release.

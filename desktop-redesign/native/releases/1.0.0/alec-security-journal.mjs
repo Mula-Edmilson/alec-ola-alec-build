@@ -2,7 +2,7 @@
 // tail loss. Not a signature or defence against a privileged same-user rewrite
 // of both files. Never silently repair an interrupted append.
 import {createHash,randomUUID} from 'node:crypto';
-import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,rmdirSync,writeFileSync} from 'node:fs';
 import {dirname,isAbsolute,join} from 'node:path';
 const ZERO='0'.repeat(64),SHA=/^[a-f0-9]{64}$/u,MAX_BYTES=2*1024*1024,MAX_EVENTS=4096;
 const ACTIONS=new Set(['activate','disable','github_propose','github_pr','sandbox_integrity','proof_begin','proof_end','recovery_detected','rollback','model_forge_prepare','model_forge_accepted','model_forge_rejected','github_proposal_prepared','github_branch_verified','github_draft_pr_verified','pending_recovery','maintenance','run','observe','maintain']);
@@ -44,6 +44,22 @@ export function createSecurityJournal({root,clock=Date.now}){
  if(!isAbsolute(root))throw Error('security_audit_root_required');
  const log=join(root,'events.jsonl'),head=join(root,'checkpoint.json');
  let blocked=false,known=null;
+ // A sibling lock covers bootstrap, validation, append and checkpoint replacement.
+ // An interrupted owner leaves the lock intact: never infer ownership from PID or age.
+ const lock=root+'.writer-lock';
+ function withLock(operation){
+  if(blocked)throw Error('security_audit_blocked');
+  try{mkdirSync(dirname(root),{recursive:true});mkdirSync(lock,{mode:0o700});}
+  catch(error){
+   if(error.code==='EEXIST')throw Error('security_audit_writer_busy_or_interrupted');
+   blocked=true;throw Error('security_audit_blocked');
+  }
+  try{return operation();}
+  finally{
+   try{rmdirSync(lock);}
+   catch{blocked=true;throw Error('security_audit_lock_release_unconfirmed');}
+  }
+ }
  function checked(){
   if(blocked)throw Error('security_audit_blocked');
   try{
@@ -60,6 +76,7 @@ export function createSecurityJournal({root,clock=Date.now}){
  }
  function append({action,outcome='recorded',resource=null,correlation=null,before=null,after=null}={}){
   if(!ACTIONS.has(action)||!OUTCOMES.has(outcome)||resource!==null&&(typeof resource!=='string'||resource.length>2048)||correlation!==null&&(typeof correlation!=='string'||correlation.length>128))throw Error('security_audit_invalid_event');
+  return withLock(()=>{
   const end=checked(),time=clock();
   if(!Number.isSafeInteger(time)||time<0)throw Error('security_audit_invalid_clock');
   const body={seq:end.count+1,time,action,outcome,resourceHash:resource===null?null:hash(resource),correlation:correlation===null?null:hash(correlation),before:normalHash(before),after:normalHash(after),previous:end.last};
@@ -71,7 +88,8 @@ export function createSecurityJournal({root,clock=Date.now}){
    atomic(head,JSON.stringify(updated));
    known=updated;return Object.freeze({sequence:body.seq,hash:next});
   }catch{blocked=true;throw Error('security_audit_write_unconfirmed');}
+  });
  }
- function status(){try{const end=checked();return {available:end.count<MAX_EVENTS&&end.bytes<MAX_BYTES-1024,count:end.count,capacity:MAX_EVENTS,head:end.last};}catch{return {available:false,count:null,capacity:MAX_EVENTS,head:null};}}
+ function status(){try{return withLock(()=>{const end=checked();return {available:end.count<MAX_EVENTS&&end.bytes<MAX_BYTES-1024,count:end.count,capacity:MAX_EVENTS,head:end.last};});}catch{return {available:false,count:null,capacity:MAX_EVENTS,head:null};}}
  return Object.freeze({append,status});
 }
