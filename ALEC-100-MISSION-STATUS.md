@@ -179,3 +179,7 @@ Base dc857f3 aprovada. Reconciliação de evidências da Sandbox, Auto-Heal, Git
 ## Final Acceptance — recuperação durável
 
 Base 1bdf623 reconcilia migração aprovada. Checkpoints de missão passam por fsync e normalização durável antes de exposição. Teste unitário de idempotência; ensaio Windows instalado com processo Node efectivamente terminado em leitura controlada, arranque do Desktop e reinício; ensaio standard AppContainer com processo de activação terminado após begin e recuperação apenas da versão anterior. Nova CI pendente. Nenhuma assinatura ou publicação.
+
+## Trust Kernel Security Audit
+
+Base a6eb622: os três workflows passaram (131 testes de integração aprovados, 1 omitido). Recuperação instalada de missão e activação interrompida confirmadas no âmbito documentado. Auditoria de fronteiras R1–R9 registada em docs/THREAT-MODEL.md: três lacunas críticas de arquitectura e seis de segurança altas/parciais. Novos testes negativos de MCP e GitHub, integração dos testes Trust/Learn/Update originais na CI 1.0. Nenhuma modificação de política/raiz de confiança; propostas de correcção reservada aguardam aprovação. Nova CI pendente; sem release.

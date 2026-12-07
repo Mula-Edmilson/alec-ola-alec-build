@@ -9,6 +9,11 @@ on:
       - 'desktop-redesign/native/test-alec-adaptive-memory.mjs'
       - 'desktop-redesign/native/alec-sigma-supervisor.mjs'
       - 'desktop-redesign/native/test-alec-sigma-supervisor.mjs'
+      - 'desktop-redesign/native/alec-trust.mjs'
+      - 'desktop-redesign/native/test-alec-trust.mjs'
+      - 'desktop-redesign/native/alec-learn.mjs'
+      - 'desktop-redesign/native/test-alec-learn.mjs'
+      - 'desktop-redesign/native/test-alec-update.mjs'
 permissions:
   contents: read
   actions: read
@@ -26,6 +31,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Verify existing Trust policy and local approval regressions
+        run: node --test desktop-redesign/native/test-alec-trust.mjs desktop-redesign/native/test-alec-learn.mjs desktop-redesign/native/test-alec-update.mjs
       - name: Validate the intent core, memory and Sigma DPAPI
         run: node --test desktop-redesign/native/releases/1.0.0/alec-local-intent.test.mjs desktop-redesign/native/releases/1.0.0/alec-mission-engine.test.mjs desktop-redesign/native/test-alec-adaptive-memory.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
       - name: Verify persistent evolution activation and rollback state

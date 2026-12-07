@@ -83,3 +83,15 @@ test('lost write response is reconciled by reads after restart, never blindly re
   assert.equal(f.calls.filter(x=>x.s==='/git/refs'&&x.method==='POST').length,1);
   assert.equal(f.calls.filter(x=>x.s==='/pulls'&&x.method==='POST').length,1);
 });
+
+
+test('GitHub write scope denies before network or credential lookup, including protected own repository',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'alec-github-denied-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+  let reads=0,requests=0;
+  const broker=createGitHubWorkBroker({profile,root,authorize:()=>false,getBearer:async()=>{reads++;return 'test_token_1234567890';},request:async()=>{requests++;throw Error('unexpected network');}});
+  await assert.rejects(broker.read(path),/not_authorized/);
+  await assert.rejects(broker.propose({path,baseSha,content}),/not_authorized/);
+  assert.throws(()=>broker.list(),/not_authorized/);
+  assert.equal(reads,0);assert.equal(requests,0);
+  assert.throws(()=>readGitHubWriteProfile(JSON.stringify({...profile,repository:'MULA-EDMILSON/ALEC-OLA-ALEC-BUILD'})),/reserved/);
+});

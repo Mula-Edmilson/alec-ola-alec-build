@@ -78,7 +78,7 @@ Cenários e resultados exigidos em [docs/acceptance/SCENARIOS.md](docs/acceptanc
 | 14 | Parcial · manutenção opt-in de competências restritas com temporizador e rollback em ficheiros reais; falta provar o ciclo no Desktop instalado e proactividade geral. |
 | 15 | Parcial · servidor autenticado, exposição de competências restritas e revogação persistente implementadas; ensaio MCP na nova CI e aceitação Desktop pendentes. |
 | 16 | Parcial · observação de foco UIA |
-| 17 | Parcial · instalação sobre a 0.8.5 oficial com perfil sintético, preservação byte-a-byte dos três ficheiros após instalação, arranque e reinício do Desktop com identidade persistente confirmados em Windows na [CI de 99689b4](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47708791091/job/146269735690). Migração final 1.0.0 assinada e recuperação instalada de missão/activação interrompida ainda pendentes. |
+| 17 | Parcial · preservação de perfil 0.8.5 e identidade verificada; [recuperação de leitura interrompida no Desktop instalado](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47761814553) e [activação interrompida em host de ensaio standard com AppContainer](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47761814369) aprovadas. Faltam retoma UI/efeitos físicos, activação no Desktop e migração final assinada. |
 | 18 | Parcial · testes Windows e roteiro físico já disponíveis |
 | 19 | Bloqueado · gates funcionais e autorização de assinatura |
 
@@ -143,3 +143,7 @@ Base dc857f3: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-buil
 ### Final Acceptance — recuperação após interrupção
 
 A migração 99689b4 foi aprovada e reconciliada no checkpoint 1bdf623. Nova revisão: fsync do checkpoint antes de rename, persistência conservadora imediata ao reabrir (efeitos incertos, leituras pendentes, cancelamentos preservados), sem despacho no construtor. A build exige que o Desktop instalado recupere um checkpoint produzido por um processo real Node instalado terminado durante leitura e preserve a recuperação após novo arranque. A CI AppContainer acrescenta terminação real de um processo com candidato de transformação validado pendente, revalida apenas a versão estável e exige reutilização sem executar o candidato interrompido. Os dois ensaios aguardam CI; não provam retoma manual na interface, efeitos físicos, código geral, nem migração assinada final. Critérios 08, 17 e 18 continuam parciais.
+
+### Trust Kernel Security Audit
+
+Base a6eb622: três pipelines aprovadas; recuperação conservadora no Desktop e candidato interrompido não executado pela sandbox. [Auditoria R1–R9 e propostas reservadas](docs/THREAT-MODEL.md) (consultar secção Auditoria de segurança). Lacunas críticas TK-01 (selecção sandbox dependente de nome), TK-02 (mediação não universal), TK-03 (referência protegida de integridade não provada); TK-04 auditoria persistente protegida também aberta. Novos testes negativos submetidos a CI, sem alterações do kernel, sem fechar critérios. Aceitação e assinatura bloqueadas até resolução e autorização aplicáveis.

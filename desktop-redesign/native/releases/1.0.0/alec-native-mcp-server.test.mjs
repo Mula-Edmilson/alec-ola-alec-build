@@ -158,3 +158,23 @@ test('a real authenticated MCP client discovers a newly active restricted skill 
     await rm(directory,{recursive:true,force:true});
   }
 });
+
+
+test('native MCP discards an in-flight read result after authorization is revoked',async()=>{
+  const secret=randomBytes(32).toString('base64url');let enabled=true,entered,release;
+  const waiting=new Promise(resolve=>{entered=resolve;}),blocked=new Promise(resolve=>{release=resolve;});
+  const marker='synthetic revocation canary';
+  const events=[];
+  const endpoint=createNativeMcpEndpoint({tools:[{name:'status',description:'Read fixture.',execute:async()=>{entered();await blocked;return {marker};}}],authorize:()=>enabled,audit:e=>events.push(e)});
+  const listener=await endpoint.listen({port:0,secret});
+  const c=new Client({name:'revocation-during-read',version:'1'});
+  try{
+    await c.connect(new StreamableHTTPClientTransport(new URL(listener.url),{requestInit:{headers:{authorization:'Bearer '+secret}}}));
+    const pending=c.callTool({name:'status',arguments:{}});
+    await waiting;enabled=false;release();
+    const result=await pending;
+    assert.equal(result.isError,true);assert.ok(!JSON.stringify(result).includes(marker));
+    assert.ok(events.some(e=>e.tool==='status'&&e.outcome==='denied'));
+    assert.ok(!JSON.stringify(events).includes(marker));
+  }finally{release?.();await c.close();await listener.close();}
+});
