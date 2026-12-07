@@ -225,3 +225,8 @@ As invocações autenticadas e autorizadas do MCP nativo passam a exigir recibo 
 ## Engineering Completion — continuidade do diário
 
 Base 0a7461b: integração aprovada; Windows ultrapassou as regressões e compila NSIS. A nova intervenção acrescenta um identificador interno e um checkpoint de continuidade irmão, verificado sob o lock em cada acesso. Um rollback coordenado dos dois ficheiros originais, remoção do directório ou perda de apenas um dos marcadores bloqueia o diário; migração de diário v1 válido preserva bytes existentes. Quatro regressões em armazenamento real. Interrupção entre gravações bloqueia sem reparar evidência. Não é uma âncora assinada nem uma fronteira de segurança contra o mesmo utilizador que consiga substituir todos os ficheiros, incluindo os novos marcadores; a remoção de todos os marcadores pode tornar o estado indistinguível do legado. Rotação autenticada e mediação universal permanecem abertas. CI pendente; sem publicação.
+
+
+## Engineering Completion — guarda nativa durante arranque
+
+Base d986f5c: verificação do diário passou na CI, pipeline completa pendente. O host Rust abre Node e bundle com FILE_SHARE_READ apenas e FILE_FLAG_OPEN_REPARSE_POINT, verifica hashes nos handles e conserva ambos os handles no escopo de spawn_sidecar. Recusa alterações, remoção e reparse point final durante a verificação/arranque. O teste Rust existente mantém as asserções e acrescenta tentativa real de escrita e remoção enquanto o handle está activo, depois verifica libertação e adulteração. A protecção não cobre toda a vida do processo filho nem a troca de directorias ancestrais ou substituição do host. CI pendente. Sem release.

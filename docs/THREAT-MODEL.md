@@ -65,3 +65,8 @@ O endpoint de produção exige auditoria persistente das chamadas autenticadas a
 ### Engineering Completion — continuidade fora do directório do diário
 
 O checkpoint irmão `<audit-root>.continuity.json` associa identificador, número de eventos, bytes e hash de cabeça ao marcador interno `continuity-id`. A criação e validação são exclusivas sob o lock. A perda do directório com o checkpoint irmão presente não permite bootstrap; rollback dos dois ficheiros originais, perda de um marcador e inconsistência após interrupção falham em segurança. Um diário legado v1 intacto é adoptado sem reescrever histórico. Não é autenticação criptográfica ou ACL independente: um atacante com a mesma identidade capaz de substituir todos os ficheiros e marcadores pode contornar o mecanismo, incluindo simular um estado legado. Não representa encerramento de TK-04. A recuperação requer preservação dos ficheiros e análise autorizada; nunca apagar marcadores para desbloquear automaticamente. Quatro regressões novas submetidas à CI.
+
+
+### Engineering Completion — redução da janela de alteração no arranque nativo
+
+O guard Rust mantém abertos os dois ficheiros verificados com partilha exclusiva de leitura durante o escopo de spawn_sidecar; recusa reparse points finais, writers e remoção concorrentes. A prova Rust tenta modificar e apagar o ficheiro com o handle activo e verifica libertação posterior. Isto não é garantia de imutabilidade durante a vida completa do filho, nem protecção contra substituição do binário raiz ou manipulação de directorias ancestrais. A raiz externa assinada e o restante inventário de dependências continuam obrigatórios. CI pendente.

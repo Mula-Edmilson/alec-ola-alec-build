@@ -488,10 +488,13 @@ const launchRust=resolve(nativeRoot,'src/sidecar.rs');
 let launch=readFileSync(launchRust,'utf8');
 launch=replaceOnce(launch,'    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;',[
   '    #[cfg(windows)]',
-  '    if !crate::alec_native_trust::verify(&node,&script) {',
-  '        fallback_menu(app,"ALEC: integridade do runtime não confirmada. Reinstala a versão verificada.");',
-  '        return;',
-  '    }',
+  '    let _alec_runtime_guard = match crate::alec_native_trust::verify_locked(&node,&script) {',
+  '        Ok(guard) => guard,',
+  '        Err(_) => {',
+  '            fallback_menu(app,"ALEC: integridade do runtime não confirmada. Reinstala a versão verificada.");',
+  '            return;',
+  '        }',
+  '    };',
   '    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;',
 ].join('\n'));
 writeFileSync(launchRust,launch);

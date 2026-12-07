@@ -8,13 +8,15 @@ use std::{fs,io::{self,Read},path::Path};
 #[cfg(windows)]
 include!(concat!(env!("OUT_DIR"),"/alec-trust-reference.rs"));
 #[cfg(windows)]
-fn hash_regular(path:&Path)->io::Result<String>{
-    use std::os::windows::fs::MetadataExt;
+fn lock_and_hash_regular(path:&Path)->io::Result<(fs::File,String)>{
+    use std::os::windows::fs::{MetadataExt,OpenOptionsExt};
     let before=fs::symlink_metadata(path)?;
     if !before.is_file() || before.file_attributes() & 0x400 != 0 || before.len()==0 || before.len()>256*1024*1024{
         return Err(io::Error::new(io::ErrorKind::InvalidData,"untrusted runtime file"));
     }
-    let mut file=fs::File::open(path)?;
+    // FILE_SHARE_READ only: refuse concurrent writers and deletion of the final file.
+    // FILE_FLAG_OPEN_REPARSE_POINT: inspect the object itself, not its target.
+    let mut file=fs::OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(path)?;
     let meta=file.metadata()?;
     if !meta.is_file() || meta.len()!=before.len() || meta.file_attributes() & 0x400 != 0 {
         return Err(io::Error::new(io::ErrorKind::InvalidData,"runtime file changed"));
@@ -33,15 +35,30 @@ fn hash_regular(path:&Path)->io::Result<String>{
     if total!=meta.len()||after.len()!=meta.len()||after.last_write_time()!=meta.last_write_time(){
         return Err(io::Error::new(io::ErrorKind::InvalidData,"runtime file changed"));
     }
-    Ok(format!("{:x}",sha.finalize()))
+    Ok((file,format!("{:x}",sha.finalize())))
 }
 #[cfg(windows)]
+fn lock_verified(path:&Path,expected:&str)->io::Result<fs::File>{
+    let (file,digest)=lock_and_hash_regular(path)?;
+    if digest!=expected{
+        return Err(io::Error::new(io::ErrorKind::InvalidData,"runtime digest mismatch"));
+    }
+    Ok(file)
+}
+#[cfg(all(windows,test))]
 fn matches(path:&Path,expected:&str)->bool{
-    hash_regular(path).map(|digest|digest==expected).unwrap_or(false)
+    lock_verified(path,expected).is_ok()
 }
 #[cfg(windows)]
-pub fn verify(node:&Path,script:&Path)->bool{
-    matches(node,ALEC_NODE_SHA256)&&matches(script,ALEC_SIDEKICK_SHA256)
+pub struct RuntimeGuard{
+    _node:fs::File,
+    _script:fs::File,
+}
+#[cfg(windows)]
+pub fn verify_locked(node:&Path,script:&Path)->io::Result<RuntimeGuard>{
+    let node=lock_verified(node,ALEC_NODE_SHA256)?;
+    let script=lock_verified(script,ALEC_SIDEKICK_SHA256)?;
+    Ok(RuntimeGuard{_node:node,_script:script})
 }
 #[cfg(all(windows,test))]
 mod tests{
@@ -55,6 +72,11 @@ mod tests{
         fs::write(&p,b"abc").unwrap();
         let expected="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         assert!(matches(&p,expected));
+        let guard=lock_verified(&p,expected).unwrap();
+        assert_eq!(fs::read(&p).unwrap(),b"abc");
+        assert!(fs::write(&p,b"abd").is_err(),"writer must not enter during verified launch");
+        assert!(fs::remove_file(&p).is_err(),"delete must not enter during verified launch");
+        drop(guard);
         fs::write(&p,b"abd").unwrap();
         assert!(!matches(&p,expected));
         fs::remove_file(&p).unwrap();
