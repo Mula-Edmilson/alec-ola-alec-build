@@ -412,3 +412,6 @@ Instalação limpa independente 5aa500a aprovada (47900808750, evidência 160972
 
 
 TK-02 continuação: revalidação de grants reservados antes e após efeitos assíncronos e depois de auditoria; recibos incertos não são sucesso. Colisões de nomes no registo herdado recusadas; revalidação após auditoria de despacho cognitivo/herdado, painel e Bridge. Cinco regressões adicionais. A CI da revisão 9ec3a69 ainda não estava listada quando iniciada esta intervenção; validação cumulativa exigida. Não declarar universalidade nem certificar release. Sem publicação.
+
+
+Continuação TK-02: fronteira MCP revalidada antes de transporte e cada pedido explícito, revogação independente durante obtenção de credencial não envia inicialização HTTP; marker e materialização de startup previnem reactivação por desaparecimento de store, escritores cooperativos serializados. Três regressões. Integration workflow_dispatch disponível como alternativa ao push. Revisões 9ec3a69 e 711c5ff sem runs listados no momento da consulta; esta revisão cumulativa requer CI real. Sem release.

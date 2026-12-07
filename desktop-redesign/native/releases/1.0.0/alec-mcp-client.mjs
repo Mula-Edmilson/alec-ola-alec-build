@@ -52,12 +52,12 @@ function normalize(profile) {
     ...(githubRepos === undefined ? {} : { githubRepos: [...githubRepos] }) };
 }
 
-async function listApproved(client, method, itemsKey, identifierKey, allowed, options) {
+async function listApproved(client, method, itemsKey, identifierKey, allowed, options, check) {
   const approved = new Set();
   const seenCursors = new Set();
   let cursor;
   for (let page = 0; page < MAX_PAGES; page++) {
-    options.signal.throwIfAborted();
+    check();options.signal.throwIfAborted();
     // The SDK's high-level list methods auto-aggregate and can return a partial catalog.
     const result = await client.request({ method, ...(cursor === undefined ? {} : { params: { cursor } }) }, options);
     const entries = result[itemsKey];
@@ -105,7 +105,8 @@ export function readApprovedMcpProfile(raw) {
 }
 
 // The profile is provided by the trusted host at startup. Remote catalogs cannot grant permissions.
-export function createApprovedMcpClient(profile, { getBearer = async () => undefined, clock = Date.now } = {}) {
+export function createApprovedMcpClient(profile, { getBearer = async () => undefined, clock = Date.now, assertDispatch=()=>{} } = {}) {
+  if(typeof assertDispatch!=='function')throw Error('invalid_mcp_dispatch_gate');
   const settings = normalize(profile);
   let busy = false;
   let failures = 0;
@@ -119,11 +120,12 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
     try {
       // DPAPI has a bounded 30s attempt and one retry only on confirmed timeout.
       // Do not spend the network deadline waiting for the local credential vault.
+      assertDispatch();
       const credentialDeadline=AbortSignal.timeout(65_000);
       const credentialSignal=signal?AbortSignal.any([signal,credentialDeadline]):credentialDeadline;
       const bearer=settings.transport==='http'&&settings.requiresBearer
         ?await resolveBearer(getBearer,settings.id,credentialSignal):undefined;
-      credentialSignal.throwIfAborted();
+      credentialSignal.throwIfAborted();assertDispatch();
       const deadline=AbortSignal.timeout(timeout);
       const options={timeout,signal:signal?AbortSignal.any([signal,deadline]):deadline};
       let transport;
@@ -143,9 +145,10 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
           requestInit: { redirect: 'error', headers },
         });
       }
-      await client.connect(transport, options);
-      const result = await operation(client, options);
-      options.signal.throwIfAborted();
+      const check=()=>{options.signal.throwIfAborted();assertDispatch();};
+      check();await client.connect(transport, options);
+      check();const result = await operation(client, options, check);
+      check();
       failures = 0;
       blockedUntil = 0;
       return result;
@@ -153,7 +156,7 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
       if (signal?.aborted) signal.throwIfAborted();
       failures = Math.min(failures + 1, 5);
       blockedUntil = clock() + 1000 * 2 ** (failures - 1);
-      if (['mcp_credentials_unavailable','playwright_mcp_navigation_unconfirmed','playwright_mcp_page_unconfirmed'].includes(error?.message)) {
+      if (['mcp_credentials_unavailable','playwright_mcp_navigation_unconfirmed','playwright_mcp_page_unconfirmed','mcp_server_configuration_changed','mcp_invocation_not_authorized','mcp_gateway_unavailable'].includes(error?.message)) {
         throw Error(error.message);
       }
       // Remote error bodies may contain credentials, URLs or instructions.
@@ -166,8 +169,8 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
 
   function readTool(name, signal) {
     if (settings.url===GITHUB_MCP_ENDPOINT||!settings.readTools.has(name)) throw Error('mcp_tool_not_approved');
-    return invoke(async (client, options) => {
-      const result = await client.callTool({ name, arguments: {} }, options);
+    return invoke(async (client, options, check) => {
+      check();const result = await client.callTool({ name, arguments: {} }, options);
       if (result.isError || result.inputRequests?.length) throw Error('mcp_tool_read_unconfirmed');
       if (Buffer.byteLength(JSON.stringify(result)) > 65_536) throw Error('mcp_tool_result_limit');
       return { server: settings.id, tool: name, kind: 'external_data', content: result.content ?? [] };
@@ -176,15 +179,15 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
 
   return Object.freeze({
     discover(signal) {
-      return invoke(async (client, options) => {
+      return invoke(async (client, options, check) => {
         const supported = client.getServerCapabilities() ?? {};
         // Expose only identifiers approved in the profile, never remote instructions or descriptions.
         const tools = supported.tools && settings.readTools.size
-          ? await listApproved(client, 'tools/list', 'tools', 'name', settings.readTools, options) : [];
+          ? await listApproved(client, 'tools/list', 'tools', 'name', settings.readTools, options, check) : [];
         const resources = supported.resources && settings.resources.size
-          ? await listApproved(client, 'resources/list', 'resources', 'uri', settings.resources, options) : [];
+          ? await listApproved(client, 'resources/list', 'resources', 'uri', settings.resources, options, check) : [];
         const prompts = supported.prompts && settings.prompts.size
-          ? await listApproved(client, 'prompts/list', 'prompts', 'name', settings.prompts, options) : [];
+          ? await listApproved(client, 'prompts/list', 'prompts', 'name', settings.prompts, options, check) : [];
         return { server: settings.id, tools, resources, prompts };
       }, signal);
     },
@@ -198,8 +201,8 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
       const [owner, repo] = repository.split('/');
       const resourceUri = 'repo://' + owner + '/' + repo + '/sha/' + commit + '/contents/' +
         path.split('/').map(encodeURIComponent).join('/');
-      return invoke(async (client, options) => {
-        const result = await client.callTool({
+      return invoke(async (client, options, check) => {
+        check();const result = await client.callTool({
           name: 'get_file_contents', arguments: { owner, repo, path, sha: commit },
         }, options);
         if (result.isError || result.inputRequests?.length || !Array.isArray(result.content)) {
@@ -221,12 +224,12 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
       const target = new URL(url);
       if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port ||
           target.username || target.password || target.search || target.hash) throw Error('invalid_playwright_mcp_page');
-      return invoke(async (client, options) => {
-        const navigation = await client.callTool({
+      return invoke(async (client, options, check) => {
+        check();const navigation = await client.callTool({
           name: 'browser_navigate', arguments: { url: target.href },
         }, options);
         if (navigation.isError || navigation.inputRequests?.length) throw Error('playwright_mcp_navigation_unconfirmed');
-        const snapshot = await client.callTool({ name: 'browser_snapshot', arguments: {} }, options);
+        check();const snapshot = await client.callTool({ name: 'browser_snapshot', arguments: {} }, options);
         const parts = snapshot.content ?? [];
         if (snapshot.isError || snapshot.inputRequests?.length || !parts.length ||
             parts.some(item => item.type !== 'text' || typeof item.text !== 'string')) throw Error('playwright_mcp_page_unconfirmed');
@@ -240,9 +243,9 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
     resourceReceipt(uri,signal){
       // Official GitHub uses the separate repository + commit scoped adapter.
       if(settings.url===GITHUB_MCP_ENDPOINT||!settings.resources.has(uri))throw Error('mcp_resource_not_approved');
-      return invoke(async(client,options)=>{
+      return invoke(async(client,options,check)=>{
         if(!client.getServerCapabilities()?.resources)throw Error('mcp_resource_unavailable');
-        const result=await client.request({method:'resources/read',params:{uri}},options);
+        check();const result=await client.request({method:'resources/read',params:{uri}},options);
         if(!Array.isArray(result?.contents)||!result.contents.length||result.contents.length>32||
            result.contents.some(part=>part?.uri!==uri||typeof part.text!=='string'||Object.hasOwn(part,'blob')))throw Error('mcp_resource_unverified');
         const text=result.contents.map(part=>part.text);
@@ -253,9 +256,9 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
     },
     promptReceipt(name,signal){
       if(settings.url===GITHUB_MCP_ENDPOINT||!settings.prompts.has(name))throw Error('mcp_prompt_not_approved');
-      return invoke(async(client,options)=>{
+      return invoke(async(client,options,check)=>{
         if(!client.getServerCapabilities()?.prompts)throw Error('mcp_prompt_unavailable');
-        const result=await client.request({method:'prompts/get',params:{name,arguments:{}}},options);
+        check();const result=await client.request({method:'prompts/get',params:{name,arguments:{}}},options);
         if(!Array.isArray(result?.messages)||!result.messages.length||result.messages.length>32||
            result.messages.some(part=>!['user','assistant'].includes(part?.role)||part.content?.type!=='text'||typeof part.content.text!=='string'))throw Error('mcp_prompt_unverified');
         // A remote role or instruction is data only; no text or role is passed to the model.

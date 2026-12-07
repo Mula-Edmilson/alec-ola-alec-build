@@ -425,3 +425,45 @@ test('official GitHub connector cannot bypass repository scope via generic tools
  }
  assert.equal(lookups,0);
 });
+
+
+test('independent MCP gateway revocation during actual credential wait prevents even initialization HTTP',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'alec-mcp-cross-revoke-'));
+ let requests=0,release,entered;const ready=new Promise(r=>entered=r),wait=new Promise(r=>release=r);
+ const server=createServer((_,res)=>{requests++;res.writeHead(500).end();});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+  const file=path.join(root,'gateway.json'),profile={id:'fixture',transport:'http',url:'http://127.0.0.1:'+server.address().port+'/mcp',requiresBearer:true,readTools:['read_count']};
+  const g=createMcpGateway({file,getBearer:async()=>{entered();await wait;return randomUUID();}});
+  g.save(profile);g.setEnabled(profile.id,true);
+  const pending=g.discover(profile.id),denied=assert.rejects(pending,/configuration_changed/);
+  await ready;createMcpGateway({file}).setEnabled(profile.id,false);release();await denied;
+  assert.equal(requests,0);
+ }finally{release?.();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(root,{recursive:true,force:true});}
+});
+test('deleted persisted MCP store never revives a revoked startup connector across restart',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'alec-mcp-continuity-'));
+ try{
+  const file=path.join(root,'gateway.json'),startupProfile=await fixtureProfile(root);
+  const open=()=>createMcpGateway({file,startupProfile});
+  const first=open();assert.equal(first.list()[0].enabled,true);
+  first.setEnabled(startupProfile.id,false);
+  assert.equal(open().list()[0].enabled,false);
+  await unlink(file);
+  assert.throws(()=>first.list(),/gateway_unavailable/);
+  await assert.rejects(open().discover(startupProfile.id),/gateway_unavailable/);
+  assert.equal((await readFile(file+'.initialized','utf8')),'ALEC-MCP-GATEWAY-v1\n');
+  await assert.rejects(readFile(file),{code:'ENOENT'});
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+test('startup environment does not implicitly expand an existing MCP store',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'alec-mcp-startup-scope-'));
+ try{
+  const file=path.join(root,'gateway.json'),startupProfile=await fixtureProfile(root);
+  const existing={...startupProfile,id:'existing'};
+  createMcpGateway({file}).save(existing);
+  const reopened=createMcpGateway({file,startupProfile});
+  assert.deepEqual(reopened.list().map(x=>x.id),['existing']);
+  await assert.rejects(reopened.discover(startupProfile.id),/not_approved/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
