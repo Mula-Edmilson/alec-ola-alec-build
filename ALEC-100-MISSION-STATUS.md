@@ -175,3 +175,7 @@ Base 8bd4ca7 aprovada. Correcção de escopo do contador no tratamento de falhas
 ## QA — início e migração instalada
 
 Base dc857f3 aprovada. Reconciliação de evidências da Sandbox, Auto-Heal, GitHub e Unified Intelligence. O teste de upgrade anterior não corria na branch sem chave de updater; adicionada prova de instalação real sobre 0.8.5 oficial, perfil legado v1 com memória aprovada/pendente/desactivada e SKILL.md, bytes antes/depois, arranque e reinício do Desktop e identidade cognitiva. Novo resultado pendente; ainda não é migração 1.0.0 final nem prova de recuperação interrompida no Desktop. Não publicar.
+
+## Final Acceptance — recuperação durável
+
+Base 1bdf623 reconcilia migração aprovada. Checkpoints de missão passam por fsync e normalização durável antes de exposição. Teste unitário de idempotência; ensaio Windows instalado com processo Node efectivamente terminado em leitura controlada, arranque do Desktop e reinício; ensaio standard AppContainer com processo de activação terminado após begin e recuperação apenas da versão anterior. Nova CI pendente. Nenhuma assinatura ou publicação.

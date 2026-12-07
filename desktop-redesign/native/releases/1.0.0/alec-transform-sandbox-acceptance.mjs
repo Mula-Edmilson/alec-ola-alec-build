@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict';
 import {join,dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {writeFileSync} from 'node:fs';
+import {writeFileSync,readFileSync} from 'node:fs';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {compileTransform,verifyTransform} from './alec-transform-runtime.mjs';
 import {createTransformMaintenance} from './alec-transform-repair.mjs';
 import {createTransformSkills} from './alec-transform-skills.mjs';
 import {createWindowsTransformSandbox} from './alec-transform-sandbox.mjs';
@@ -61,5 +64,44 @@ assert.equal(events[0]?.isolation,'windows_appcontainer');
 assert.equal(open().inspect('clean').active.digest,activated.digest);
 assert.equal((await open().run('clean','[{"name":" recovered "}]')).output,'[{"name":"RECOVERED"}]');
 console.log('PASS: real corrupted persisted skill recovered automatically only after isolated regression proof; unavailable sandbox kept the ledger unchanged.');
+// Crash a real host process after a valid candidate has entered the pending
+// ledger. The candidate is distinct, verified, but never confirmed active.
+const skillDir=join(root,'skills','clean');
+const stableSource=readFileSync(join(skillDir,activated.digest+'.json'),'utf8');
+const pendingSource=stableSource+'\n',pendingDigest=compileTransform(pendingSource).digest;
+assert.notEqual(pendingDigest,activated.digest);
+verifyTransform(pendingSource,[...contract.gate,...contract.trial]);
+const pendingProof=await sandbox.verify(pendingSource,[...contract.gate,...contract.trial].map(f=>f.input));
+assert.equal(pendingProof.digest,pendingDigest);
+writeFileSync(join(skillDir,pendingDigest+'.json'),pendingSource,{flag:'wx'});
+const ledgerUrl=new URL('./alec-evolution-activation-state.mjs',import.meta.url).href;
+const runtimeUrl=new URL('./alec-transform-runtime.mjs',import.meta.url).href;
+const crashCode=[
+  'import {createEvolutionActivationState} from '+JSON.stringify(ledgerUrl)+';',
+  'import {verifyTransform} from '+JSON.stringify(runtimeUrl)+';',
+  'import {readFileSync} from "node:fs";import {join} from "node:path";',
+  'const [folder,fixturesJSON,digest]=process.argv.slice(1), fixtures=JSON.parse(fixturesJSON);',
+  'const verify=v=>{try{return verifyTransform(readFileSync(join(folder,v.digest+".json"),"utf8"),fixtures).digest===v.digest;}catch{return false;}};',
+  'const ledger=createEvolutionActivationState({file:join(folder,"activation.json"),verifyVersion:verify,verifyTrial:verify});',
+  'ledger.begin({id:"clean",digest});process.stdout.write("PENDING_READY\\n");setInterval(()=>{},1000);'
+].join('\n');
+const interrupted=spawn(process.execPath,['--input-type=module','-e',crashCode,skillDir,JSON.stringify([...contract.gate,...contract.trial]),pendingDigest],{stdio:['ignore','pipe','pipe'],windowsHide:true});
+try{
+  const deadline=AbortSignal.timeout(10000);
+  const ready=await Promise.race([once(interrupted.stdout,'data',{signal:deadline}).then(([data])=>String(data)),once(interrupted,'exit',{signal:deadline}).then(()=>{throw Error('activation child exited early');})]);
+  assert.match(ready,/PENDING_READY/);
+  const pending=restarted.inspect('clean');assert.equal(pending.active.digest,activated.digest);assert.equal(pending.pending.digest,pendingDigest);
+  const exit=once(interrupted,'exit',{signal:AbortSignal.timeout(10000)});
+  assert.equal(interrupted.kill(),true);await exit;
+  const executed=[];
+  const recovered=createTransformSkills({root:join(root,'skills'),getContracts:()=>[contract],authorize:()=>true,sandbox:{async verify(code,inputs,signal){executed.push(compileTransform(code).digest);return sandbox.verify(code,inputs,signal);}}});
+  assert.equal(recovered.inspect('clean').pending.digest,pendingDigest);
+  assert.equal((await recovered.maintain('clean')).status,'healthy');
+  assert.equal(recovered.inspect('clean').pending,null);
+  assert.equal(recovered.inspect('clean').active.digest,activated.digest);
+  assert.equal((await recovered.run('clean','[{"name":" after crash "}]')).output,'[{"name":"AFTER CRASH"}]');
+  assert.ok(executed.length>=2&&executed.every(d=>d===activated.digest),'Pending candidate must not execute during recovery');
+  console.log('PASS: actual terminated activation host preserved stable version; OS-isolated recovery never executed pending candidate.');
+}finally{if(interrupted.exitCode===null&&interrupted.signalCode===null)interrupted.kill();}
 allowed=false;await assert.rejects(restarted.run('clean','[]'),/not_authorized/);
 console.log('PASS: actual generated skill validated and reused through the native Windows OS boundary; unavailable sandbox and revocation fail closed.');

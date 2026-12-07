@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const STEP_STATES = new Set(['pending', 'running', 'verified', 'failed', 'uncertain']);
@@ -51,10 +51,17 @@ export function normalizeMission(goal, plan, operations) {
 function writeCheckpoint(file, data) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const temp = file + '.' + randomUUID() + '.tmp';
+  let fd;
   try {
-    writeFileSync(temp, data, { flag: 'wx', mode: 0o600 });
-    renameSync(temp, file);
-  } finally { rmSync(temp, { force: true }); }
+    fd=openSync(temp,'wx',0o600);
+    writeFileSync(fd,data,'utf8');
+    fsyncSync(fd);
+    closeSync(fd);fd=undefined;
+    renameSync(temp,file);
+  } finally {
+    if(fd!==undefined)closeSync(fd);
+    rmSync(temp,{force:true});
+  }
 }
 
 export function createMissionEngine({ file, operations, authorize, clock = Date.now, changed = () => {}, observed = () => {} }) {
@@ -93,6 +100,7 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     const data = JSON.parse(content.toString('utf8'));
     if (data.version !== 1 || !Array.isArray(data.missions) || data.missions.length > RETAIN) throw Error('invalid_mission_store');
     const seen = new Set();
+    let interrupted=false;
     missions = data.missions.map(item => {
       if (!UUID.test(item.id) || seen.has(item.id) || !MISSION_STATES.has(item.state) ||
           !Number.isSafeInteger(item.updated) || !Number.isSafeInteger(item.revision) || item.revision < 1 ||
@@ -112,11 +120,19 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       });
       for (const step of steps) {
         if (step.state !== 'pending' && step.dependsOn.some(id => states.get(id) !== 'verified')) throw Error('invalid_checkpoint_dependency');
-        if (step.state === 'running') step.state = operations[step.operation].effect ? 'uncertain' : 'pending';
+        if (step.state === 'running') { interrupted=true; step.state = operations[step.operation].effect ? 'uncertain' : 'pending'; }
       }
+      if(item.state==='running'||item.cancellationRequested)interrupted=true;
       return { id: item.id, goal: plan.goal, revision: item.revision, updated: item.updated,
         state: item.cancellationRequested ? 'cancelled' : item.state === 'running' ? 'paused' : item.state, steps };
     });
+    // Persist conservative recovery before exposing the engine or permitting
+    // dispatch. Do not invoke panel/observation callbacks during construction.
+    if(interrupted){
+      const recovered=JSON.stringify({version:1,missions});
+      if(Buffer.byteLength(recovered)>MAX_FILE)throw Error('mission_store_limit');
+      writeCheckpoint(file,recovered);
+    }
   } catch (error) {
     if (error.code !== 'ENOENT') throw Error('mission_store_unavailable', { cause: error });
   }

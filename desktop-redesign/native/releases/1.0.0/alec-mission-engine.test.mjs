@@ -726,3 +726,29 @@ test('an unreadable dispatch record keeps new work suspended and preserves the r
   assert.throws(() => engine.setDispatchEnabled(true), /mission_dispatch_store_unavailable/);
   assert.equal(readFileSync(marker, 'utf8'), 'invalid');
 });
+
+
+test('startup writes conservative recovery durably and idempotently without dispatch or callbacks',t=>{
+  const file=path.join(workspace(t),'state.json');
+  let calls=0;
+  const options={file,authorize:()=>true,changed:()=>calls++,observed:()=>calls++,operations:{
+    effect:{effect:true,normalize:()=>({}),execute:async()=>{throw Error('must never execute on startup');},verify:async()=>false},
+    inspect:{effect:false,normalize:()=>({}),verify:async()=>false}
+  }};
+  const initial=createMissionEngine(options);
+  const first=initial.create('Interrupted effect',[fixture('one','effect')]);
+  const second=initial.create('Interrupted read',[fixture('one','inspect')]);
+  const original=JSON.parse(readFileSync(file,'utf8'));
+  for(const item of original.missions){item.state='running';item.steps[0].state='running';}
+  writeFileSync(file,JSON.stringify(original));
+  const baseline=calls;
+  const reopened=createMissionEngine(options);
+  assert.equal(reopened.status(first.id).state,'paused');
+  assert.equal(reopened.status(first.id).steps[0].state,'uncertain');
+  assert.equal(reopened.status(second.id).steps[0].state,'pending');
+  assert.equal(calls,baseline);
+  const persisted=readFileSync(file,'utf8'),saved=JSON.parse(persisted);
+  assert.deepEqual(saved.missions.map(m=>[m.state,m.steps[0].state]),[['paused','pending'],['paused','uncertain']]);
+  createMissionEngine(options);
+  assert.equal(readFileSync(file,'utf8'),persisted);assert.equal(calls,baseline);
+});

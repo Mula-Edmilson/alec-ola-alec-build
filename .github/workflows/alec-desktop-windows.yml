@@ -440,6 +440,12 @@ jobs:
             Set-Content (Join-Path $configDir 'settings.json') '{"onboarded":true,"setupVersion":2,"voice":false,"alecRemoteEnabled":false,"seenVersion":"0.1.51"}' -Encoding utf8NoBOM
           }
           $env:ROAMIES_DATA_DIR = $data
+          if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
+            $missionRecovery = Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/verify-installed-mission-recovery.mjs'
+            $missionReceipt = Join-Path $env:RUNNER_TEMP 'ALEC-mission-recovery-receipt.json'
+            & (Join-Path $dir 'roamies-node.exe') $missionRecovery seed $data $missionReceipt
+            if ($LASTEXITCODE -ne 0) { throw 'Could not reproduce interrupted mission checkpoint' }
+          }
           # Test runner only: inspect the actual installed WebView2. Never embedded in the release.
           $env:ALEC_UI_TEST = '1'
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1'
@@ -529,6 +535,8 @@ jobs:
             if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
               & node $migration startup $data $receipt
               if ($LASTEXITCODE -ne 0) { throw 'Upgraded Desktop did not preserve legacy profile' }
+              & (Join-Path $dir 'roamies-node.exe') $missionRecovery startup $data $missionReceipt
+              if ($LASTEXITCODE -ne 0) { throw 'Installed Desktop did not persist conservative mission recovery' }
             }
           } finally {
             if (-not $run.HasExited) { taskkill /PID $run.Id /T /F | Out-Null }
@@ -550,6 +558,9 @@ jobs:
               & node $migration restart $data $receipt
               if ($LASTEXITCODE -ne 0) { throw 'Restart did not preserve upgraded profile' }
               Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'ALEC-installed-profile-upgrade.json') -Destination (Join-Path $env:GITHUB_WORKSPACE 'candidate')
+              & (Join-Path $dir 'roamies-node.exe') $missionRecovery restart $data $missionReceipt
+              if ($LASTEXITCODE -ne 0) { throw 'Mission recovery not stable across Desktop restart' }
+              Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'ALEC-installed-mission-recovery.json') -Destination (Join-Path $env:GITHUB_WORKSPACE 'candidate')
             } finally {
               if (!$second.HasExited) { taskkill /PID $second.Id /T /F | Out-Null }
             }
