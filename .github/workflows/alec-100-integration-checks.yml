@@ -31,6 +31,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Verify fixed physical precision evidence gates (synthetic validator tests only)
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-precision-evidence.test.mjs
       - name: Verify durable security journal and fail-closed corruption recovery
         run: node --test desktop-redesign/native/releases/1.0.0/alec-security-journal.test.mjs
       - name: Verify mandatory sandbox integrity and exact reserved grants
@@ -67,7 +69,7 @@ jobs:
         working-directory: upstream/showcase/tauri/sidecar
         run: npm ci
       - name: Verify shared operational precision
-        run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs upstream/showcase/tauri/sidecar/test/alec-mission-native.test.mjs upstream/showcase/tauri/sidecar/test/alec-windows-launch.test.mjs upstream/showcase/tauri/sidecar/test/alec-vision-capture.test.mjs
+        run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs upstream/showcase/tauri/sidecar/test/alec-mission-native.test.mjs upstream/showcase/tauri/sidecar/test/alec-windows-launch.test.mjs upstream/showcase/tauri/sidecar/test/alec-vision-capture.test.mjs upstream/showcase/tauri/sidecar/test/alec-precision-native.test.mjs
       - name: Verify authorized GitHub REST reads against this repository
         env:
           ALEC_GITHUB_REST_ACCEPTANCE: '1'

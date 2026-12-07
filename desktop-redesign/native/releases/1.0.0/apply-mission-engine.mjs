@@ -383,6 +383,7 @@ for (const file of ['alec-mission-engine.mjs','alec-mission-operations.mjs','ale
 }
 copyFileSync(new URL('./alec-document-mission.test.mjs', import.meta.url), resolve(root, 'test/alec-document-mission.test.mjs'));
 copyFileSync(new URL('./alec-mission-native.test.mjs', import.meta.url), resolve(root, 'test/alec-mission-native.test.mjs'));
+copyFileSync(new URL('./alec-precision-native.test.mjs', import.meta.url), resolve(root, 'test/alec-precision-native.test.mjs'));
 const windowsList = "        parameters: z.object({}),\n        execute: async () => formatWindows(await hands('windows')),";
 let nativeUpdated = replaceOnce(nativeSource, windowsList, [
   "        parameters: z.object({ structured: z.boolean().optional() }),",

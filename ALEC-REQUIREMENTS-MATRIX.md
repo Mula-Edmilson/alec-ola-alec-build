@@ -157,3 +157,7 @@ Segunda intervenção Trust Kernel: referência independente de Node e bundle co
 ### Persistent Security Audit
 
 [Integração f086d5d](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47786090023) e [Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47786089885) aprovadas. TK-04/R6: journal host-owned append-only com hashes e checkpoint separado, fail-closed em corrupção, truncamento e limite; cobertura restrita aos grants reservados, sandbox e escrita GitHub. CI pendente. Não equivale a prova de âncora protegida contra alteração coordenada, cobertura integral ou rotação; critérios mantidos.
+
+### Certificação operacional
+
+Base 4826c24: [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47796207781), [Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47796207792) e [Sandbox](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47796207716) aprovadas. Novo verificador para corpus físico intacto e wake-word, evidências únicas e hashes. Novo teste de 10 operações reais de ficheiros por adapter, e cancelamento Live no registo comum com checkpoint. Resultados novos pendentes; os critérios 12 e 18 continuam parciais, nenhuma execução física creditada. Restam 100 pedidos por modo com microfone real em Live, fornecedores reais, visão e media físicos, recursos Latitude e revisão humana. Sem release.

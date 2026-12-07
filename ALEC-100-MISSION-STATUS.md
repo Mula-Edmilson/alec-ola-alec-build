@@ -193,3 +193,7 @@ Segunda intervenção autorizada: referência SHA-256 de Node e sidekick complet
 ## Persistent Security Audit
 
 Base f086d5d aprovada em integração e Windows. Diário encadeado persistente com checkpoint separado e limites; eventos de aprovação/execução reservada, provas da Sandbox, recuperação e escrita GitHub; fail-closed sem reparar evidências, metadados redigidos, painel de estado. Testes dirigidos e Normal/Live submetidos. Protecção contra adulteração coordenada pelo mesmo utilizador, armazenamento independente, rotação autenticada e cobertura universal continuam pendentes. Sem publicação.
+
+## Certificação operacional Normal e Live — primeira intervenção
+
+Base 4826c24: integração, Windows e Sandbox aprovados. Corpus original 100 por modo intacto. Novo verificador de evidências físicas com cobertura, hashes, unicidade, modo acústico e gates numéricos; testes sintéticos apenas da validação. Nova prova real de efeitos de TXT no Windows pelos dois adapters (10 IDs por modo), fonte preservada, negação sem efeito, e cancelamento Live durante leitura controlada com checkpoint persistido. CI pendente; 0/100 por modo creditados na campanha física. Sem publicação.

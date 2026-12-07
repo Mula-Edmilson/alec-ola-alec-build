@@ -183,6 +183,25 @@ test('same mission verifies a real local file through the Normal and Live native
       assert.deepEqual(pausedState.steps.map(step => step.state), ['verified', 'pending']);
       await normal.execute({ action: 'start', id: checkpointed.id }, { ...ctx, toolCallId: 'normal-resume' });
       assert.deepEqual((await complete(checkpointed.id)).steps.map(step => step.state), ['verified', 'verified']);
+      // Cancel through Live while a real native file read is in-flight; the
+      // dependent native read must not start, including after reopening.
+      const cancelling=alecMissions().create('Cancel between real file reads',[
+        missionArgs.steps[0],{id:'verify-next',operation:'verify_text_file',args:{path:nextFile,sha256},dependsOn:['verify']}
+      ]);
+      const cancelEntered=Promise.withResolvers(),cancelRelease=Promise.withResolvers();
+      pauseAfterRead={path:file,entered:cancelEntered,release:cancelRelease};
+      const cancelRun=alecMissions().start(cancelling.id);
+      try{
+        await Promise.race([cancelEntered.promise,cancelRun.finished.then(()=>{throw Error('Read completed before cancellation');})]);
+        live.beginObjective();
+        const cancelled=await live.call({id:'live-cancel',name:'alec_mission',args:{action:'cancel',id:cancelling.id}});
+        assert.equal(cancelled.status,'native_result');
+      }finally{cancelRelease.resolve();}
+      await cancelRun.finished;
+      const cancelledState=alecMissions().status(cancelling.id);
+      assert.equal(cancelledState.state,'cancelled');assert.equal(cancelledState.steps[1].state,'pending');
+      const persisted=JSON.parse(await readFile(path.join(root,'alec-missions-v1.json'),'utf8')).missions.find(m=>m.id===cancelling.id);
+      assert.equal(persisted.state,'cancelled');assert.equal(persisted.steps[1].state,'pending');
       await writeFile(file, 'changed');
       const nextCtx = { signal: new AbortController().signal, toolCallId: 'normal-2' };
       const changed = await normal.execute(missionArgs, nextCtx);
