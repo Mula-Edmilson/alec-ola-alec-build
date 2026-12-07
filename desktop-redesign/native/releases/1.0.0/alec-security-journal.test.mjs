@@ -331,3 +331,15 @@ test('inherited IPC admission is fixed, local, confidential and preserves restri
  assert.equal(check({type:'alec_proactive_google_disconnect'},false),false);
  assert.equal(check({type:'menu'}),true);
 });
+
+test('validated local chain cache detects same-size earlier record mutation without accepting cached head',t=>{
+ const f=setup(t),j=f.open();j.append({action:'activate'});j.append({action:'disable'});
+ assert.equal(j.status().count,2);
+ const original=readFileSync(f.log,'utf8'),modified=original.replace('"activate"','"rollback"');
+ assert.notEqual(modified,original);assert.equal(Buffer.byteLength(modified),Buffer.byteLength(original));
+ writeFileSync(f.log,modified);
+ assert.equal(j.status().available,false);
+ assert.throws(()=>j.append({action:'disable'}),/blocked/);
+ assert.equal(readFileSync(f.log,'utf8'),modified);
+ assert.equal(f.open().status().available,false);
+});

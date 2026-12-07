@@ -16,18 +16,32 @@ const normalHash=v=>typeof v==='string'&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test
 const validVersionHash=v=>v===null||typeof v==='string'&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(v);
 function regular(file,max){
  const stat=lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>max)throw Error('security_audit_file_invalid');
- const bytes=readFileSync(file);if(bytes.length!==stat.size||bytes.length>max)throw Error('security_audit_file_changed');return bytes.toString('utf8');
+ const bytes=readFileSync(file);if(bytes.length!==stat.size||bytes.length>max)throw Error('security_audit_file_changed');
+ const text=bytes.toString('utf8');if(!Buffer.from(text,'utf8').equals(bytes))throw Error('security_audit_file_encoding');return text;
 }
 function syncWrite(file,text,flag){
  let fd;try{fd=openSync(file,flag,0o600);writeFileSync(fd,text,'utf8');fsyncSync(fd);}finally{if(fd!==undefined)closeSync(fd);}
 }
 function atomic(file,text){
- const temp=file+'.'+randomUUID()+'.tmp';try{syncWrite(temp,text,'wx');renameSync(temp,file);}finally{rmSync(temp,{force:true});}
+ const temp=file+'.'+randomUUID()+'.tmp';let renamed=false;
+ try{syncWrite(temp,text,'wx');renameSync(temp,file);renamed=true;}
+ finally{if(!renamed)rmSync(temp,{force:true});}
 }
-function parseState(log,head,seed={count:0,last:ZERO}){
+function parseState(log,head,seed={count:0,last:ZERO},validated=null){
  const end=JSON.parse(regular(head,1024));
  if(!exact(end,['version','count','last','bytes'])||end.version!==1||!Number.isSafeInteger(end.count)||end.count<0||end.count<seed.count||end.count-seed.count>MAX_EVENTS||!SHA.test(end.last)||!Number.isSafeInteger(end.bytes)||end.bytes<0)throw Error('security_audit_anchor_invalid');
- return parseRecords(regular(log,MAX_BYTES),end,seed);
+ const contents=regular(log,MAX_BYTES);
+ if(validated){
+  // Read and compare the entire content. Skip repeated parsing only when
+  // all bytes and the previously verified checkpoint and seed agree.
+  if(validated.contents!==null){
+   const prior=validated.end;
+   if(contents!==validated.contents||end.count!==prior.count||end.last!==prior.last||end.bytes!==prior.bytes||seed.count!==validated.seed.count||seed.last!==validated.seed.last)throw Error('security_audit_external_change');
+   return end;
+  }
+  parseRecords(contents,end,seed);validated.contents=contents;validated.end=end;validated.seed={...seed};return end;
+ }
+ return parseRecords(contents,end,seed);
 }
 function parseRecords(text,end,seed){
  if(Buffer.byteLength(text)!==end.bytes||text&& !text.endsWith('\n'))throw Error('security_audit_truncated');
@@ -85,6 +99,7 @@ export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRo
  let archiveState=null,rotationKey=null;
  const seed=()=>archiveState?{count:archiveState.count,last:archiveState.last}:{count:0,last:ZERO};
  let blocked=false,known=null,journalId=null;
+ const validated={contents:null,end:null,seed:null};
  // A sibling lock covers bootstrap, validation, append and checkpoint replacement.
  // An interrupted owner leaves the lock intact: never infer ownership from PID or age.
  const lock=root+'.writer-lock';
@@ -150,7 +165,7 @@ export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRo
   atomic(head,JSON.stringify(next));
   archiveState=body;
   atomic(continuity,JSON.stringify(continuityRecord(journalId,next)));
-  known=next;return next;
+  known=next;validated.contents='';validated.end=next;validated.seed=seed();return next;
  }
  function continuityRecord(id,end){
   const body={version:1,id,count:end.count,last:end.last,bytes:end.bytes};
@@ -186,7 +201,7 @@ export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRo
    }
    const stat=lstatSync(root);if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('security_audit_root_invalid');
    readRotation();
-   const actual=parseState(log,head,seed());
+   const actual=parseState(log,head,seed(),validated);
    if(known&&(actual.count!==known.count||actual.last!==known.last||actual.bytes!==known.bytes))throw Error('security_audit_external_change');
    verifyContinuity(actual);
    if(guardian){const remote=guardian.state();if(remote.count!==actual.count||remote.head!==actual.last)throw Error('security_audit_guardian_mismatch');}
@@ -208,7 +223,7 @@ export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRo
    atomic(head,JSON.stringify(updated));
    atomic(continuity,JSON.stringify(continuityRecord(journalId,updated)));
    if(guardian){const receipt=guardian.advance({count:body.seq,previous:body.previous,head:next});if(receipt.count!==body.seq||receipt.head!==next)throw Error('security_audit_guardian_receipt');}
-   known=updated;return Object.freeze({sequence:body.seq,hash:next});
+   known=updated;validated.contents+=line;validated.end=updated;validated.seed=seed();return Object.freeze({sequence:body.seq,hash:next});
   }catch{blocked=true;throw Error('security_audit_write_unconfirmed');}
   });
  }
