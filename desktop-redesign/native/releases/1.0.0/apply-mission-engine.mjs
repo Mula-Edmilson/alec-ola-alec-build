@@ -21,6 +21,13 @@ let transport = readFileSync(live, 'utf8');
 let dashboard = readFileSync(panel, 'utf8');
 let shell = readFileSync(rust, 'utf8');
 const nativeSource = readFileSync(native, 'utf8');
+// Wait for the actual terminal notification (record() is asynchronous).
+// Preserve both original assertions and the upstream bounded wait helper.
+const agentTest=resolve(root,'test/agents.test.mjs');
+const agentTestSource=readFileSync(agentTest,'utf8');
+writeFileSync(agentTest,replaceOnce(agentTestSource,
+  "  await tick();\n  assert.equal(mgr.get(b.id).state, 'stopped');\n  assert.equal(lastOf('gone').agent.id, b.id);",
+  "  await until(() => lastOf('gone')?.agent.id === b.id);\n  assert.equal(mgr.get(b.id).state, 'stopped');\n  assert.equal(lastOf('gone').agent.id, b.id);"));
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +

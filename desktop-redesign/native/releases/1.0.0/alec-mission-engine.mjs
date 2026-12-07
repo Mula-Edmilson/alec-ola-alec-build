@@ -64,7 +64,7 @@ function writeCheckpoint(file, data) {
   }
 }
 
-export function createMissionEngine({ file, operations, authorize, clock = Date.now, changed = () => {}, observed = () => {}, audit = () => {} }) {
+export function createMissionEngine({ file, operations, authorize, clock = Date.now, changed = () => {}, observed = () => {}, audit = () => {}, diagnostic = () => {} }) {
   if (typeof authorize !== 'function') throw Error('missing_mission_authorizer');
   let missions = [];
   let active = null;
@@ -186,7 +186,8 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     let uncertain = recovering;
     let checkpoint;
     let verified = false;
-    let started = false;
+    let started = false,stage='admission';
+    const report=reason=>{try{diagnostic({operation:step.operation,stage,reason});}catch{}};
     const correlation=randomUUID();
     const record=outcome=>audit({action:'mission_step',resource:step.operation,correlation,outcome});
     const bounded = AbortSignal.any([signal, AbortSignal.timeout(operation.timeout ?? 25_000)]);
@@ -196,7 +197,8 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
     try {
       bounded.throwIfAborted();
       if (authorize() !== true) throw Error('mission_not_authorized');
-      record('started');started=true;
+      stage='audit_start';record('started');started=true;
+      stage='execute';
       let execution;
       if (!recovering) {
         uncertain = operation.effect;
@@ -204,14 +206,19 @@ export function createMissionEngine({ file, operations, authorize, clock = Date.
       }
       bounded.throwIfAborted();
       if (authorize() !== true) throw Error('mission_not_authorized');
+      stage='verify';
       const result = await operation.verify(step.args, bounded, previous, execution);
       if (operation.checkpoint && result) checkpoint = operation.checkpoint(result);
       bounded.throwIfAborted();
       verified = authorize() === true && (operation.checkpoint ? !!checkpoint : result === true);
-    } catch {
+      if(!verified)report('verification_not_confirmed');
+    } catch(error) {
+      // Fixed codes only: never log arbitrary provider errors or paths.
+      const allowed=new Set(['mission_not_authorized','mission_tool_unavailable','security_audit_blocked','security_audit_write_unconfirmed','security_audit_writer_busy_or_interrupted','security_audit_outcome_unconfirmed','permission_revoked']);
+      report(bounded.aborted?(signal.aborted?'cancelled':'timeout'):allowed.has(error?.message)?error.message:'operation_error');
       verified = false;
     }
-    if(started){try{record(verified?'completed':'failed_or_uncertain');}catch{verified=false;}}
+    if(started){try{record(verified?'completed':'failed_or_uncertain');}catch{stage='audit_finish';report('audit_unconfirmed');verified=false;}}
     const state = verified ? 'verified' : uncertain ? 'uncertain' : signal.aborted ? 'pending' : 'failed';
     return { id: step.id, state, checkpoint: verified ? checkpoint : undefined };
   }

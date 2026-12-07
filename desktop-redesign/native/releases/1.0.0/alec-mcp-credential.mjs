@@ -26,44 +26,53 @@ const SCRIPT = [
   '}',
 ].join('\n');
 
-function runDpapi(mode, entropy, data, signal) {
+// DPAPI itself has no persistent write effect; retry only after confirmed
+// process closure following a timeout. Do not retry rejection or cancellation.
+async function runDpapi(mode, entropy, data, signal) {
   signal?.throwIfAborted();
-  const systemRoot = process.env.SystemRoot;
-  if (process.platform !== 'win32' || !systemRoot || !win32.isAbsolute(systemRoot)) {
-    throw Error('mcp_credential_platform_unavailable');
-  }
-  const executable = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const encoded = Buffer.from(SCRIPT, 'utf16le').toString('base64');
-  return new Promise((resolve, reject) => {
-    const child = spawn(executable, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
-      env: { ...process.env, ALEC_MCP_DPAPI_MODE: mode },
-      windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
-    });
-    let output = '';
-    let settled = false;
-    const finish = (error, result) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', abort);
-      if (error) {
-        child.kill();
-        reject(error);
-      } else resolve(result);
+  const systemRoot=process.env.SystemRoot;
+  if(process.platform!=='win32'||!systemRoot||!win32.isAbsolute(systemRoot))throw Error('mcp_credential_platform_unavailable');
+  const home=win32.join(systemRoot,'System32','WindowsPowerShell','v1.0');
+  const executable=win32.join(home,'powershell.exe');
+  const encoded=Buffer.from(SCRIPT,'utf16le').toString('base64');
+  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!['psmodulepath','alec_mcp_dpapi_mode'].includes(key.toLowerCase())));
+  env.PSModulePath=win32.join(home,'Modules');env.ALEC_MCP_DPAPI_MODE=mode;
+  const attempt=()=>new Promise((resolve,reject)=>{
+    signal?.throwIfAborted();
+    const child=spawn(executable,['-NoProfile','-NonInteractive','-EncodedCommand',encoded],{env,windowsHide:true,stdio:['pipe','pipe','ignore'],shell:false});
+    let output='',settled=false,stopping=null,timer,cleanup;
+    const finish=(error,result)=>{
+      if(settled)return;settled=true;clearTimeout(timer);clearTimeout(cleanup);
+      signal?.removeEventListener('abort',abort);
+      error?reject(error):resolve(result);
     };
-    const abort = () => finish(signal.reason);
-    const timer = setTimeout(() => finish(Error('mcp_credentials_unavailable')), 3500);
-    signal?.addEventListener('abort', abort, { once: true });
-    child.on('error', () => finish(Error('mcp_credentials_unavailable')));
-    child.stdin.on('error', () => finish(Error('mcp_credentials_unavailable')));
+    const stop=(reason)=>{
+      if(settled||stopping)return;stopping=reason;clearTimeout(timer);
+      cleanup=setTimeout(()=>finish(Error('mcp_credentials_shutdown_unconfirmed')),2000);
+      try{child.kill();}catch{finish(Error('mcp_credentials_shutdown_unconfirmed'));}
+    };
+    const abort=()=>stop('abort');
+    timer=setTimeout(()=>stop('timeout'),30000);
+    signal?.addEventListener('abort',abort,{once:true});
+    child.on('error',()=>{if(!stopping)finish(Error('mcp_credentials_unavailable'));});
+    child.stdin.on('error',()=>stop('io'));
+    child.stdout.on('error',()=>stop('io'));
     child.stdout.setEncoding('utf8');
-    child.stdout.on('data', chunk => {
-      output += chunk;
-      if (output.length > MAX_BLOB) finish(Error('mcp_credentials_unavailable'));
+    child.stdout.on('data',chunk=>{
+      if(stopping||settled)return;
+      output+=chunk;if(output.length>MAX_BLOB)stop('invalid');
     });
-    child.once('close', code => finish(code === 0 ? null : Error('mcp_credentials_unavailable'), output));
-    child.stdin.end(entropy + '\n' + data);
+    child.once('close',code=>{
+      if(stopping==='timeout'){const error=Error('mcp_credentials_unavailable');error.code='MCP_DPAPI_TIMEOUT_CLOSED';return finish(error);}
+      if(stopping==='abort')return finish(signal?.reason??Error('mcp_credentials_cancelled'));
+      if(stopping||code!==0||!output)return finish(Error('mcp_credentials_unavailable'));
+      finish(null,output);
+    });
+    if(signal?.aborted){abort();return;}
+    child.stdin.end(entropy+'\n'+data);
   });
+  try{return await attempt();}
+  catch(error){if(error.code!=='MCP_DPAPI_TIMEOUT_CLOSED')throw error;signal?.throwIfAborted();return attempt();}
 }
 
 export function createWindowsMcpCredentialStore(directory) {

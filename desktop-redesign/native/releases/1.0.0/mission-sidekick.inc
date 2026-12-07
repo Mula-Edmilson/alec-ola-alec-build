@@ -207,6 +207,7 @@ function alecMissions() {
     operations: alecMissionOperations(),
     authorize: alecMissionAuthorized, changed: () => panel(),
     audit:event=>alecSecurityJournal().append(event),
+    diagnostic:entry=>logLine('mission_diagnostic',entry),
     observed:items=>{if(!alecContext.getStore())alecCognitiveProfile().observe(items);},
   });
 }
@@ -327,7 +328,7 @@ function alecCognitiveToolList() {
     args: z.object({ app: z.string().max(100).optional(), path: z.string().max(1024).optional(), sha256: z.string().max(64).optional(), folder: z.string().max(1024).optional(), name: z.string().max(120).optional(), server: z.string().max(96).optional(), tool: z.string().max(96).optional(), repository: z.string().max(140).optional(), runId: z.number().int().positive().optional(), sha: z.string().max(40).optional(), commit: z.string().length(40).optional(), from: z.string().max(40).optional() }),
     dependsOn: z.array(z.string().max(40)).max(16),
   });
-  alecCognitiveTools = [{
+  const candidateTools = [{
     name: 'alec_local_reflex',
     description: 'Run a single explicit user request to open a supported Windows app, verbatim. Use only for standalone requests, never for hypothetical questions or compound instructions. Status UNVERIFIED is not success.',
     parameters: z.object({ request: z.string().max(160) }),
@@ -555,7 +556,7 @@ function alecCognitiveToolList() {
     parameters:z.object({}).strict(),
     execute:async(_,ctx)=>({status:'observed',...alecCognitiveProfile().modelContext(ctx?.signal)}),
   });
-  alecCognitiveTools=mediateCognitiveTools({tools:alecCognitiveTools,authorized:alecMissionAuthorized,dispatchEnabled:()=>alecMissions().dispatchStatus().enabled,audit:event=>alecSecurityJournal().append(event)});
+  alecCognitiveTools=mediateCognitiveTools({tools:candidateTools,authorized:alecMissionAuthorized,dispatchEnabled:()=>alecMissions().dispatchStatus().enabled,audit:event=>alecSecurityJournal().append(event)});
   return alecCognitiveTools;
 }
 

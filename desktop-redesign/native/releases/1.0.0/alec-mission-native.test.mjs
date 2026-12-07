@@ -56,7 +56,7 @@ test('same mission verifies a real local file through the Normal and Live native
     await writeFile(contractsFile,JSON.stringify({version:1,contracts:[{id:'clean',training:[fixture(' Ana ','ANA'),fixture(' b ','B')],gate:[fixture(' c ','C'),fixture('d ','D')],trial:[fixture(' é ','É'),fixture(' f ','F')]}]}));
     const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createSecurityJournal, createInstalledSandbox, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox, sandboxReference, alecTrust, alecLocalOrigin, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile }; }');
-    const reservedConfirmations=[];
+    const reservedConfirmations=[],missionDiagnostics=[];
     let denyReserved=false;
     const scope = { process: {platform:process.platform,execPath:process.execPath,env:{ALEC_TRANSFORM_CONTRACTS_FILE:contractsFile,ALEC_TRANSFORM_MODEL_FORGE:'1'}}, alecContext: { getStore: () => undefined }, config: { allowActions: true },
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
@@ -67,7 +67,7 @@ test('same mission verifies a real local file through the Normal and Live native
       alecTrust:createTrust(),alecLocalOrigin:{kind:'desktop',id:'local',verified:true},
       createPersistentCognitiveProfile, alecMemory:()=>({snapshot:()=>({cloud:true,entries:[]})}),
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
-      createTransformSkills, readTransformContracts, logLine:()=>{}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async (label,args,signal,reserved) => {if(reserved){reservedConfirmations.push({label,args});if(denyReserved)throw Error('fixture_reserved_denied');}},
+      createTransformSkills, readTransformContracts, logLine:(kind,entry)=>{if(kind==='mission_diagnostic')missionDiagnostics.push(entry);}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async (label,args,signal,reserved) => {if(reserved){reservedConfirmations.push({label,args});if(denyReserved)throw Error('fixture_reserved_denied');}},
       alecSharedTools: () => wrapped.tools() };
     const { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile } = expose(scope);
     alecCognitiveProfile().setPolicy({learn:true,share:true});
@@ -130,7 +130,7 @@ test('same mission verifies a real local file through the Normal and Live native
         for (let attempt = 0; attempt < 50; attempt++) {
           const item = alecMissions().status(id);
           if (item.state === 'completed') return item;
-          if (item.state === 'failed' || item.state === 'paused') throw Error('Native mission did not verify: ' + item.state);
+          if (item.state === 'failed' || item.state === 'paused') throw Error('Native mission did not verify: ' + item.state + ' ' + JSON.stringify(missionDiagnostics.slice(-8)));
           await new Promise(resolve => setTimeout(resolve, 25));
         }
         throw Error('Native mission timeout');
