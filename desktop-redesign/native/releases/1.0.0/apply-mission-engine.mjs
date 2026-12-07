@@ -39,6 +39,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
   "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission, mediatePanelConfiguration, authorizeBridgeControl, runAuditedBridgeStart } from './alec-evolution-boundary.mjs';\n" +
   "import { createSecurityJournal } from './alec-security-journal.mjs';\n" +
+  "import { readGuardianClient } from './alec-guardian-transport.mjs';\n" +
   "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
   "import { observeManualFocus } from './alec-manual-focus.mjs';\n" +
   "import { createApplicationCatalog } from './alec-installed-apps.mjs';\n" +
@@ -464,6 +465,7 @@ copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(r
 copyFileSync(new URL('./alec-unified-intelligence.mjs', import.meta.url), resolve(root, 'alec-unified-intelligence.mjs'));
 copyFileSync(new URL('./alec-evolution-boundary.mjs', import.meta.url), resolve(root, 'alec-evolution-boundary.mjs'));
 copyFileSync(new URL('./alec-security-journal.mjs', import.meta.url), resolve(root, 'alec-security-journal.mjs'));
+for(const file of ['alec-guardian-anchor.mjs','alec-guardian-transport.mjs'])copyFileSync(new URL('./'+file,import.meta.url),resolve(root,file));
 writeFileSync(resolve(root,'alec-sandbox-reference.mjs'),'export const sandboxReference=null;\n');
 copyFileSync(new URL('./alec-github-reader.test.mjs', import.meta.url), resolve(root, 'test/alec-github-reader.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);

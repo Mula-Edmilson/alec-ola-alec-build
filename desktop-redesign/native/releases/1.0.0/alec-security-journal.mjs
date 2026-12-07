@@ -74,8 +74,9 @@ function windowsRotationKey({file,create}){
  }finally{key?.fill(0);}
 }
 const MAX_ARCHIVES=16;
-export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRotationKey=windowsRotationKey}){
+export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRotationKey=windowsRotationKey,guardian=null}){
  if(!isAbsolute(root))throw Error('security_audit_root_required');
+ if(guardian!==null&&(typeof guardian.state!=='function'||typeof guardian.advance!=='function'))throw Error('security_audit_guardian_invalid');
  const log=join(root,'events.jsonl'),head=join(root,'checkpoint.json');
  const continuity=root+'.continuity.json',marker=join(root,'continuity-id');
  const archiveIndex=root+'.rotation.json',keyFile=root+'.rotation-key.dpapi';
@@ -175,6 +176,7 @@ export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRo
   if(blocked)throw Error('security_audit_blocked');
   try{
    if(!known&&!existsSync(root)){
+    if(guardian){const remote=guardian.state();if(remote.count!==0||remote.head!==ZERO)throw Error('security_audit_guardian_history_missing');}
     if(existsSync(continuity)||existsSync(archiveIndex)||existsSync(keyFile))throw Error('security_audit_history_missing');
     mkdirSync(dirname(root),{recursive:true});
     mkdirSync(root); // exclusive bootstrap; partial initialization fails closed
@@ -185,6 +187,7 @@ export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRo
    const actual=parseState(log,head,seed());
    if(known&&(actual.count!==known.count||actual.last!==known.last||actual.bytes!==known.bytes))throw Error('security_audit_external_change');
    verifyContinuity(actual);
+   if(guardian){const remote=guardian.state();if(remote.count!==actual.count||remote.head!==actual.last)throw Error('security_audit_guardian_mismatch');}
    known=actual;return actual;
   }catch{blocked=true;throw Error('security_audit_blocked');}
  }
@@ -202,6 +205,7 @@ export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRo
    const updated={version:1,count:body.seq,last:next,bytes};
    atomic(head,JSON.stringify(updated));
    atomic(continuity,JSON.stringify(continuityRecord(journalId,updated)));
+   if(guardian){const receipt=guardian.advance({count:body.seq,previous:body.previous,head:next});if(receipt.count!==body.seq||receipt.head!==next)throw Error('security_audit_guardian_receipt');}
    known=updated;return Object.freeze({sequence:body.seq,hash:next});
   }catch{blocked=true;throw Error('security_audit_write_unconfirmed');}
   });

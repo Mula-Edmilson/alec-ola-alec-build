@@ -270,3 +270,8 @@ Novo ensaio obrigatório na CI Windows com duas contas standard efémeras distin
 ## Engineering Completion — correcção CI e núcleo Guardian
 
 7e467e7: journal 26/26, grants/sandbox 5/5; prova Windows interrompida por descrição de conta de 53 caracteres (limite 48). Corrigido apenas texto de provisionamento, mantidas as asserções ACL. Novo módulo Guardian com inicialização exclusiva, ledger assinado Ed25519, autenticação HMAC de pedidos de avanço, sequência monotónica e hash anterior, desafio fresco para atestação, bloqueio perante corrupção e limite. Três testes de armazenamento real e protocolo; transportes ainda injectados em processo, não serviço instalado. A autoridade necessita de identidade Windows protegida e chave inacessível ao agente. Não há integração de produção nem migração de diário existente nesta revisão; CI pendente. Sem release.
+
+
+## Engineering Completion — transporte Guardian e ligação experimental do diário
+
+Implementado servidor standalone loopback, cliente síncrono limitado com pedidos autenticados e recibos assinados, integração opcional do diário quando ALEC_GUARDIAN_CONFIG é explicitamente fornecida no arranque. Diário valida head/contagem contra Guardian antes de despachar e exige recibo após escrita local, sem fallback em caso de divergência ou indisponibilidade quando configurado. Novo teste usa processo Node separado e rollback real dos três ficheiros locais. Não instala serviço, não provisiona ACLs ou configuração independente no produto, não migra diário existente (head incompatível bloqueia), e a configuração por ambiente ainda pode ser removida por processos da mesma identidade. O modo padrão ainda usa protecção local. Não é certificação; CI pendente; sem release.

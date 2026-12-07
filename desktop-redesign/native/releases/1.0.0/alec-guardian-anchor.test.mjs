@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync,randomBytes,randomUUID} from 'node:crypto';
 import {mkdtempSync,rmSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,dirname} from 'node:path';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {createSecurityJournal} from './alec-security-journal.mjs';
+import {createLoopbackGuardianTransport} from './alec-guardian-transport.mjs';
 import {initializeGuardian,createGuardianAuthority,createGuardianClient,guardianDispatch} from './alec-guardian-anchor.mjs';
 const zero='0'.repeat(64),one='1'.repeat(64),two='2'.repeat(64);
 function setup(t){
@@ -45,4 +49,30 @@ test('missing or adulterated protected ledger fails closed without bootstrap',t=
  const raw=readFileSync(f.file,'utf8');writeFileSync(f.file,raw.replace(one,two));
  f.restart();assert.throws(()=>f.client.state(),/blocked/);
  unlinkSync(f.file);f.restart();assert.throws(()=>f.client.state(),/blocked/);
+});
+
+test('real separate Guardian process authenticates journal checkpoints and detects coordinated local history rollback',async t=>{
+ const f=setup(t),root=dirname(f.file),config=join(root,'guardian.json');
+ const privateKeyFile=join(root,'private.pem'),requestKeyFile=join(root,'request.key');
+ writeFileSync(privateKeyFile,f.privateKey);writeFileSync(requestKeyFile,f.requestKey);
+ writeFileSync(config,JSON.stringify({version:1,id:f.id,file:f.file,port:0,privateKeyFile,requestKeyFile}));
+ const child=spawn(process.execPath,[fileURLToPath(new URL('./alec-guardian-server.mjs',import.meta.url)),config],{stdio:['ignore','pipe','pipe'],windowsHide:true});
+ t.after(async()=>{if(child.exitCode===null&&child.signalCode===null){child.kill();await new Promise(resolve=>child.once('exit',resolve));}});
+ const port=await new Promise((resolve,reject)=>{
+  let text='';const timer=setTimeout(()=>reject(Error('guardian_ready_timeout')),10000);
+  child.once('error',e=>{clearTimeout(timer);reject(e);});
+  child.once('exit',()=>{clearTimeout(timer);reject(Error('guardian_exited'));});
+  child.stdout.on('data',b=>{text+=b;const match=/^GUARDIAN_READY (\d+)\r?$/m.exec(text);if(match){clearTimeout(timer);resolve(Number(match[1]));}});
+ });
+ const client=createGuardianClient({...f,transport:createLoopbackGuardianTransport(port)});
+ const journalRoot=join(root,'journal'),open=()=>createSecurityJournal({root:journalRoot,guardian:client});
+ const journal=open();journal.append({action:'activate'});
+ const log=join(journalRoot,'events.jsonl'),head=join(journalRoot,'checkpoint.json'),continuity=journalRoot+'.continuity.json';
+ const old=[log,head,continuity].map(p=>readFileSync(p));
+ const last=journal.append({action:'disable'});
+ assert.deepEqual(client.state(),{count:2,head:last.hash});
+ [log,head,continuity].forEach((p,i)=>writeFileSync(p,old[i]));
+ assert.equal(open().status().available,false);
+ assert.throws(()=>open().append({action:'rollback'}),/blocked/);
+ assert.deepEqual(client.state(),{count:2,head:last.hash});
 });

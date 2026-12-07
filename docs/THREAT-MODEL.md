@@ -110,3 +110,8 @@ A CI passa a exigir uma prova real com dois utilizadores Windows standard eféme
 ### Engineering Completion — protocolo de âncora Guardian
 
 Núcleo sem execução de comandos nem caminhos controlados pelo cliente. Avanço autenticado HMAC com ID/seq/hash anterior/novo hash/nonce, recibo Ed25519 e atestação por desafio fresco. A autoridade escreve ledger append-only sob identidade a provisionar separadamente; nunca inicializa automaticamente ledger ausente. Chave pública deve vir de configuração independente. Um agente com chave de pedido pode propor avanços falsos (não pode assinar ou recuar o ledger); validação integral de eventos, transporte de produção, exclusão de escritores independentes e provisionamento continuam obrigatórios. Testes actuais exercitam ficheiros reais mas transporte em processo, não a fronteira Windows. Não fecha TK-03/TK-04. CI pendente.
+
+
+### Engineering Completion — integração experimental Guardian
+
+Transporte HTTP exclusivamente loopback, payload limitado, timeout, autenticação HMAC de avanço e atestação Ed25519 com nonce; sem comando arbitrário. Quando configurado explicitamente, diário compara estado protegido e exige recibo de avanço antes de sucesso, falhando fechado em divergência. Se interrupção entre commit local e remoto, exige recuperação administrativa; não sincroniza automaticamente. O servidor de ensaio é processo separado, ainda na identidade do runner; provisionamento real, ACL de chaves/configuração, bloqueio de downgrade da configuração, migração existente e medição de latência continuam abertos. Não há protecção independente no modo padrão. CI pendente.
