@@ -2,7 +2,7 @@
 // tail loss. A separate continuity record detects journal directory loss or
 // coordinated replacement of its log and checkpoint. Not a signature or an
 // independent OS security principal. Never silently repair interrupted writes.
-import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
+import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual,createPublicKey,createPrivateKey,publicEncrypt,privateDecrypt,constants} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,rmdirSync,writeFileSync} from 'node:fs';
 import {dirname,isAbsolute,join,win32} from 'node:path';
@@ -261,4 +261,50 @@ export function inspectLegacyJournalForGuardian({root,loadRotationKey=windowsRot
   if(!exact(actual,Object.keys(expected))||Object.keys(expected).some(k=>actual[k]!==expected[k]))throw Error('guardian_migration_continuity');
   return Object.freeze({count:end.count,head:end.last});
  }finally{key?.fill(0);rmdirSync(lock);}
+}
+
+
+// Offline migration primitive. Source validates the history under its DPAPI
+// identity. Only an encrypted rotation key crosses the account boundary.
+function migrationLabel({nonce,root,count,head}){
+ return createHash('sha256').update(JSON.stringify({version:1,nonce,root,count,head})).digest();
+}
+function migrationChallenge(challenge,root){
+ if(!exact(challenge,['version','nonce','root','publicKey'])||challenge.version!==1||
+ !/^[a-f0-9]{64}$/u.test(challenge.nonce)||challenge.root!==root||typeof challenge.publicKey!=='string'||challenge.publicKey.length>8192)throw Error('guardian_migration_challenge');
+ const key=createPublicKey(challenge.publicKey);
+ if(key.asymmetricKeyType!=='rsa'||(key.asymmetricKeyDetails?.modulusLength??0)<3072)throw Error('guardian_migration_public_key');
+ return key;
+}
+export function sealLegacyGuardianMigration({root,challenge,loadRotationKey=windowsRotationKey}){
+ const publicKey=migrationChallenge(challenge,root);let key;
+ try{
+  const baseline=inspectLegacyJournalForGuardian({root,loadRotationKey:args=>{
+   const bytes=loadRotationKey(args);
+   if(!Buffer.isBuffer(bytes)||bytes.length!==32)throw Error('guardian_migration_key');
+   key=Buffer.from(bytes);return bytes;
+  }});
+  const body={version:1,nonce:challenge.nonce,root,count:baseline.count,head:baseline.head};
+  const encrypted=publicEncrypt({key:publicKey,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256',oaepLabel:migrationLabel(body)},key??Buffer.alloc(0));
+  return {...body,ciphertext:encrypted.toString('base64')};
+ }finally{key?.fill(0);}
+}
+export function inspectSealedGuardianMigration({root,challenge,receipt,privateKey}){
+ migrationChallenge(challenge,root);
+ if(!exact(receipt,['version','nonce','root','count','head','ciphertext'])||receipt.version!==1||receipt.nonce!==challenge.nonce||receipt.root!==root||
+ !Number.isSafeInteger(receipt.count)||receipt.count<0||!SHA.test(receipt.head)||typeof receipt.ciphertext!=='string'||receipt.ciphertext.length>2048||
+ !/^[A-Za-z0-9+/]+={0,2}$/u.test(receipt.ciphertext))throw Error('guardian_migration_receipt');
+ const key=createPrivateKey(privateKey);
+ let bytes;
+ try{
+  bytes=privateDecrypt({key,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256',oaepLabel:migrationLabel(receipt)},Buffer.from(receipt.ciphertext,'base64'));
+  if(bytes.length!==0&&bytes.length!==32)throw Error('guardian_migration_key');
+  const hasRotation=existsSync(root+'.rotation.json');
+  if(hasRotation!==(bytes.length===32))throw Error('guardian_migration_rotation_mismatch');
+  const observed=inspectLegacyJournalForGuardian({root,loadRotationKey:()=>{
+   if(bytes.length!==32)throw Error('guardian_migration_key');return Buffer.from(bytes);
+  }});
+  if(observed.count!==receipt.count||observed.head!==receipt.head)throw Error('guardian_migration_history_changed');
+  return observed;
+ }finally{bytes?.fill(0);}
 }

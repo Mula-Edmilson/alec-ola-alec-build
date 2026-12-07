@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {createSecurityJournal,inspectLegacyJournalForGuardian} from './alec-security-journal.mjs';
+import {createSecurityJournal,inspectLegacyJournalForGuardian,sealLegacyGuardianMigration,inspectSealedGuardianMigration} from './alec-security-journal.mjs';
 import {createLoopbackGuardianTransport,createSubprocessGuardianTransport} from './alec-guardian-transport.mjs';
 import {performance} from 'node:perf_hooks';
 import {initializeGuardian,createGuardianAuthority,createGuardianClient,guardianDispatch} from './alec-guardian-anchor.mjs';
@@ -155,4 +155,26 @@ test('cached signature validation still detects same-length earlier ledger mutat
  writeFileSync(f.file,changed);
  assert.throws(()=>f.client.state(),/blocked/);
  assert.throws(()=>f.client.advance({count:3,previous:two,head:one}),/blocked/);
+});
+
+test('sealed migration binds real rotated DPAPI history to an administrative challenge',{skip:process.platform!=='win32'},t=>{
+ const f=setup(t),root=join(dirname(f.file),'sealed');mkdirSync(root);
+ let previous=zero,lines=[];
+ for(let seq=1;seq<=4096;seq++){
+  const body={seq,time:1234,action:'activate',outcome:'recorded',resourceHash:null,correlation:null,before:null,after:null,previous};
+  const hash=createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  lines.push(JSON.stringify({body,hash})+'\n');previous=hash;
+ }
+ const log=lines.join('');writeFileSync(join(root,'events.jsonl'),log);
+ writeFileSync(join(root,'checkpoint.json'),JSON.stringify({version:1,count:4096,last:previous,bytes:Buffer.byteLength(log)}));
+ const local=createSecurityJournal({root,rotation:true});const last=local.append({action:'disable'});
+ const pair=generateKeyPairSync('rsa',{modulusLength:3072});
+ const challenge={version:1,nonce:randomBytes(32).toString('hex'),root,publicKey:pair.publicKey.export({type:'spki',format:'pem'})};
+ const privateKey=pair.privateKey.export({type:'pkcs8',format:'pem'});
+ const receipt=sealLegacyGuardianMigration({root,challenge});
+ assert.deepEqual(inspectSealedGuardianMigration({root,challenge,receipt,privateKey}),{count:4097,head:last.hash});
+ assert.throws(()=>inspectSealedGuardianMigration({root,challenge,receipt:{...receipt,head:one},privateKey}));
+ assert.throws(()=>inspectSealedGuardianMigration({root,challenge:{...challenge,nonce:'a'.repeat(64)},receipt,privateKey}),/receipt/);
+ local.append({action:'rollback'});
+ assert.throws(()=>inspectSealedGuardianMigration({root,challenge,receipt,privateKey}),/history_changed/);
 });

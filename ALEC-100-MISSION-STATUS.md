@@ -333,3 +333,8 @@ Host Rust centraliza configuração Guardian do Command (usada no arranque real 
 
 
 CI a747d46 detectou colisão lexical do identificador old entre benchmark e fixture rollback no teste Guardian; corrigida a variável do benchmark sem alterar teste ou implementação. Nova CI pendente.
+
+
+## Engineering Completion — primitive de migração cifrada
+
+Fonte valida histórico DPAPI e sela chave de rotação em RSA-OAEP-SHA256 com desafio RSA-3072 vinculado a root, nonce, count e head; administrador revalida integralmente história em memória, sem chave em claro em disco. Teste Windows de DPAPI real e adulteração de challenge/histórico. Esta revisão contém a primitive, ainda não fluxo de provisionamento entre identidades nem prova E2E. CI pendente. Sem release.
