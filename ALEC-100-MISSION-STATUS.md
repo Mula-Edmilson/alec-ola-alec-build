@@ -295,3 +295,8 @@ Adicionado host SCM C# fixo, conta virtual NT SERVICE\\ALECGuardian, provisionam
 ## Engineering Completion — correcção de regressões e prova do serviço instalado
 
 9845218 e b531671: teste de adulteração alterou comprimento e foi correctamente rejeitado por truncamento antes do hash; a fixture passa a trocar acções de igual comprimento, preservando a exigência de rejeição por hash. Inserção Rust corrigida para o ponto de spawn único, sem alterar a política. CI inclui prova obrigatória de instalação SCM real sob conta virtual, migração de histórico fixture sem alteração dos bytes, nova gravação autenticada por conta standard, impossibilidade de ler chave privada ou abrir config/registry em escrita, e continuidade após reinício de serviço. Ambiente efémero, sem instalação pessoal. CI pendente. Sem release.
+
+
+## Engineering Completion — raízes Remote protegidas
+
+7ac255d: integração completa aprovada, incluindo instalação SCM Guardian e migração reais; compilação Windows ainda em curso quando observado. Bridge rejeita raízes protegidas incluindo pasta Guardian, ancestrais (incluindo raiz de drive), aliases e junctions usando paths reais; aplica-se a leitura e transferência. Dois testes novos, incluindo junction real. Não comprova protecção per-request do servidor HTTP Python externo nem troca de caminhos após arranque. Não fechar TK-02/TK-04. Sem release; CI pendente.

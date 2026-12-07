@@ -90,6 +90,35 @@ export async function detectTailnet({run=execFileAsync,active=interfaces,env=pro
 export function interfaces(){
   return [...new Set(Object.values(os.networkInterfaces()).flat().filter(v=>v&&(v.family==='IPv4'||v.family===4)&&privateIPv4(v.address)).map(v=>v.address))];
 }
+// Resolve junctions and aliases, including ancestors of missing protected
+// paths. Fail closed on unexpected filesystem errors.
+function canonicalBridgePath(p){
+ const absolute=path.resolve(p);
+ try{return fs.realpathSync.native(absolute);}
+ catch(error){
+  if(error.code!=='ENOENT'&&error.code!=='ENOTDIR')throw error;
+  const parent=path.dirname(absolute);
+  if(parent===absolute)throw error;
+  return path.join(canonicalBridgePath(parent),path.basename(absolute));
+ }
+}
+function containsBridgePath(a,b){
+ const relative=path.relative(a.toLowerCase(),b.toLowerCase());
+ return relative===''||relative!=='..'&&!relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative);
+}
+export function validateBridgeProtectedRoots(roots,protectedRoots){
+ if(!Array.isArray(roots)||!Array.isArray(protectedRoots))throw Error('Pastas inválidas.');
+ const blocked=protectedRoots.flatMap(p=>{
+  if(typeof p!=='string'||!path.isAbsolute(p))throw Error('Raiz protegida inválida.');
+  return [path.resolve(p),canonicalBridgePath(p)];
+ });
+ for(const p of roots){
+  if(typeof p!=='string'||!path.isAbsolute(p)||!fs.statSync(p).isDirectory())throw Error('Pasta protegida ou indisponível.');
+  for(const selected of [path.resolve(p),canonicalBridgePath(p)]){
+   if(blocked.some(f=>containsBridgePath(selected,f)||containsBridgePath(f,selected)))throw Error('Pasta protegida ou indisponível.');
+  }
+ }
+}
 export function cleanBridgeSettings(input){
   if(!input||typeof input!=='object')throw Error('Configuração inválida.');
   const dir=v=>typeof v==='string'&&v.length<=1000&&path.isAbsolute(v)&&!v.includes('\0')?path.normalize(v):null;
@@ -101,11 +130,13 @@ export function cleanBridgeSettings(input){
   const transfer=input.transfer?dir(input.transfer):'';
   if(input.transfer&&!transfer)throw Error('Pasta de recepção inválida.');
   const roots=[...new Set(raw.map(dir))];
-  const forbidden=[path.join(os.homedir(),'Roamies'),path.join(os.homedir(),'ALEC-Bridge'),path.join(os.homedir(),'.gg')].map(p=>p.toLowerCase());
-  const overlap=(a,b)=>{a=a.toLowerCase();b=b.toLowerCase();return a===b||a.startsWith(b+path.sep)||b.startsWith(a+path.sep);};
-  for(const p of [...roots,...(transfer?[transfer]:[])]){
-    if(!fs.statSync(p).isDirectory()||forbidden.some(f=>overlap(p,f)))throw Error('Pasta protegida ou indisponível.');
+  const forbidden=[path.join(os.homedir(),'Roamies'),path.join(os.homedir(),'ALEC-Bridge'),path.join(os.homedir(),'.gg')];
+  if(process.env.ProgramFiles&&path.isAbsolute(process.env.ProgramFiles))forbidden.push(path.join(process.env.ProgramFiles,'ALEC Guardian'));
+  if(process.env.ALEC_GUARDIAN_CONFIG){
+    if(!path.isAbsolute(process.env.ALEC_GUARDIAN_CONFIG))throw Error('Política Guardian inválida.');
+    forbidden.push(path.dirname(path.dirname(process.env.ALEC_GUARDIAN_CONFIG)));
   }
+  validateBridgeProtectedRoots([...roots,...(transfer?[transfer]:[])],forbidden);
   const model=v=>typeof v==='string'?v.slice(0,240):'';
   return {project,python,bind:input.bind,tailnet:input.tailnet===true,roots,transfer,ask:input.ask===true,screen:input.screen===true,camera:input.camera===true,auto:input.auto===true,visionServer:model(input.visionServer),visionModel:model(input.visionModel),ollamaModel:model(input.ollamaModel)};
 }

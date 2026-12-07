@@ -9,6 +9,7 @@ on:
       - 'desktop-redesign/native/test-alec-adaptive-memory.mjs'
       - 'desktop-redesign/native/alec-sigma-supervisor.mjs'
       - 'desktop-redesign/native/test-alec-sigma-supervisor.mjs'
+      - 'desktop-redesign/native/alec-bridge-supervisor.mjs'
       - 'desktop-redesign/native/alec-trust.mjs'
       - 'desktop-redesign/native/test-alec-trust.mjs'
       - 'desktop-redesign/native/alec-learn.mjs'
@@ -37,6 +38,8 @@ jobs:
         run: node --test desktop-redesign/native/releases/1.0.0/alec-precision-evidence.test.mjs
       - name: Verify durable security journal and fail-closed corruption recovery
         run: node --test desktop-redesign/native/releases/1.0.0/alec-security-journal.test.mjs
+      - name: Verify Remote protected roots against real paths and junctions
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-bridge-protected-roots.test.mjs
       - name: Verify mandatory sandbox integrity and exact reserved grants
         run: node --test desktop-redesign/native/releases/1.0.0/alec-evolution-boundary.test.mjs
       - name: Verify Guardian monotonic signed anchor protocol
