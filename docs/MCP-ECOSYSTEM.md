@@ -46,3 +46,8 @@ O broker mantém grants reservados, verificações de árvore/commit/ref/CI e PR
 ### Diagnóstico de Actions independente do broker de escrita
 
 Leitor autorizado diagnostica runId + SHA exacto e tentativa específica, pagina até 250 jobs e verifica run_id/head_sha/run_attempt, revalida estado do run no fim. Classificação determinística de estados observados (timeout, cancelamento, falha de passo etc.), nunca inferência de causa raiz nem execução de nomes externos. Cada GET sujeito ao journal persistente e gate no runtime. Testes controlados e prova de metadados do run real em CI com token de leitura existente. Sem rerun, escrita, merge ou release. CI pendente.
+
+
+### Missões compostas e isolamento do GitHub MCP
+
+O GitHub MCP oficial recusa ferramentas genéricas sem escopo de repositório; leitura de ficheiro mantém adaptador exacto. URLs alternativas do host oficial são recusadas. `verify_mcp_read` admite kind resource/prompt no motor persistente, preservando o formato anterior para tool. A prova Windows composta mantém ficheiro real, processo MCP real e Actions REST real, acrescenta recursos/prompts via Gateway e exige cinco passos verificados após reabertura e recibos duráveis das missões/conectores. Registry de teste é uma fixture explícita, não Desktop/voz final. CI pendente.

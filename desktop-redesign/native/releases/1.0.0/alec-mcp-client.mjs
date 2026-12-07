@@ -41,6 +41,8 @@ function normalize(profile) {
   const local = endpoint.hostname === '127.0.0.1' || endpoint.hostname === '[::1]';
   if ((endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && local)) ||
       endpoint.username || endpoint.password || endpoint.hash || endpoint.search) throw Error('invalid_mcp_endpoint');
+  // Do not permit an alternate GitHub Copilot URL to enter the generic adapter.
+  if(endpoint.hostname.replace(/\.$/u,'')==='api.githubcopilot.com'&&endpoint.href!==GITHUB_MCP_ENDPOINT)throw Error('invalid_github_mcp_endpoint');
   const githubRepos = profile.githubRepos;
   if (githubRepos !== undefined) {
     if (endpoint.href !== GITHUB_MCP_ENDPOINT) throw Error('invalid_github_mcp_endpoint');
@@ -163,7 +165,7 @@ export function createApprovedMcpClient(profile, { getBearer = async () => undef
   }
 
   function readTool(name, signal) {
-    if (!settings.readTools.has(name)) throw Error('mcp_tool_not_approved');
+    if (settings.url===GITHUB_MCP_ENDPOINT||!settings.readTools.has(name)) throw Error('mcp_tool_not_approved');
     return invoke(async (client, options) => {
       const result = await client.callTool({ name, arguments: {} }, options);
       if (result.isError || result.inputRequests?.length) throw Error('mcp_tool_read_unconfirmed');

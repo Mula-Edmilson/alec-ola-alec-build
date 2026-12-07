@@ -83,14 +83,16 @@ export function createMissionOperations({ registry, evidence, authorize }) {
     verify_mcp_read: {
       effect: false, timeout: 12_000,
       normalize(args) {
-        if (typeof args?.server !== 'string' || !connectorId.test(args.server) ||
-            typeof args.tool !== 'string' || !connectorId.test(args.tool) ||
-            typeof args.sha256 !== 'string' || !/^[a-f0-9]{64}$/iu.test(args.sha256)) throw Error('invalid_mission_mcp_receipt');
-        return { server: args.server, tool: args.tool, sha256: args.sha256.toLowerCase() };
+        const kind=args?.kind??'tool';
+        const identifier=kind==='resource'?/^[a-zA-Z][a-zA-Z0-9+.-]{0,24}:[^\p{C}\s]{1,400}$/u:connectorId;
+        if(!['tool','resource','prompt'].includes(kind)||typeof args?.server!=='string'||!connectorId.test(args.server)||
+          typeof args.tool!=='string'||!identifier.test(args.tool)||typeof args.sha256!=='string'||! /^[a-f0-9]{64}$/iu.test(args.sha256))throw Error('invalid_mission_mcp_receipt');
+        return {server:args.server,tool:args.tool,sha256:args.sha256.toLowerCase(),...(kind==='tool'?{}:{kind})};
       },
-      async verify({ server, tool, sha256 }, signal) {
-        const receipt = await invoke('alec_mcp_read_receipt', { server, tool }, signal);
-        return receipt?.status === 'observed' && receipt.server === server && receipt.tool === tool && receipt.sha256 === sha256;
+      async verify({server,tool,sha256,kind='tool'},signal){
+        const receipt=await invoke('alec_mcp_read_receipt',{server,tool,...(kind==='tool'?{}:{kind})},signal);
+        return receipt?.status==='observed'&&receipt.server===server&&receipt[kind]===tool&&receipt.sha256===sha256&&
+          (kind==='tool'||receipt.kind==='external_data');
       },
     },
     verify_github_mcp_file: {

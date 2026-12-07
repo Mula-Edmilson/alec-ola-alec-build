@@ -377,3 +377,6 @@ Fase 02 / Foundation: broker GitHub REST com auditoria durável por dispatch (le
 
 
 Fase 02: baseline 9b28957 Integration e Windows Candidate aprovados. Leitor GitHub ganha diagnóstico independente de escrita, com SHA/tentativa exactos, paginação limitada, classificação conservadora e auditoria persistente por GET. Prova real de metadados Actions acrescentada à CI existente, mais dois testes controlados. Não certifica causa raiz nem GitHub MCP oficial. CI pendente; sem release.
+
+
+Fase 02: fecha passagem genérica do GitHub oficial e aliases de endpoint, mantém leitura exacta scoped; missões partilhadas suportam recibos resource/prompt sem alterar planos tool antigos. Ensaio Windows composto passa a usar Gateway real com journal real, cinco passos local/MCP/GitHub REST e reabertura de missão, verifica recibos duráveis; usa registry de fixture e não comprova Desktop/Live acústico nem GitHub MCP autenticado externo. CI pendente. Sem release.
