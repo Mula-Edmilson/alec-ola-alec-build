@@ -210,3 +210,8 @@ As duas pipelines falharam antes dos testes, no ponto exacto de integração da 
 ## Engineering Completion — exclusão mútua do diário
 
 Base e497e02: integração e compilação Windows aprovadas, incluindo DPAPI. Autorização de conclusão recebida. O diário adquire um lock de directório exclusivo entre processos antes de bootstrap, validação, escrita ou substituição do checkpoint. Não remove automaticamente locks de processos interrompidos; o estado fica indisponível e a evidência intacta. Dois novos testes com processos Node reais exercitam escritor concorrente e saída abrupta. CI desta revisão pendente. Permanecem abertas a âncora externa, protecção contra adulteração coordenada, rotação autenticada, mediação universal e cobertura integral. Sem release.
+
+
+## Engineering Completion — mediação adicional de actos reservados
+
+Activação/restauro e revogação de receitas declarativas, eliminação do histórico de missão e descarte da quarentena passam pelo mesmo broker de grants exactos, consentimento explícito e diário persistente dos modos Normal/Live. Confirmação recusada não pode alterar a receita nem apagar a missão. Testes de escopo, revogação, diário e registo gerado adicionados, mantendo os existentes. CI pendente; não constitui mediação universal de todas as ferramentas nem protecção independente do armazenamento. Sem release.

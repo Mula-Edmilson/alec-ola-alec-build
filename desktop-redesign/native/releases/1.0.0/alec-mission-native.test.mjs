@@ -56,6 +56,8 @@ test('same mission verifies a real local file through the Normal and Live native
     await writeFile(contractsFile,JSON.stringify({version:1,contracts:[{id:'clean',training:[fixture(' Ana ','ANA'),fixture(' b ','B')],gate:[fixture(' c ','C'),fixture('d ','D')],trial:[fixture(' é ','É'),fixture(' f ','F')]}]}));
     const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createSecurityJournal, createInstalledSandbox, createScopedApproval, createWindowsTransformSandbox, sandboxReference, alecTrust, alecLocalOrigin, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile }; }');
+    const reservedConfirmations=[];
+    let denyReserved=false;
     const scope = { process: {platform:process.platform,execPath:process.execPath,env:{ALEC_TRANSFORM_CONTRACTS_FILE:contractsFile,ALEC_TRANSFORM_MODEL_FORGE:'1'}}, alecContext: { getStore: () => undefined }, config: { allowActions: true },
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
       // Explicit controlled isolation adapter in the extracted registry test only.
@@ -65,7 +67,7 @@ test('same mission verifies a real local file through the Normal and Live native
       alecTrust:createTrust(),alecLocalOrigin:{kind:'desktop',id:'local',verified:true},
       createPersistentCognitiveProfile, alecMemory:()=>({snapshot:()=>({cloud:true,entries:[]})}),
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
-      createTransformSkills, readTransformContracts, logLine:()=>{}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async () => {},
+      createTransformSkills, readTransformContracts, logLine:()=>{}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async (label,args,signal,reserved) => {if(reserved){reservedConfirmations.push({label,args});if(denyReserved)throw Error('fixture_reserved_denied');}},
       alecSharedTools: () => wrapped.tools() };
     const { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile } = expose(scope);
     alecCognitiveProfile().setPolicy({learn:true,share:true});
@@ -158,6 +160,29 @@ test('same mission verifies a real local file through the Normal and Live native
       const replay = alecMissionSkills().replay(recipe.id);
       await alecMissions().start(replay.id).finished;
       assert.equal((await complete(replay.id)).steps[0].state, 'verified');
+      // Keep the original direct store rehearsal test; exercise the generated shared
+      // tool routes separately with explicit confirmation and persisted audit evidence.
+      const skillTool=alecCognitiveToolList().find(t=>t.name==='alec_mission_skill');
+      denyReserved=true;
+      await assert.rejects(skillTool.execute({action:'disable',id:recipe.id},ctx),/fixture_reserved_denied/);
+      assert.equal(alecMissionSkills().list().find(x=>x.id===recipe.id).status,'active');
+      denyReserved=false;
+      assert.equal((await skillTool.execute({action:'disable',id:recipe.id},ctx)).result.status,'disabled');
+      live.beginObjective();
+      const restored=await live.call({id:'live-recipe-restore-reserved',name:'alec_mission_skill',args:{action:'restore',id:recipe.id}});
+      assert.equal(restored.status,'native_result');
+      assert.equal(alecMissionSkills().list().find(x=>x.id===recipe.id).status,'active');
+      const missionTool=alecCognitiveToolList().find(t=>t.name==='alec_mission');
+      denyReserved=true;
+      await assert.rejects(missionTool.execute({action:'forget',id:replay.id},ctx),/fixture_reserved_denied/);
+      assert.equal(alecMissions().status(replay.id).state,'completed');
+      denyReserved=false;
+      assert.ok(reservedConfirmations.some(e=>e.args?.action==='restore'&&e.args.id===recipe.id));
+      const auditPath=path.join(root,'alec-security-audit-v1','events.jsonl');
+      const auditRecords=(await readFile(auditPath,'utf8')).trimEnd().split('\n').map(line=>JSON.parse(line).body);
+      assert.ok(auditRecords.some(e=>e.action==='recipe_disable'&&e.outcome==='denied'));
+      assert.ok(auditRecords.some(e=>e.action==='recipe_activate'&&e.outcome==='completed'));
+      assert.ok(auditRecords.some(e=>e.action==='mission_forget'&&e.outcome==='denied'));
       const nextFile = path.join(root, 'second-evidence.txt');
       await writeFile(nextFile, text);
       const checkpointed = alecMissions().create('Pause between real file reads', [

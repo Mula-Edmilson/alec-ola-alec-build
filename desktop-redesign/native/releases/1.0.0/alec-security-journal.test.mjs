@@ -93,3 +93,24 @@ test('abruptly terminated writer leaves its lock and evidence intact after resta
  assert.throws(()=>reopened.append({action:'rollback'}),/writer_busy_or_interrupted/);
  assert.equal(readFileSync(f.log,'utf8'),before);assert.equal(readFileSync(f.head,'utf8'),checkpoint);
 });
+
+test('declarative activation and deletion grants are distinct, auditable and cannot cross resource scopes',async t=>{
+ const f=setup(t),j=f.open(),trust=createTrust(),origin={kind:'desktop',id:'local',verified:true};
+ let confirmed=0,effects=0,deny=false;
+ const boundary=createScopedApproval({trust,origin,allowed:()=>j.status().available,confirm:async()=>{confirmed++;if(deny)throw Error('denied');},audit:e=>j.append(e)});
+ const actions=['recipe_activate','recipe_disable','mission_forget','quarantine_discard'];
+ for(const action of actions){
+  await boundary.run(action,'fixture','approval',{},undefined,()=>{
+   assert.ok(boundary.authorize(action,'fixture'));
+   assert.equal(boundary.authorize(action,'different'),false);
+   for(const other of actions.filter(a=>a!==action))assert.equal(boundary.authorize(other,'fixture'),false);
+   effects++;
+  });
+  assert.equal(boundary.authorize(action,'fixture'),false);
+ }
+ deny=true;await assert.rejects(boundary.run('mission_forget','fixture','approval',{},undefined,()=>effects++),/denied/);
+ assert.equal(effects,4);assert.equal(confirmed,5);assert.equal(trust.list().length,0);
+ const events=readFileSync(f.log,'utf8').trimEnd().split('\n').map(l=>JSON.parse(l).body);
+ assert.equal(events.filter(e=>e.outcome==='completed').length,4);
+ assert.equal(events.at(-1).outcome,'denied');
+});

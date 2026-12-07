@@ -46,7 +46,7 @@ export function createInstalledSandbox({execPath,reference,root,factory,audit=()
   }});
   return Object.freeze({check,sandbox});
 }
-const capabilities=Object.freeze({activate:'evolution.propose',disable:'skill.run',github_propose:'evolution.propose',github_pr:'evolution.propose'});
+const capabilities=Object.freeze({activate:'evolution.propose',disable:'skill.run',github_propose:'evolution.propose',github_pr:'evolution.propose',recipe_activate:'skill.learn',recipe_disable:'skill.run',mission_forget:'files.write',quarantine_discard:'evolution.propose'});
 const validScope=s=>typeof s==='string'&&s.length>0&&s.length<=1024&&!/[\p{C}]/u.test(s)&&s!=='*';
 export function createScopedApproval({trust,origin,allowed,confirm,audit=()=>{}}){
   const context=new AsyncLocalStorage();

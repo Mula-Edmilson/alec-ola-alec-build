@@ -328,8 +328,10 @@ function alecCognitiveToolList() {
         return { status: 'observed', mission: missions.replan(id, steps) };
       }
       if (action === 'forget') {
-        await alecExtensionPermission('Eliminar histórico da missão', { id }, ctx.signal);
-        return { status: 'observed', removed: missions.forget(id) };
+        return alecReserved().run('mission_forget',id,'Autorizar eliminação do histórico da missão',{id},ctx.signal,()=>{
+          if(!alecReserved().authorize('mission_forget',id))throw Error('trust_reserved_not_authorized');
+          return {status:'observed',removed:missions.forget(id)};
+        });
       }
       const mission = missions.status(id);
       await alecExtensionPermission('Autorizar execução da missão', { id, goal: mission.goal }, ctx.signal);
@@ -346,12 +348,19 @@ function alecCognitiveToolList() {
     execute: async ({action,id,name},ctx)=>{
       const skills=alecMissionSkills();
       if(action==='list')return {status:'observed',skills:skills.list()};
+      if(['activate','restore','disable'].includes(action)){
+        const reserved=action==='disable'?'recipe_disable':'recipe_activate';
+        return alecReserved().run(reserved,id,'Autorizar alteração da competência declarativa',{action,id},ctx.signal,()=>{
+          if(!alecReserved().authorize(reserved,id))throw Error('trust_reserved_not_authorized');
+          const result=action==='disable'?skills.disable(id):skills.activate(id);
+          panel();
+          return {status:'observed',result};
+        });
+      }
       await alecExtensionPermission('Autorizar operação de competência',{action,id,name},ctx.signal);
       if(ctx.signal?.aborted||!alecMissionAuthorized())throw Error('cancelled_or_revoked');
       let result;
       if(action==='learn')result=skills.learn(name,id);
-      if(action==='disable')result=skills.disable(id);
-      if(action==='activate'||action==='restore')result=skills.activate(id);
       if(action==='rehearse'||action==='replay'){
         if(alecMissions().active)throw Error('mission_busy');
         const prepared=action==='rehearse'?skills.laboratory(id):skills.replay(id);
@@ -377,9 +386,13 @@ function alecCognitiveToolList() {
       const gaps=alecCapabilityGaps();
       if(action==='inspect')return {status:'observed',...gaps.inspect(requested)};
       if(action==='list')return {status:'observed',proposals:gaps.list()};
+      if(action==='discard')return alecReserved().run('quarantine_discard',id,'Autorizar eliminação da proposta em quarentena',{id},ctx.signal,()=>{
+        if(!alecReserved().authorize('quarantine_discard',id))throw Error('trust_reserved_not_authorized');
+        const result=gaps.discard(id);panel();return {status:'observed',result};
+      });
       await alecExtensionPermission('Rever quarentena de competência',{action,requested,id},ctx.signal);
       if(ctx.signal?.aborted||!alecMissionAuthorized())throw Error('cancelled_or_revoked');
-      const result=action==='quarantine'?gaps.quarantine(requested,spec):gaps.discard(id);
+      const result=gaps.quarantine(requested,spec);
       panel();
       return {status:'observed',result};
     },

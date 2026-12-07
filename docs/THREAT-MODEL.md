@@ -50,3 +50,8 @@ A revisão de auditoria persistente 4826c24 passou as três pipelines Windows, i
 ### Engineering Completion — exclusão mútua entre escritores
 
 A exclusão mútua cobre bootstrap, leitura validada, append e checkpoint com um directório irmão criado atomicamente. Um segundo processo não entra enquanto o lock existe; um lock deixado por interrupção bloqueia operações auditadas até diagnóstico de engenharia. Não remover o lock automaticamente por idade ou PID. Antes de qualquer recuperação autorizada, encerrar todos os escritores, preservar os dois ficheiros e o lock, verificar a cadeia e o checkpoint e tratar qualquer divergência como incidente. O mecanismo protege contra concorrência cooperativa, não contra um processo malicioso do mesmo utilizador que possa apagar o lock ou substituir o armazenamento. Rotação autenticada e âncora independente continuam pendentes. Novos testes reais entre processos submetidos à CI.
+
+
+### Engineering Completion — mediação adicional
+
+As quatro acções recipe_activate, recipe_disable, mission_forget e quarantine_discard passam pelo broker reservado, com âmbito por ID, política local e confirmação explícita mesmo em autonomia total. A rota de restauro usa o mesmo grant de activação. O diário regista pedidos, decisões e resultados; falha de auditoria bloqueia o despacho. Os testes cobrem consentimento recusado e paridade do registo gerado. A suspensão de despacho também bloqueia estes actos reservados; não é revogação universal nem cobertura completa de todos os pontos de entrada.
