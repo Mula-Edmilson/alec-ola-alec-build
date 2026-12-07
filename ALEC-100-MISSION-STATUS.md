@@ -275,3 +275,8 @@ Novo ensaio obrigatório na CI Windows com duas contas standard efémeras distin
 ## Engineering Completion — transporte Guardian e ligação experimental do diário
 
 Implementado servidor standalone loopback, cliente síncrono limitado com pedidos autenticados e recibos assinados, integração opcional do diário quando ALEC_GUARDIAN_CONFIG é explicitamente fornecida no arranque. Diário valida head/contagem contra Guardian antes de despachar e exige recibo após escrita local, sem fallback em caso de divergência ou indisponibilidade quando configurado. Novo teste usa processo Node separado e rollback real dos três ficheiros locais. Não instala serviço, não provisiona ACLs ou configuração independente no produto, não migra diário existente (head incompatível bloqueia), e a configuração por ambiente ainda pode ser removida por processos da mesma identidade. O modo padrão ainda usa protecção local. Não é certificação; CI pendente; sem release.
+
+
+## Engineering Completion — correcção do lançamento da prova Guardian
+
+fc606c0: protocolo Guardian passou os três testes iniciais; contas criadas mas Start-Process com redirecção devolveu Win32 parâmetro incorrecto. Substituído por ProcessStartInfo com domínio/conta explícitos, script fixo protegido e recibo numa pasta de fixture com ACL por SID, sem redirecção de handles. Asserções de SID, escrita guardian, recusas agent e conteúdo final preservadas. Nova execução CI pendente. Sem release.

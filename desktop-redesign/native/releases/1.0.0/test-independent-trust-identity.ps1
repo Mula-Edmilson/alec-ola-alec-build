@@ -14,11 +14,26 @@ function Set-FixedAcl([string]$Path,[string[]]$Rules) {
     if ($LASTEXITCODE -ne 0) { throw 'Independent identity owner provisioning failed' }
 }
 function Invoke-FixedProbe([pscredential]$Credential,[string]$Body,[string]$Receipt) {
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Body))
     $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $stdout = Join-Path $root ($Receipt+'.out')
-    $stderr = Join-Path $root ($Receipt+'.err')
-    $script:process = Start-Process -FilePath $exe -Credential $Credential -LoadUserProfile -ArgumentList @('-NoProfile','-NonInteractive','-EncodedCommand',$encoded) -WorkingDirectory $root -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+    $receiptDir = Join-Path $root ($Receipt+'-receipt')
+    New-Item -ItemType Directory -Path $receiptDir | Out-Null
+    $sid = (Get-LocalUser -Name $Credential.UserName).SID.Value
+    Set-FixedAcl $receiptDir @('*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F',('*'+$sid+':(OI)(CI)M'))
+    $stdout = Join-Path $receiptDir 'result.txt'
+    $probe = Join-Path $root ($Receipt+'.ps1')
+    $outputLiteral = "'"+$stdout.Replace("'","''")+"'"
+    $fixedBody = '$ErrorActionPreference="Stop"; & {'+[Environment]::NewLine+$Body+[Environment]::NewLine+'} | Out-File -LiteralPath '+$outputLiteral+' -Encoding utf8'
+    [IO.File]::WriteAllText($probe,$fixedBody,[Text.UTF8Encoding]::new($true))
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = $exe
+    $info.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$probe+'"'
+    $info.WorkingDirectory = $root
+    $info.UseShellExecute = $false
+    $info.UserName = $Credential.UserName
+    $info.Domain = $env:COMPUTERNAME
+    $info.Password = $Credential.Password
+    $info.LoadUserProfile = $true
+    $script:process = [Diagnostics.Process]::Start($info)
     if (!$script:process.WaitForExit(60000)) { throw 'Independent identity probe timed out' }
     if ($script:process.ExitCode -ne 0) { throw ('Independent identity probe failed: '+$Receipt+'; exit '+$script:process.ExitCode) }
     if (!(Select-String -LiteralPath $stdout -Pattern ('^PASS: '+[regex]::Escape($Receipt)+'$') -Quiet)) { throw 'Independent identity receipt missing' }
@@ -51,8 +66,8 @@ try {
     Set-FixedAcl $file @('*S-1-5-18:F','*S-1-5-32-544:F',($g+':M'),($a+':R'))
     $quoted = "'"+$file.Replace("'","''")+"'"
     $dirQuoted = "'"+$store.Replace("'","''")+"'"
-    $guardCred = [pscredential]::new(('.\'+$guardName),$guardPassword)
-    $agentCred = [pscredential]::new(('.\'+$agentName),$agentPassword)
+    $guardCred = [pscredential]::new($guardName,$guardPassword)
+    $agentCred = [pscredential]::new($agentName,$agentPassword)
     $guardBody = '$ErrorActionPreference="Stop"; $p='+$quoted+'; if([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne "'+$guard.SID.Value+'"){throw "wrong guardian SID"}; [IO.File]::AppendAllText($p,"|guardian"); if([IO.File]::ReadAllText($p) -ne "initial|guardian"){throw "guardian write missing"}; Write-Output "PASS: guardian-write"'
     Invoke-FixedProbe $guardCred $guardBody 'guardian-write'
     $agentBody = @'

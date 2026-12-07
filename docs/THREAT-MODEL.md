@@ -115,3 +115,6 @@ Núcleo sem execução de comandos nem caminhos controlados pelo cliente. Avanç
 ### Engineering Completion — integração experimental Guardian
 
 Transporte HTTP exclusivamente loopback, payload limitado, timeout, autenticação HMAC de avanço e atestação Ed25519 com nonce; sem comando arbitrário. Quando configurado explicitamente, diário compara estado protegido e exige recibo de avanço antes de sucesso, falhando fechado em divergência. Se interrupção entre commit local e remoto, exige recuperação administrativa; não sincroniza automaticamente. O servidor de ensaio é processo separado, ainda na identidade do runner; provisionamento real, ACL de chaves/configuração, bloqueio de downgrade da configuração, migração existente e medição de latência continuam abertos. Não há protecção independente no modo padrão. CI pendente.
+
+
+Correcção da prova Windows: após a descrição da conta corrigida, lançamento com credenciais/redirecção falhou antes da prova de ACL. O lançamento passa a usar ProcessStartInfo com domínio local e conta explícitos; o processo grava o recibo em pasta própria limitada pelo SID. Mantidas todas as condições de aceitação. CI pendente.
