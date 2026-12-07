@@ -100,3 +100,8 @@ Gate fixo para os 12 tipos da configuração cognitiva/MCP 1.0, origem de painel
 ### Engineering Completion — Bridge administrativo
 
 A origem de IPC Bridge e Remote access é marcada por Rust no painel, não por campos de pedidos. Admissão regista apenas tipo fixo, com exceções de revogação. O arranque efectivo tem novo gate, incluindo arranque automático autorizado pela configuração existente, e o ready não habilita comandos Remote sem diário válido. O registo herdado verifica a revogação Remote antes/depois. Ainda não há recibos para todas as operações do servidor Python, autenticação independente da conta Windows nem prova E2E com telefone. CI pendente.
+
+
+### Engineering Completion — prova de identidade Windows independente
+
+A CI passa a exigir uma prova real com dois utilizadores Windows standard efémeros. Guardian tem Modify na fixture protegida, agent apenas Read/Execute, proprietário Administrators e herança desactivada; o agent deve falhar escrita, eliminação, criação de substituto e alteração de proprietário. A prova não usa credenciais reais, verifica SIDs efectivos e conteúdo, e remove a fixture e contas no fim. Não prova ainda serviço guardian instalado, canal autenticado ou imutabilidade contra administrador; é pré-requisito para integração de raiz externa e auditoria, não encerramento TK-03/TK-04. CI pendente.

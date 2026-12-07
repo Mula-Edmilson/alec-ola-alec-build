@@ -260,3 +260,8 @@ Base 120f945: dois workflows aprovados. Doze tipos IPC de configuração da dire
 ## Engineering Completion — administração Bridge e revogação Remote
 
 Base 7369cb2: integração e Windows aprovadas. O host Rust exige painel local para IPC de administração Bridge e acesso Remote; o sidecar verifica admissão e diário antes de operações de expansão, preservando parar/revogar/desligar mesmo sem diário. O arranque efectivo, incluindo automático e após detecção Tailscale, tem gate e recibo próprio. A mailbox não é habilitada pelo callback ready sem diário válido; ferramentas herdadas no contexto Remote revalidam o switch de acesso antes/depois. Três testes novos; CI pendente. Admissão não significa prova de sucesso do handler; não cobre operações HTTP Python do Bridge nem separa identidade Windows. Sem release.
+
+
+## Engineering Completion — prova de identidade Windows separada
+
+Novo ensaio obrigatório na CI Windows com duas contas standard efémeras distintas, guardian e agent. ACL e proprietário explícitos em fixture isolada; guardian pode acrescentar ao anchor e agent pode ler mas deve falhar escrita, eliminação, criação de substituto e alteração de proprietário/ACL. O ensaio valida SID efectivo e conteúdo final, limpa contas e fixture. Prova de infraestrutura, não serviço de produção: não instala guardian, não integra um protocolo autenticado de checkpoint, não altera conta pessoal nem protege a raiz real. CI pendente. Sem release.
