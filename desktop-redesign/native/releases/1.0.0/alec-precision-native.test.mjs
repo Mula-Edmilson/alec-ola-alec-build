@@ -17,7 +17,8 @@ const digest=s=>createHash('sha256').update(s).digest('hex');
 for(const mode of ['normal','live'])test('fixed corpus real TXT effects and independent readback via '+mode+' adapter', {skip:process.platform!=='win32'},async()=>{
  const root=await mkdtemp(path.join(os.homedir(),'alec-precision-'+mode+'-'));
  let local=true,allowed=true,asks=0,seq=0;const verified=[];
- const auditRoot=await mkdtemp(path.join(os.tmpdir(),'alec-precision-audit-'+mode+'-'));
+ const auditParent=await mkdtemp(path.join(os.tmpdir(),'alec-precision-audit-'+mode+'-'));
+ const auditRoot=path.join(auditParent,'journal');
  const journal=createSecurityJournal({root:auditRoot});
  const source=path.join(root,'Codigo.txt'),code='LIRA-42';await writeFile(source,code);
  const access=createDesktopFileAccess({local:()=>local,enabled:()=>allowed});
@@ -45,6 +46,8 @@ for(const mode of ['normal','live'])test('fixed corpus real TXT effects and inde
   assert.equal(await readFile(file,'utf8'),content);
  }
  try{
+  assert.equal(journal.status().available,true,'Fresh journal must bootstrap before native dispatch');
+  assert.equal(journal.status().count,0);
   await read(source,code);verified.push('040');
   for(let i=0;i<values.length;i++){const file=path.join(root,'Nota0'+(i+1)+'.txt');await write(file,values[i]);verified.push(String(41+i*2).padStart(3,'0'));await read(file,values[i]);verified.push(String(42+i*2).padStart(3,'0'));}
   await read(source,code);await write(path.join(root,'CopiaCodigo.txt'),code);verified.push('096');
@@ -63,8 +66,8 @@ for(const mode of ['normal','live'])test('fixed corpus real TXT effects and inde
   allowed=true;
   const again=await call('read_file',{path:dest});assert.equal(typeof again==='string'?again:again.output,values[3]);
   const rows=(await readFile(path.join(auditRoot,'events.jsonl'),'utf8')).trimEnd().split('\n').map(JSON.parse).map(x=>x.body);
-  assert.ok(rows.some(x=>x.action==='inherited_dispatch'&&x.resource==='write_file'&&x.outcome==='recorded'));
-  assert.ok(rows.some(x=>x.action==='inherited_dispatch'&&x.resource==='read_file'&&x.outcome==='recorded'));
+  assert.ok(rows.some(x=>x.action==='inherited_dispatch'&&x.resourceHash===digest('write_file')&&x.outcome==='recorded'));
+  assert.ok(rows.some(x=>x.action==='inherited_dispatch'&&x.resourceHash===digest('read_file')&&x.outcome==='recorded'));
   assert.ok(!JSON.stringify(rows).includes(code)&&!JSON.stringify(rows).includes(root));
   const deniedPath=path.join(root,'AfterAuditLoss.txt');
   await unlink(path.join(auditRoot,'checkpoint.json'));
@@ -73,7 +76,7 @@ for(const mode of ['normal','live'])test('fixed corpus real TXT effects and inde
   else {live.beginObjective();const denied=await live.call({id:'audit-loss',name:'write_file',args:{path:deniedPath,content:'blocked'}});assert.equal(denied.status,'failed');}
   await assert.rejects(stat(deniedPath),{code:'ENOENT'});
   console.log('CONTROLLED NATIVE ADAPTER '+mode+': '+verified.join(',')+' verified real file effects; denial preserved destination. Not a 100-request or microphone campaign.');
- }finally{live.close();await rm(root,{recursive:true,force:true});await rm(auditRoot,{recursive:true,force:true});}
+ }finally{live.close();await rm(root,{recursive:true,force:true});await rm(auditParent,{recursive:true,force:true});}
 });
 
 
@@ -106,7 +109,8 @@ test('shared Normal and Live reject disabled writes before native dispatch and r
 // Exercise the actual shared registry and durable journal, not a fake receipt.
 for(const mode of ['normal','live'])test('revocation during durable write receipt preserves one effect but never reports success via '+mode,{skip:process.platform!=='win32'},async()=>{
  const root=await mkdtemp(path.join(os.homedir(),'alec-revoked-effect-'+mode+'-'));
- const auditRoot=await mkdtemp(path.join(os.tmpdir(),'alec-revoked-audit-'));
+ const auditParent=await mkdtemp(path.join(os.tmpdir(),'alec-revoked-audit-'));
+ const auditRoot=path.join(auditParent,'journal');
  let allowed=true,effects=0;
  const file=path.join(root,'Nota.txt'),content='Verified bytes, withheld result';
  const journal=createSecurityJournal({root:auditRoot});
@@ -125,9 +129,11 @@ for(const mode of ['normal','live'])test('revocation during durable write receip
  const live=createDirectLiveActions({core,authorize:()=>true});
  const args={path:file,content};
  try{
+  assert.equal(journal.status().available,true,'Fresh journal must bootstrap before native dispatch');
+  assert.equal(journal.status().count,0);
   if(mode==='normal'){
    const normal=wrapped.tools().find(t=>t.name==='write_file');
-   await assert.rejects(normal.execute(args,{signal:new AbortController().signal,toolCallId:'revoked-normal'}));
+   await assert.rejects(normal.execute(args,{signal:new AbortController().signal,toolCallId:'revoked-normal'}),/security_audit_outcome_unconfirmed/);
   }else{
    live.beginObjective();const result=await live.call({id:'revoked-live',name:'write_file',args});
    assert.ok(['failed','effect_unknown'].includes(result.status),JSON.stringify(result));
@@ -135,11 +141,11 @@ for(const mode of ['normal','live'])test('revocation during durable write receip
   assert.equal(await readFile(file,'utf8'),content);
   assert.equal(effects,1);
   const rows=(await readFile(path.join(auditRoot,'events.jsonl'),'utf8')).trimEnd().split('\n').map(JSON.parse).map(x=>x.body);
-  const writes=rows.filter(x=>x.resource==='write_file');
+  const writes=rows.filter(x=>x.resourceHash===digest('write_file'));
   assert.deepEqual(writes.map(x=>x.outcome),['started','recorded','failed_or_uncertain']);
   assert.equal(new Set(writes.map(x=>x.correlation)).size,1);
   if(mode==='normal')await assert.rejects(wrapped.tools().find(t=>t.name==='write_file').execute(args,{signal:new AbortController().signal,toolCallId:'revoked-repeat'}));
   else{live.beginObjective();assert.equal((await live.call({id:'revoked-repeat',name:'write_file',args})).status,'failed');}
   assert.equal(effects,1);assert.deepEqual(await readdir(root),['Nota.txt']);
- }finally{live.close();await rm(root,{recursive:true,force:true});await rm(auditRoot,{recursive:true,force:true});}
+ }finally{live.close();await rm(root,{recursive:true,force:true});await rm(auditParent,{recursive:true,force:true});}
 });

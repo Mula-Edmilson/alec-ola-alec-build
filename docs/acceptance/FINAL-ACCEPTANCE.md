@@ -69,3 +69,8 @@ Instalação limpa independente de 5aa500a aprovada (47900808750). Nova revisão
 
 
 Instalação limpa independente do binário 843f726 aprovada (47909288074). Continuação da certificação operacional: ensaios reais de ficheiros em ambos adaptadores passam pelo gate de auditoria, perda de checkpoint e revogação no recibo final com efeito já realizado e bloqueio de novo efeito. Alinhamento da consulta local restritiva de missões Normal/Live. Nova revisão runtime exige nova compilação e validação; CI pendente. A campanha física continua 0/100 documentados por modo.
+
+
+### Correcção da regressão a071249
+
+Integration 47911560977 e Windows 47911561155 falharam nos mesmos quatro ensaios novos Windows. O primeiro read foi recusado `permission_revoked`; os dois ensaios de revogação não chegaram à escrita (ENOENT). Causa demonstrada pela comparação dos logs com checked(): o mkdtemp criava a própria raiz do journal; a inicialização exclusiva exige raiz inexistente. Corrigida fixture para criar pai temporário e usar filho ainda inexistente, afirmando bootstrap disponível/zero eventos, removendo também continuidade irmã no cleanup. A leitura de evidência usa resourceHash=SHA256 do nome fixo, como o journal real; não se procura recurso em claro. Mantidos os quatro testes e todas as verificações de efeitos/negação/uncertainty; nenhuma política de runtime relaxada. Reexecução CI pendente. Sem assinatura/release.
