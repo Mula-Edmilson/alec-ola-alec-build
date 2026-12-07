@@ -56,3 +56,8 @@ O GitHub MCP oficial recusa ferramentas genéricas sem escopo de repositório; l
 ### Aceitação instalada dos conectores
 
 Native MCP disponibiliza connector_catalog e connector_receipt apenas quando os nomes estão aprovados pelo host e ALEC_NATIVE_MCP_CONNECTOR_IDS contém o ID exacto (por defeito vazio). Gateway mantém autorização própria; somente digest, sem editar perfis, credenciais ou operações GitHub de escrita. Prova Windows Candidate estende o Desktop instalado com Guardian a um servidor stdio real efémero, catálogo filtrado, três recibos, quatro eventos duráveis por invocação, rejeição fora de escopo e revogação persistente por escritor local separado. Não prova painel visual, áudio Live ou serviço GitHub externo. CI pendente.
+
+
+### Estado de passagem à Fase 03 — 627aa03
+
+[Integration Checks](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47872452979) e [Windows Candidate](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47872453262) aprovados. Logs confirmam Desktop instalado, Guardian, catálogo stdio real e recibos tool/resource/prompt, revogação persistente, bloqueio com Guardian parado e limpeza SCM. Cinco passos compostos e diagnóstico GitHub REST real aprovados na baseline a31aa3b. Encerrado o marco independente de integração MCP/GitHub no âmbito testado; não é certificação integral. GitHub MCP oficial autenticado e broker de escrita real requerem credencial e repo de ensaio autorizado; painel visual e Normal/Live físico mantêm aceitação aberta. Foundation universal e desempenho físico igualmente abertos. Sem release.

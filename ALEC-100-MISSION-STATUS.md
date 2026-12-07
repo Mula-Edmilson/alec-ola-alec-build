@@ -383,3 +383,8 @@ Fase 02: fecha passagem genérica do GitHub oficial e aliases de endpoint, mant�
 
 
 Fase 02: a31aa3b ambos workflows aprovados. Exposição Native MCP de catálogo/recibo de conector com lista independente explícita de IDs e nomes; sem exposição por defeito, sem texto bruto ou credenciais. Teste instalado Desktop + Guardian + stdio real verifica catálogo, tool/resource/prompt, quatro recibos ancorados por chamada, rejeição fora de escopo e desactivação persistida. Teste de escopo adicional. CI pendente. Permanecem aceitação visual do painel, Normal/Live físico, GitHub oficial e escrita em repo externo autorizado. Sem release.
+
+
+## Fase 03 — Persistent Cognitive Intelligence (continuação)
+
+Baseline 627aa03: ambos workflows aprovados, logs Desktop instalado comprovam catálogo e três recibos MCP reais, Guardian ancorado, revogação persistida e recusa após paragem. Marco independente Fase 02 concluído no âmbito testado; GitHub MCP oficial autenticado, escrita real repo autorizado, painel visual e Normal/Live físico mantêm certificação aberta. Avanço independente Fase 03: perfil cognitivo v1 mantém identidade e esquema; revalida conteúdo persistente antes de cada uso, compara estado esperado sob writer-lock exclusivo antes de cada alteração, recusa alteração concorrente, corrupção e substituição de identidade; não remove lock interrompido automaticamente. Revalidação final de consentimento antes de fornecer contexto ao modelo, inclusive entre instâncias. Quatro novos testes. Não prova resistência a administrador ou reescrita coordenada de todo perfil, troca real de fornecedores ou rede física desligada. CI pendente. Sem release.

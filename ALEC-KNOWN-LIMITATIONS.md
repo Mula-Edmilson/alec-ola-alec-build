@@ -36,3 +36,6 @@
 ## QA após dc857f3
 
 As implementações restritas do Skill Forge, AppContainer e Auto-Heal passaram os ensaios Windows; o broker GitHub passou transporte controlado; o índice cognitivo e fallback delimitado passaram CI. Nenhuma destas provas certifica código geral, dois fornecedores reais, voz física ou todos os 19 critérios. O teste de migração da integração agora é obrigatório nesta branch e verifica instalação/arranque/reinício com perfil legado sintético, mas aguarda execução. A migração do binário final assinado, retoma de uma missão interrompida no Desktop e recuperação de activação interrompida no produto permanecem pendentes.
+
+
+Fase 02: revisão 627aa03 aprovada em integração e Windows Candidate; prova de catálogo e recibos MCP real no Desktop instalado com Guardian e revogação persistente. GitHub MCP oficial e escrita externa requerem credencial no cofre e repo de ensaio autorizado; painel visual e Normal/Live físico ainda por validar. Fase 03: perfil cognitivo mantém o esquema v1; lock de escrita interrompido exige recuperação administrativa explícita, não se apaga automaticamente. Revalidação local não equivale a protecção contra administrador/reescrita coordenada; troca real de dois fornecedores continua bloqueada. CI da nova revisão pendente.

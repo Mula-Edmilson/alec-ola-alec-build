@@ -1,7 +1,7 @@
 // Provider-independent local cognitive index. Source stores remain authoritative.
 // The journal contains only bounded operational metadata, never free-form text.
 import {createHash,randomUUID} from 'node:crypto';
-import {closeSync,fsyncSync,mkdirSync,openSync,readSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {closeSync,fsyncSync,mkdirSync,openSync,readSync,renameSync,rmSync,rmdirSync,fstatSync,writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 const MAX_BYTES=65536, MAX_EVENTS=128, RETENTION=30*86400000;
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
@@ -27,15 +27,29 @@ function validate(s){
   return s;
 }
 function readBounded(file){
-  const fd=openSync(file,'r');try{const b=Buffer.alloc(MAX_BYTES+1);let n=0;
+  const fd=openSync(file,'r');try{const stat=fstatSync(fd);if(!stat.isFile()||stat.nlink!==1||stat.size>MAX_BYTES)fail('cognitive_profile_file_invalid');const b=Buffer.alloc(MAX_BYTES+1);let n=0;
     while(n<b.length){const count=readSync(fd,b,n,b.length-n,null);if(!count)break;n+=count;}
-    if(n>MAX_BYTES)fail('cognitive_profile_limit');return JSON.parse(b.subarray(0,n).toString('utf8'));
+    if(n>MAX_BYTES||n!==stat.size)fail('cognitive_profile_limit');const raw=b.subarray(0,n),text=raw.toString('utf8');if(!Buffer.from(text,'utf8').equals(raw))fail('cognitive_profile_encoding');return JSON.parse(text);
   }finally{closeSync(fd);}
 }
 export function createPersistentCognitiveProfile({file,getMemory,getMissions,getSkills,getTransforms,getAliases,authorize=()=>false,clock=Date.now}){
   if(typeof file!=='string'||!file||[getMemory,getMissions,getSkills,getTransforms,getAliases,authorize,clock].some(v=>typeof v!=='function'))fail('cognitive_host_required');
-  let problem=false;
-  function save(s){
+  let problem=false,state;
+  const lock=file+'.writer-lock';
+  function load(){
+    const data=readBounded(file);
+    if(!exact(data,['state','checksum'])||data.checksum!==sha(data.state))fail('cognitive_checksum');
+    return validate(data.state);
+  }
+  function locked(fn){
+    mkdirSync(dirname(file),{recursive:true,mode:0o700});
+    try{mkdirSync(lock,{mode:0o700});}catch(error){
+      if(error.code==='EEXIST')fail('cognitive_profile_writer_busy_or_interrupted');
+      throw error;
+    }
+    try{return fn();}finally{rmdirSync(lock);}
+  }
+  function write(s){
     validate(s);const data=JSON.stringify({state:s,checksum:sha(s)});
     if(Buffer.byteLength(data)>MAX_BYTES)fail('cognitive_profile_limit');
     mkdirSync(dirname(file),{recursive:true,mode:0o700});
@@ -44,13 +58,33 @@ export function createPersistentCognitiveProfile({file,getMemory,getMissions,get
     finally{if(fd!==undefined)closeSync(fd);rmSync(temp,{force:true});}
     return s;
   }
-  let state;
-  try{const data=readBounded(file);if(!exact(data,['state','checksum'])||data.checksum!==sha(data.state))fail('cognitive_checksum');state=validate(data.state);}
-  catch(error){
-    if(error.code==='ENOENT')state=save({version:1,identity:randomUUID(),createdAt:clock(),learn:false,share:false,enabledAt:0,events:[]});
-    else problem=true; // preserve original; never silently reset or repair trust
+  function save(next){
+    // Compare against the latest persisted version under an exclusive lock.
+    // Never overwrite another instance's consent change or learning history.
+    return locked(()=>{
+      const disk=load();
+      if(sha(disk)!==sha(state))fail('cognitive_profile_concurrent_change');
+      return write(next);
+    });
   }
-  const available=()=>{if(problem||!state)fail('cognitive_profile_unavailable');};
+  try{
+    try{state=load();}
+    catch(error){
+      if(error.code!=='ENOENT')throw error;
+      state=locked(()=>{
+        try{return load();}catch(error){if(error.code!=='ENOENT')throw error;}
+        return write({version:1,identity:randomUUID(),createdAt:clock(),learn:false,share:false,enabledAt:0,events:[]});
+      });
+    }
+  }catch{problem=true;}
+  const available=()=>{
+    if(problem||!state)fail('cognitive_profile_unavailable');
+    try{
+      const latest=load();
+      if(latest.identity!==state.identity||latest.createdAt!==state.createdAt)fail('cognitive_identity_changed');
+      state=latest;
+    }catch{problem=true;fail('cognitive_profile_unavailable');}
+  };
   function observe(missions){
     available();if(!state.learn)return;
     if(!Array.isArray(missions)||missions.length>12||missions.some(m=>!UUID.test(m?.id??'')||!integer(m.revision)||m.revision<1||!integer(m.updated)||!Array.isArray(m.steps)||m.steps.length>16))fail('cognitive_missions_unavailable');
@@ -83,9 +117,10 @@ export function createPersistentCognitiveProfile({file,getMemory,getMissions,get
     return {memory,missions,skills,transforms,aliases};
   }
   function snapshot(){
-    if(problem)return {available:false,problem:'cognitive_profile_unavailable'};
+    try{available();}catch{return {available:false,problem:'cognitive_profile_unavailable'};}
     const s=readSources();
     if(s.missions)observe(s.missions);
+    available();
     const m=s.memory,conflicts=new Set(m?.conflictIds??[]);
     const semantic=m?{approved:m.entries.filter(e=>e.status==='approved'&&!conflicts.has(e.id)).length,pending:m.entries.filter(e=>e.status==='pending').length,cloud:m.cloud===true}:null;
     const procedure={recipes:s.skills?s.skills.filter(x=>x.status==='active').length:null,transforms:s.transforms?s.transforms.filter(x=>x.active===true).length:null,aliases:s.aliases?s.aliases.aliases.length:null};
@@ -105,9 +140,11 @@ export function createPersistentCognitiveProfile({file,getMemory,getMissions,get
   function modelContext(signal){
     available();signal?.throwIfAborted();if(authorize()!==true||!state.learn||!state.share)fail('cognitive_context_not_authorized');
     const s=snapshot();
-    if(s.semantic?.cloud!==true||!s.sourceAvailability.missions)fail('cognitive_context_not_authorized');
+    if(s.semantic?.cloud!==true||!s.sourceAvailability?.missions||!s.policy?.learn||!s.policy?.share)fail('cognitive_context_not_authorized');
+    const verified=sha(state);
     signal?.throwIfAborted();const latestMemory=getMemory();
-    if(authorize()!==true||!state.share||latestMemory.problem||latestMemory.cloud!==true)fail('cognitive_context_not_authorized');
+    available();signal?.throwIfAborted();
+    if(authorize()!==true||!state.learn||!state.share||sha(state)!==verified||latestMemory.problem||latestMemory.cloud!==true)fail('cognitive_context_not_authorized');
     // No profile UUID, mission IDs, paths, goals, user text or recipe names
     // leave this local index. The model must use the original authorized tools.
     return {identity:'ALEC',semantic:{approved:s.semantic.approved},procedural:s.procedural,lessons:s.lessons,
