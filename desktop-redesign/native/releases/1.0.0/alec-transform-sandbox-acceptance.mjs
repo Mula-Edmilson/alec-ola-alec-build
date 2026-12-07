@@ -23,6 +23,28 @@ const initial=open();
 const activated=await initial.forge('clean');
 assert.equal(activated.generated,true);assert.equal(activated.isolation,'windows_appcontainer');
 assert.equal(activated.changed,true);
+// First-version recovery must work in the real OS boundary even without
+// an earlier version to roll back to. Do not let a mocked sandbox count.
+const firstFile=join(root,'skills','clean',activated.digest+'.json');
+const firstSource=readFileSync(firstFile,'utf8');
+const firstState=initial.inspect('clean');
+assert.equal(firstState.previous,null);
+assert.equal(readFileSync(firstFile+'.recovery','utf8'),firstSource);
+writeFileSync(firstFile,'first version corrupted in real Windows acceptance');
+const firstBroken=createTransformSkills({root:join(root,'skills'),getContracts:()=>[contract],authorize:()=>true,sandbox:createWindowsTransformSandbox({helper:join(root,'missing.exe'),root:join(root,'jobs')})});
+await assert.rejects(firstBroken.maintain('clean'),/sandbox_unavailable_or_failed/);
+assert.equal(readFileSync(firstFile,'utf8'),'first version corrupted in real Windows acceptance');
+assert.deepEqual(initial.inspect('clean'),firstState);
+const firstMonitor=createTransformMaintenance({store:open(),enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'first-recovery-budget.json')});
+const firstRecovery=await firstMonitor.tick();
+assert.equal(firstRecovery.status,'restored');
+assert.equal(firstRecovery.isolation,'windows_appcontainer');
+assert.equal(firstRecovery.digest,activated.digest);
+assert.equal(readFileSync(firstFile,'utf8'),firstSource);
+assert.equal(readFileSync(firstFile+'.damaged','utf8'),'first version corrupted in real Windows acceptance');
+assert.deepEqual(open().inspect('clean'),firstState);
+assert.deepEqual(JSON.parse(readFileSync(join(root,'first-recovery-budget.json'),'utf8')).entries,[]);
+console.log('PASS: first version exact recovery without previous version after real AppContainer proof; evidence preserved, unavailable sandbox blocked recovery.');
 const restarted=open();
 const actual=await restarted.run('clean','[{"name":" Mula "}]');
 assert.equal(actual.output,'[{"name":"MULA"}]');assert.equal(actual.digest,activated.digest);
