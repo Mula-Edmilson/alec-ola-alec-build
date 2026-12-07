@@ -2,7 +2,7 @@
 // Not a full natural-language or acoustic campaign; no provider calls.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp,readFile,writeFile,rm,readdir,stat} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm,readdir,stat,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {test} from 'node:test';
@@ -10,15 +10,20 @@ import {z} from 'zod';
 import {createTools} from '../tools.mjs';
 import {createDesktopFileAccess} from '../alec-folder-access.mjs';
 import {createLiveCore,createDirectLiveActions,createReliableRegistry,operationEvidence} from '../alec-live-transport.mjs';
+import {mediateInheritedTools} from '../alec-evolution-boundary.mjs';
+import {createSecurityJournal} from '../alec-security-journal.mjs';
 const values=['Código 701','Fase Azul','Outubro 2032','Caderno Norte'];
 const digest=s=>createHash('sha256').update(s).digest('hex');
 for(const mode of ['normal','live'])test('fixed corpus real TXT effects and independent readback via '+mode+' adapter', {skip:process.platform!=='win32'},async()=>{
  const root=await mkdtemp(path.join(os.homedir(),'alec-precision-'+mode+'-'));
  let local=true,allowed=true,asks=0,seq=0;const verified=[];
+ const auditRoot=await mkdtemp(path.join(os.tmpdir(),'alec-precision-audit-'+mode+'-'));
+ const journal=createSecurityJournal({root:auditRoot});
  const source=path.join(root,'Codigo.txt'),code='LIRA-42';await writeFile(source,code);
  const access=createDesktopFileAccess({local:()=>local,enabled:()=>allowed});
  const {tools}=createTools({localFiles:access,allowActions:()=>allowed,skipAllow:()=>false,workdir:root,userName:'precision-fixture',ui:()=>{},ask:async()=>{asks++;throw Error('Unexpected confirmation');},openUrl:()=>{throw Error('Unexpected browser opening');},onCommitments:()=>{},showList:()=>{},fmtWhen:()=>'',commitmentsText:()=>''});
- const wrapped=createReliableRegistry({registry:()=>tools,allowed:()=>allowed,available:n=>tools.some(t=>t.name===n)});
+ const mediated=()=>mediateInheritedTools({tools,available:()=>journal.status().available,actionsAllowed:()=>allowed,audit:e=>journal.append(e)});
+ const wrapped=createReliableRegistry({registry:mediated,allowed:()=>allowed,available:n=>tools.some(t=>t.name===n)});
  const core=createLiveCore({registry:wrapped.tools,nativePolicy:true,actionsAllowed:()=>allowed,schema:t=>z.toJSONSchema(t.parameters)});
  const live=createDirectLiveActions({core,authorize:()=>true});
  const signal=new AbortController().signal;
@@ -57,8 +62,18 @@ for(const mode of ['normal','live'])test('fixed corpus real TXT effects and inde
   await assert.rejects(stat(blocked),{code:'ENOENT'});
   allowed=true;
   const again=await call('read_file',{path:dest});assert.equal(typeof again==='string'?again:again.output,values[3]);
+  const rows=(await readFile(path.join(auditRoot,'events.jsonl'),'utf8')).trimEnd().split('\n').map(JSON.parse).map(x=>x.body);
+  assert.ok(rows.some(x=>x.action==='inherited_dispatch'&&x.resource==='write_file'&&x.outcome==='recorded'));
+  assert.ok(rows.some(x=>x.action==='inherited_dispatch'&&x.resource==='read_file'&&x.outcome==='recorded'));
+  assert.ok(!JSON.stringify(rows).includes(code)&&!JSON.stringify(rows).includes(root));
+  const deniedPath=path.join(root,'AfterAuditLoss.txt');
+  await unlink(path.join(auditRoot,'checkpoint.json'));
+  assert.equal(journal.status().available,false);
+  if(mode==='normal')await assert.rejects(call('write_file',{path:deniedPath,content:'blocked'}));
+  else {live.beginObjective();const denied=await live.call({id:'audit-loss',name:'write_file',args:{path:deniedPath,content:'blocked'}});assert.equal(denied.status,'failed');}
+  await assert.rejects(stat(deniedPath),{code:'ENOENT'});
   console.log('CONTROLLED NATIVE ADAPTER '+mode+': '+verified.join(',')+' verified real file effects; denial preserved destination. Not a 100-request or microphone campaign.');
- }finally{live.close();await rm(root,{recursive:true,force:true});}
+ }finally{live.close();await rm(root,{recursive:true,force:true});await rm(auditRoot,{recursive:true,force:true});}
 });
 
 
@@ -84,4 +99,47 @@ test('shared Normal and Live reject disabled writes before native dispatch and r
   assert.equal((await live.call({id:'live-denied',name:'write_file',args})).status,'failed');
   assert.equal(writes,2);
  }finally{live.close();}
+});
+
+
+// A native file effect can exist without permission to report success.
+// Exercise the actual shared registry and durable journal, not a fake receipt.
+for(const mode of ['normal','live'])test('revocation during durable write receipt preserves one effect but never reports success via '+mode,{skip:process.platform!=='win32'},async()=>{
+ const root=await mkdtemp(path.join(os.homedir(),'alec-revoked-effect-'+mode+'-'));
+ const auditRoot=await mkdtemp(path.join(os.tmpdir(),'alec-revoked-audit-'));
+ let allowed=true,effects=0;
+ const file=path.join(root,'Nota.txt'),content='Verified bytes, withheld result';
+ const journal=createSecurityJournal({root:auditRoot});
+ const access=createDesktopFileAccess({local:()=>true,enabled:()=>allowed});
+ const {tools}=createTools({localFiles:access,allowActions:()=>allowed,skipAllow:()=>false,workdir:root,userName:'precision-fixture',ui:()=>{},ask:async()=>{throw Error('Unexpected confirmation');},openUrl:()=>{throw Error('Unexpected browser opening');},onCommitments:()=>{},showList:()=>{},fmtWhen:()=>'',commitmentsText:()=>''});
+ const native=tools.find(t=>t.name==='write_file');assert.ok(native);
+ const original=native.execute;
+ const instrumented=tools.map(t=>t===native?{...t,async execute(...args){effects++;return original.apply(t,args);}}:t);
+ const mediated=()=>mediateInheritedTools({tools:instrumented,available:()=>journal.status().available,actionsAllowed:()=>allowed,audit:e=>{
+  const receipt=journal.append(e);
+  if(e.resource==='write_file'&&e.outcome==='recorded')allowed=false;
+  return receipt;
+ }});
+ const wrapped=createReliableRegistry({registry:mediated,allowed:()=>allowed,available:n=>instrumented.some(t=>t.name===n)});
+ const core=createLiveCore({registry:wrapped.tools,nativePolicy:true,actionsAllowed:()=>allowed,schema:t=>z.toJSONSchema(t.parameters)});
+ const live=createDirectLiveActions({core,authorize:()=>true});
+ const args={path:file,content};
+ try{
+  if(mode==='normal'){
+   const normal=wrapped.tools().find(t=>t.name==='write_file');
+   await assert.rejects(normal.execute(args,{signal:new AbortController().signal,toolCallId:'revoked-normal'}));
+  }else{
+   live.beginObjective();const result=await live.call({id:'revoked-live',name:'write_file',args});
+   assert.ok(['failed','effect_unknown'].includes(result.status),JSON.stringify(result));
+  }
+  assert.equal(await readFile(file,'utf8'),content);
+  assert.equal(effects,1);
+  const rows=(await readFile(path.join(auditRoot,'events.jsonl'),'utf8')).trimEnd().split('\n').map(JSON.parse).map(x=>x.body);
+  const writes=rows.filter(x=>x.resource==='write_file');
+  assert.deepEqual(writes.map(x=>x.outcome),['started','recorded','failed_or_uncertain']);
+  assert.equal(new Set(writes.map(x=>x.correlation)).size,1);
+  if(mode==='normal')await assert.rejects(wrapped.tools().find(t=>t.name==='write_file').execute(args,{signal:new AbortController().signal,toolCallId:'revoked-repeat'}));
+  else{live.beginObjective();assert.equal((await live.call({id:'revoked-repeat',name:'write_file',args})).status,'failed');}
+  assert.equal(effects,1);assert.deepEqual(await readdir(root),['Nota.txt']);
+ }finally{live.close();await rm(root,{recursive:true,force:true});await rm(auditRoot,{recursive:true,force:true});}
 });

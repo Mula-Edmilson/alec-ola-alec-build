@@ -17,3 +17,8 @@ As duas pipelines anteriores falharam nos mesmos dois testes da nova prova: Norm
 ### Falha de preparação Windows c172066
 
 [Integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47804792927) e [build](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47804793109) pararam na âncora multilinha `available(signal)` / `const file=write?...` (linha 61). O módulo local copiado pode manter CRLF no runner; a transformação exigia LF. Normalização explícita, âncoras únicas mantidas e três testes próprios de transformação e escrita real/revogação. Nenhuma asserção existente removida. Os testes de paridade da revisão correctiva ainda aguardam execução.
+
+
+### Continuação da paridade operacional
+
+Os 10 IDs controlados de ficheiros por modo passam agora adicionalmente pelo gate herdado e diário real, com verificação de recibos sem conteúdo/caminhos e perda real de checkpoint antes de nova escrita. Dois cenários adicionais (um por modo) revogam a autorização após gravação de recibo de escrita real e exigem ausência de sucesso, estado incerto auditado e nenhum segundo efeito enquanto revogado. O estado local de missões é alinhado em Normal/Live como consulta restritiva local mesmo quando ações desligadas, nunca Remote ou durante actualização; perfil cognitivo mantém autorização mais estrita. CI pendente. Nenhuma tentativa física creditada; não altera corpus, limites ou critérios.

@@ -418,3 +418,6 @@ Continuação TK-02: fronteira MCP revalidada antes de transporte e cada pedido 
 
 
 Validação cumulativa de 9ec3a69/711c5ff/843f726 aprovada nos dois workflows do SHA final. Onze regressões novas passaram, Integration 248 PASS/0 FAIL/1 skip, Desktop instalado 1.0.0 e Guardian/MCP confirmados. Refixada pipeline de instalação limpa para o artefacto 16099154435, sem alterar runtime. Critérios de certificação integral ainda abertos; sem assinatura ou release.
+
+
+Certificação operacional: instalação limpa do candidato 843f726 aprovada 47909288074. Cobertura dos 10 IDs de ficheiros por modo agora inclui gate herdado/diário real, falha de checkpoint e recusa sem efeito; dois ensaios de revogação durante recibo com ficheiro real. Consulta de estado de missões local alinhada entre Normal e Live, sem permitir Remote/update; perfil cognitivo preserva autorização. Sem crédito físico. CI e nova compilação pendentes; sem release.

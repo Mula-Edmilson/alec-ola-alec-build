@@ -85,7 +85,7 @@ source = replaceOnce(source, "  const handoff = routeForTurn(turnWords || '(syst
   "    try{if(!alecMissionAuthorized())throw Error('not_authorized');return say(localCognitiveStatus(alecCognitiveProfile().snapshot()));}catch{return say('O perfil cognitivo local está indisponível ou não autorizado. Nenhuma operação executada.','concerned');}",
   "  }",
   "  if(!retrying&&!alecHandoffUnsafe()&&localMissionStatusRequest(turnWords)){",
-  "    try{return say(localMissionStatus(alecMissions().list()));}catch{return say('O estado local das missões está indisponível. Nenhuma operação foi repetida.','concerned');}",
+  "    try{if(process.platform!=='win32'||alecContext.getStore()||update.installing)throw Error('not_authorized');return say(localMissionStatus(alecMissions().list()));}catch{return say('O estado local das missões está indisponível. Nenhuma operação foi repetida.','concerned');}",
   "  }",
   "  let handoff;",
   "  if(retrying){",
@@ -214,7 +214,7 @@ const liveTyped = 'function alecLiveTyped(text){';
 source = replaceOnce(source, liveTyped, [
   liveTyped,
   " if((localCognitiveStatusRequest(text)||localMissionStatusRequest(text))&&alecLiveState==='ready'&&alecLiveTurnEnded&&!alecLivePlayback&&!alecLiveTranscript?.pending&&!alecLiveActions?.pending&&!alecLiveCoreInFlight){",
-  "  try{if(!alecMissionAuthorized())throw Error('not_authorized');panelNote(localCognitiveStatusRequest(text)?localCognitiveStatus(alecCognitiveProfile().snapshot()):localMissionStatus(alecMissions().list()));}",
+  "  try{if(process.platform!=='win32'||alecContext.getStore()||update.installing||localCognitiveStatusRequest(text)&&!alecMissionAuthorized())throw Error('not_authorized');panelNote(localCognitiveStatusRequest(text)?localCognitiveStatus(alecCognitiveProfile().snapshot()):localMissionStatus(alecMissions().list()));}",
   "  catch{panelNote('O estado local está indisponível ou não autorizado. Nenhuma operação executada.',true);}",
   "  return true;",
   " }",
