@@ -7,7 +7,8 @@ import {join,dirname} from 'node:path';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createSecurityJournal,inspectLegacyJournalForGuardian} from './alec-security-journal.mjs';
-import {createLoopbackGuardianTransport} from './alec-guardian-transport.mjs';
+import {createLoopbackGuardianTransport,createSubprocessGuardianTransport} from './alec-guardian-transport.mjs';
+import {performance} from 'node:perf_hooks';
 import {initializeGuardian,createGuardianAuthority,createGuardianClient,guardianDispatch} from './alec-guardian-anchor.mjs';
 const zero='0'.repeat(64),one='1'.repeat(64),two='2'.repeat(64);
 function setup(t){
@@ -65,6 +66,14 @@ test('real separate Guardian process authenticates journal checkpoints and detec
   child.stdout.on('data',b=>{text+=b;const match=/^GUARDIAN_READY (\d+)\r?$/m.exec(text);if(match){clearTimeout(timer);resolve(Number(match[1]));}});
  });
  const client=createGuardianClient({...f,transport:createLoopbackGuardianTransport(port)});
+ const legacy=createGuardianClient({...f,transport:createSubprocessGuardianTransport(port)});
+ // Measure actual signed attestations over both transports, no mock server.
+ client.state();legacy.state();
+ const measure=c=>{const samples=[];for(let i=0;i<12;i++){const start=performance.now();assert.equal(c.state().count,0);samples.push(performance.now()-start);}samples.sort((a,b)=>a-b);return {medianMs:samples[6],p95Ms:samples[11]};};
+ const old=measure(legacy),current=measure(client);
+ console.log('GUARDIAN_TRANSPORT_BENCHMARK '+JSON.stringify({samples:12,subprocess:old,worker:current}));
+ // The bounded timeout remains enforced by transport; relative performance
+ // is reported, not claimed as certification of the personal PC.
  const journalRoot=join(root,'journal'),open=()=>createSecurityJournal({root:journalRoot,guardian:client});
  const journal=open();journal.append({action:'activate'});
  const log=join(journalRoot,'events.jsonl'),head=join(journalRoot,'checkpoint.json'),continuity=journalRoot+'.continuity.json';
@@ -132,4 +141,18 @@ test('rotated Windows DPAPI history migrates byte-for-byte and Guardian continue
  assert.deepEqual(readFileSync(root+'.archive-001'),original[4]);
  writeFileSync(root+'.archive-001',original[4].toString('utf8').replace('activate','rollback'));
  assert.throws(()=>inspectLegacyJournalForGuardian({root}),/archive_changed/);
+});
+
+test('cached signature validation still detects same-length earlier ledger mutation before attestation',t=>{
+ const f=setup(t);f.client.advance({count:1,previous:zero,head:one});
+ f.client.advance({count:2,previous:one,head:two});
+ assert.deepEqual(f.client.state(),{count:2,head:two});
+ const raw=readFileSync(f.file,'utf8');
+ const lines=raw.trimEnd().split('\n');const first=JSON.parse(lines[0]);
+ first.body.nonce=first.body.nonce.replace(/^[0-9a-f]/,x=>x==='a'?'b':'a');
+ lines[0]=JSON.stringify(first);
+ const changed=lines.join('\n')+'\n';assert.equal(Buffer.byteLength(changed),Buffer.byteLength(raw));
+ writeFileSync(f.file,changed);
+ assert.throws(()=>f.client.state(),/blocked/);
+ assert.throws(()=>f.client.advance({count:3,previous:two,head:one}),/blocked/);
 });

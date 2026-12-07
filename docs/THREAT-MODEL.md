@@ -146,3 +146,6 @@ Pacote NSIS inclui provisioner Guardian e manifesto gerado com hash do Node e re
 ### Engineering Completion — HTTP managed Remote
 
 O handler Python gerado é envolvido antes do dispatch (incluindo variante Tailscale); autentica-se ao broker loopback host por token de sessão, pede registo antes de executar e envia resultado HTTP limitado após handler. Sem tokens, caminhos ou corpos no journal. A política original de autenticação do Bridge continua obrigatória; a admissão não significa autorização do utilizador nem confirmação de efeito. Falha de conclusão pode ocorrer depois da resposta, e bloqueia futuros despachos. Limites de admissão reduzem mas não eliminam saturação e impactam polling/latência; prova E2E do ZIP V16 e telefone e medição real continuam necessárias. CI pendente.
+
+
+Guardian performance: cache apenas após verificação integral de assinaturas, condicionada a SHA-256 do conteúdo integral do ledger a cada pedido. Alteração de qualquer byte externo bloqueia. A comunicação síncrona usa worker isolado com resposta limitada e timeout, sem retries de resultado incerto. O serviço e o diário mantêm a persistência e autenticação existentes. Benchmark real comparativo na CI, não garantia de latência de produção. O custo de leitura dos arquivos e fsync continua. CI pendente.

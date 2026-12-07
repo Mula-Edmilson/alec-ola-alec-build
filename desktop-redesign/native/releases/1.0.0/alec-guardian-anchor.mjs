@@ -44,7 +44,7 @@ export function createGuardianAuthority({file,id,privateKey,requestKey}){
  assertKey(requestKey);
  const key=createPrivateKey(privateKey),pub=createPublicKey(key);
  if(key.asymmetricKeyType!=='ed25519')throw Error('guardian_key_type');
- let blocked=false,known=null;
+ let blocked=false,known=null,verifiedDigest=null,verifiedNonces=null;
  function checked(){
   if(blocked)throw Error('guardian_blocked');
   try{
@@ -52,6 +52,14 @@ export function createGuardianAuthority({file,id,privateKey,requestKey}){
    if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size<1||stat.size>MAX)throw Error('guardian_ledger_invalid');
    const raw=readFileSync(file,'utf8');
    if(Buffer.byteLength(raw)!==stat.size||!raw.endsWith('\n'))throw Error('guardian_ledger_truncated');
+   // Re-read and hash every byte on every request. After the initial full
+   // signature verification, an identical digest is sufficient; any external
+   // change blocks even if it contains a valid signed prefix.
+   const digest=createHash('sha256').update(raw).digest('hex');
+   if(known){
+    if(digest!==verifiedDigest)throw Error('guardian_external_change');
+    return {last:known,nonces:verifiedNonces,bytes:stat.size,raw};
+   }
    let last=null;const nonces=new Set();
    for(const line of raw.slice(0,-1).split('\n')){
     const b=verifyReceipt(JSON.parse(line),pub);
@@ -60,16 +68,16 @@ export function createGuardianAuthority({file,id,privateKey,requestKey}){
     nonces.add(b.nonce);last=b;
    }
    if(known&&(known.count!==last.count||known.head!==last.head||known.nonce!==last.nonce))throw Error('guardian_external_change');
-   known=last;return {last,nonces,bytes:stat.size};
+   known=last;verifiedDigest=digest;verifiedNonces=nonces;return {last,nonces,bytes:stat.size,raw};
   }catch{blocked=true;throw Error('guardian_blocked');}
  }
  function advance(request){
   const b=authenticate(request,requestKey);
-  const {last,nonces,bytes}=checked();
+  const {last,nonces,bytes,raw}=checked();
   if(b.id!==id||b.count!==last.count+1||b.previous!==last.head||nonces.has(b.nonce))throw Error('guardian_nonmonotonic_request');
   const receipt=signed({version:1,id,count:b.count,head:b.head,previous:b.previous,nonce:b.nonce},key);
   if(bytes+Buffer.byteLength(JSON.stringify(receipt))+1>MAX)throw Error('guardian_capacity');
-  try{append(file,receipt,'a');known=receipt.body;return receipt;}
+  try{append(file,receipt,'a');verifiedDigest=createHash('sha256').update(raw).update(JSON.stringify(receipt)+'\n').digest('hex');nonces.add(b.nonce);known=receipt.body;return receipt;}
   catch{blocked=true;throw Error('guardian_write_unconfirmed');}
  }
  // Fresh challenge, signed by the separate authority, defeats replay of a

@@ -325,3 +325,8 @@ CI eee5431: o teste Python chegou à asserção final com HTTP 503 após corrup�
 ## Engineering Completion — prova do binário instalado
 
 Host Rust centraliza configuração Guardian do Command (usada no arranque real e diagnóstico read-only por exit code). Windows Candidate executa prova SCM a partir dos recursos e manifesto instalados, e invoca o EXE instalado para verificar ausência de política, política provisionada apesar de variáveis falsificadas, e bloqueio de política malformada. Não lança sidecar no diagnóstico; não prova ainda execução completa Normal/Live com Guardian nem resistência a substituição do binário. CI pendente; sem release.
+
+
+## Engineering Completion — Guardian hot-path performance
+
+8e9222b: integração completa aprovada, Windows NSIS em curso quando observado. Guardian conserva verificação integral Ed25519 no arranque e verifica SHA-256 de todos os bytes a cada pedido; após validação, reutiliza apenas estado cujo digest coincide exactamente, bloqueando qualquer alteração externa, mesmo de igual tamanho. Avanço mantém fsync e nova assinatura. Transporte síncrono passa a worker Node reutilizável com memória partilhada limitada e timeout, sem novo processo por evento, mantendo autenticação e validação de recibos. CI compara 12 atestações reais por transporte e testa adulteração de primeiro registo após cache. Não certifica latência HTTP completa nem Dell. CI pendente; sem release.
