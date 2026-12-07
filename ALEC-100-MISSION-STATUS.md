@@ -305,3 +305,8 @@ Adicionado host SCM C# fixo, conta virtual NT SERVICE\\ALECGuardian, provisionam
 ## Engineering Completion — fronteira IPC herdada
 
 Novo catálogo fixo de admissão dos IPC herdados já marcados localmente, sem conteúdo/credenciais no diário; recusa tipos novos nos prefixos conhecidos, e mantém cancelamento/revogação estritos perante falha da auditoria. Um novo teste. Gate apenas comprova admissão, não resultados de todos os handlers; servidor HTTP Python externo e execução Remote per-request ainda carecem de prova. Não fecha TK-02/TK-04. Sem release; CI pendente.
+
+
+## Engineering Completion — Guardian no pacote NSIS e migração rodada
+
+Base eaaa425: dois workflows aprovados. Adicionada inclusão de recursos Guardian no instalador NSIS, manifesto SHA-256 de nove ficheiros gerado no build Rust com hash do Node real, verificação dos bytes instalados contra manifesto e checkout. Provisionamento continua explicitamente administrativo, não eleva em silêncio, não activa serviço por defeito. Novo teste Windows migra segmento rodado com DPAPI real, preserva os sete ficheiros existentes, continua sequência e recusa arquivo alterado. Teste na identidade original da fixture, não resolve transferência de DPAPI entre contas; migração de conta standard para administrador distinto ainda bloqueada. CI pendente; sem release.

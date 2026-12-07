@@ -530,4 +530,12 @@ const sandboxConfigPath=resolve(root,'../src-tauri/tauri.conf.json');
 const sandboxConfig=JSON.parse(readFileSync(sandboxConfigPath,'utf8'));
 if(!sandboxConfig.bundle?.resources||Array.isArray(sandboxConfig.bundle.resources))throw Error('Expected resource mapping');
 sandboxConfig.bundle.resources['../sandbox-runtime/']='sandbox-runtime/';
+// Package an explicit administrative provisioner; never elevate silently.
+const guardianRuntime=resolve(root,'../guardian-runtime');
+mkdirSync(resolve(guardianRuntime,'guardian'),{recursive:true});
+for(const file of ['alec-guardian-anchor.mjs','alec-guardian-transport.mjs','alec-guardian-server.mjs','alec-security-journal.mjs','guardian/AlecGuardianService.cs','guardian/Initialize-Guardian.mjs','guardian/Install-AlecGuardian.ps1','guardian/README.md'])
+  copyFileSync(new URL('./'+file,import.meta.url),resolve(guardianRuntime,file));
+// Build.rs replaces this marker with hashes of actual engineering resources.
+writeFileSync(resolve(guardianRuntime,'guardian-manifest.json'),'{}\n');
+sandboxConfig.bundle.resources['../guardian-runtime/']='guardian-runtime/';
 writeFileSync(sandboxConfigPath,JSON.stringify(sandboxConfig,null,2)+'\n');

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync,randomBytes,randomUUID} from 'node:crypto';
-import {mkdtempSync,rmSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs';
+import {generateKeyPairSync,randomBytes,randomUUID,createHash} from 'node:crypto';
+import {mkdtempSync,mkdirSync,rmSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -100,4 +100,36 @@ test('migration refuses altered legacy history without producing a baseline',t=>
  createSecurityJournal({root}).append({action:'activate'});
  const file=join(root,'events.jsonl');writeFileSync(file,readFileSync(file,'utf8').replace('activate','rollback'));
  assert.throws(()=>inspectLegacyJournalForGuardian({root}),/chain_invalid/);
+});
+
+test('rotated Windows DPAPI history migrates byte-for-byte and Guardian continues global sequence',{skip:process.platform!=='win32'},t=>{
+ const f=setup(t),root=join(dirname(f.file),'rotated');mkdirSync(root);
+ let previous=zero,lines=[];
+ // Construct the same valid full legacy segment as the existing rotation tests.
+ for(let seq=1;seq<=4096;seq++){
+  const body={seq,time:1234,action:'activate',outcome:'recorded',resourceHash:null,correlation:null,before:null,after:null,previous};
+  const hash=createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  lines.push(JSON.stringify({body,hash})+'\n');previous=hash;
+ }
+ const log=lines.join('');
+ writeFileSync(join(root,'events.jsonl'),log);
+ writeFileSync(join(root,'checkpoint.json'),JSON.stringify({version:1,count:4096,last:previous,bytes:Buffer.byteLength(log)}));
+ const local=createSecurityJournal({root,rotation:true});
+ const last=local.append({action:'disable'});
+ assert.equal(last.sequence,4097);
+ const files=[join(root,'events.jsonl'),join(root,'checkpoint.json'),join(root,'continuity-id'),root+'.continuity.json',root+'.archive-001',root+'.rotation.json',root+'.rotation-key.dpapi'];
+ const original=files.map(p=>readFileSync(p));
+ const baseline=inspectLegacyJournalForGuardian({root});
+ assert.deepEqual(baseline,{count:4097,head:last.hash});
+ files.forEach((p,i)=>assert.deepEqual(readFileSync(p),original[i]));
+ const file=join(dirname(f.file),'rotated-anchor.jsonl');
+ initializeGuardian({...f,file,baseline});
+ const authority=createGuardianAuthority({...f,file});
+ const client=createGuardianClient({...f,transport:m=>guardianDispatch(authority,m)});
+ const journal=createSecurityJournal({root,rotation:true,guardian:client});
+ const next=journal.append({action:'rollback'});
+ assert.equal(next.sequence,4098);assert.deepEqual(client.state(),{count:4098,head:next.hash});
+ assert.deepEqual(readFileSync(root+'.archive-001'),original[4]);
+ writeFileSync(root+'.archive-001',original[4].toString('utf8').replace('activate','rollback'));
+ assert.throws(()=>inspectLegacyJournalForGuardian({root}),/archive_changed/);
 });

@@ -136,3 +136,8 @@ Prova de serviço instalada na CI: requer conta standard real, serviço virtual 
 ### Engineering Completion — IPC herdado e recursos Guardian no Remote
 
 Catálogo fechado de admissão das operações IPC herdadas atestadas pelo host, sem persistir argumentos, com revogação/cancelamento disponíveis quando diário indisponível. A admissão não equivale à verificação de todos os efeitos. Configuração do Bridge rejeita sobreposição lexical e canónica com armazenamento protegido e Guardian, incluindo ancestrais e junctions. Ainda não comprova protecção per-request do servidor Python externo, nem troca de caminhos após arranque. CI pendente.
+
+
+### Engineering Completion — distribuição e migração rodada
+
+Pacote NSIS inclui provisioner Guardian e manifesto gerado com hash do Node e recursos de engenharia. CI verifica todos os bytes instalados; manifesto local não é assinatura externa e deve ser verificado por administrador antes do provisionamento. Não há elevação automática. Teste de migração de arquivo rodado utiliza DPAPI CurrentUser real na conta original e valida preservação de bytes e continuidade; transferência para administrador de identidade distinta ainda exige fluxo autenticado de migração, sem exportar chave em claro. CI pendente.

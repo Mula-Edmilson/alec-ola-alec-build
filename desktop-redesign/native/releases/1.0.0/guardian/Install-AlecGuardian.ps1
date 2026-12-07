@@ -1,5 +1,5 @@
 # Explicit administrator-only, first-install engineering candidate.
-# Never executed automatically by the ALEC runtime, installer or updater.
+# Packaged in the installer; never executed automatically by runtime or updater.
 [CmdletBinding(DefaultParameterSetName='Legacy')]
 param(
  [Parameter(Mandatory)][string]$SourceDirectory,
@@ -29,7 +29,13 @@ if(Test-Path -LiteralPath $policy){throw 'Existing Guardian policy: manual revie
 if(Get-Service -Name ALECGuardian -ErrorAction SilentlyContinue){throw 'Existing service: manual review required'}
 $manifest=Get-Content -LiteralPath $ExpectedManifest -Raw | ConvertFrom-Json -AsHashtable
 $files=@('alec-guardian-anchor.mjs','alec-guardian-transport.mjs','alec-guardian-server.mjs','alec-security-journal.mjs','guardian/AlecGuardianService.cs','guardian/Initialize-Guardian.mjs','roamies-node.exe')
-if($manifest.Count -ne $files.Count){throw 'Exact engineering hash manifest required'}
+$packageFiles=$files+@('guardian/Install-AlecGuardian.ps1','guardian/README.md')
+if($manifest.Count -ne $files.Count -and $manifest.Count -ne $packageFiles.Count){throw 'Exact engineering hash manifest required'}
+if($manifest.Count -eq $packageFiles.Count){
+ foreach($name in @('guardian/Install-AlecGuardian.ps1','guardian/README.md')){
+  if($manifest[$name] -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash -LiteralPath (Join-Path $SourceDirectory $name) -Algorithm SHA256).Hash -ne $manifest[$name]){throw 'Packaged provisioner hash mismatch'}
+ }
+}
 $system= [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
 $admin= [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
 function Set-ProtectedDirectory([string]$Path,[object[]]$Entries){

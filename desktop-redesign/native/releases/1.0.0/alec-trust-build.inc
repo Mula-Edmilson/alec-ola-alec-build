@@ -29,6 +29,13 @@ fn alec_pin_trust_reference(){
     let helper_hash=hash(&sandbox.join("alec-sandbox-host.exe"));
     let worker_hash=hash(&sandbox.join("alec-transform-worker.mjs"));
     let transform_hash=hash(&sandbox.join("alec-transform-runtime.mjs"));
+    let guardian=root.join("../guardian-runtime");
+    let mut hashes=vec![format!("\"roamies-node.exe\":\"{node_hash}\"")];
+    for name in ["alec-guardian-anchor.mjs","alec-guardian-transport.mjs","alec-guardian-server.mjs","alec-security-journal.mjs","guardian/AlecGuardianService.cs","guardian/Initialize-Guardian.mjs","guardian/Install-AlecGuardian.ps1","guardian/README.md"]{
+        let digest=hash(&guardian.join(name));
+        hashes.push(format!("\"{name}\":\"{digest}\""));
+    }
+    fs::write(guardian.join("guardian-manifest.json"),format!("{{{}}}\n",hashes.join(","))).expect("Write Guardian package manifest");
     let out=PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("alec-trust-reference.rs");
     fs::write(out,format!("const ALEC_NODE_SHA256:&str={node_hash:?};\nconst ALEC_SIDEKICK_SHA256:&str={script_hash:?};\nconst ALEC_SANDBOX_HOST_SHA256:&str={helper_hash:?};\nconst ALEC_SANDBOX_WORKER_SHA256:&str={worker_hash:?};\nconst ALEC_SANDBOX_RUNTIME_SHA256:&str={transform_hash:?};\n")).expect("Write compiled ALEC trust reference");
 }

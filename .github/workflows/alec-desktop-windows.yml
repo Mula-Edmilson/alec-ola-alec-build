@@ -404,6 +404,19 @@ jobs:
             foreach ($file in @('alec-sandbox-host.exe','alec-transform-worker.mjs','alec-transform-runtime.mjs')) {
               if (!(Test-Path -LiteralPath (Join-Path $dir ('sandbox-runtime/' + $file)))) { throw "Missing isolated runtime file $file" }
             }
+            $guardianDir=Join-Path $dir 'guardian-runtime'
+            $manifest=Get-Content -LiteralPath (Join-Path $guardianDir 'guardian-manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+            $expected=@('alec-guardian-anchor.mjs','alec-guardian-transport.mjs','alec-guardian-server.mjs','alec-security-journal.mjs','guardian/AlecGuardianService.cs','guardian/Initialize-Guardian.mjs','guardian/Install-AlecGuardian.ps1','guardian/README.md','roamies-node.exe')
+            if($manifest.Count -ne $expected.Count){throw 'Incomplete installed Guardian manifest'}
+            foreach($name in $expected){
+              $file=if($name -eq 'roamies-node.exe'){Join-Path $dir $name}else{Join-Path $guardianDir $name}
+              if($manifest[$name] -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $manifest[$name]){throw "Installed Guardian digest mismatch: $name"}
+              if($name -ne 'roamies-node.exe'){
+                $source=Join-Path $env:GITHUB_WORKSPACE ('desktop-redesign/native/releases/1.0.0/'+$name)
+                if((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $manifest[$name]){throw "Engineering Guardian digest mismatch: $name"}
+              }
+            }
+            Write-Host 'PASS: installed Guardian resources and pinned manifest match engineering bytes.'
           }
           & (Join-Path $dir 'roamies-hands.exe') --self-test
           if ($LASTEXITCODE) { throw 'Hands self-test failed' }
