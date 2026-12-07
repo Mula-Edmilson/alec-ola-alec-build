@@ -48,13 +48,16 @@ export function repairTransform(source, gate, trial) {
 }
 
 // One contract per tick; no model calls, network or arbitrary actions. Host opt-in only.
-export function createTransformMaintenance({ store, enabled, canRun, audit = () => {}, intervalMs = 60000 }) {
+export function createTransformMaintenance({ store, enabled, canRun, audit = () => {}, intervalMs = 60000, clock=Date.now }) {
   if (!store || typeof enabled !== 'function' || typeof canRun !== 'function' ||
-      !Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
+      typeof clock!=='function'||!Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
   let index = 0, timer = null, busy = false, current = null;
-  const failures = new Set();
+  const failures = new Map();
+  const MAX_FAILURES=3;
+  const eligible=key=>{const f=failures.get(key);return !f||(f.count<MAX_FAILURES&&clock()>=f.retryAt);};
   function tick() {
     if (busy || enabled() !== true || canRun() !== true) return {status:'disabled_or_busy'};
+    if(!eligible('catalog'))return {status:'cooldown_or_suspended'};
     busy = true;
     const controller=new AbortController();current=controller;
     const guard=()=>current===controller&&!controller.signal.aborted&&enabled()===true&&canRun()===true;
@@ -69,13 +72,20 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     const blocked=()=>{
       if(!guard())return {id,status:'disabled_or_busy'};
       const key=id??'catalog';
-      if(!failures.has(key)){if(failures.size>=17)failures.clear();failures.add(key);audit({id,status:'blocked'});}
+      const prior=failures.get(key),count=(prior?.count??0)+1;
+      if(!prior&&failures.size>=17)return {id,status:'budget_exhausted'};
+      failures.set(key,{count,retryAt:clock()+Math.max(60000,intervalMs)*2**Math.min(count-1,2)});
+      audit({id,status:'blocked',attempt:count});
+      if(count===MAX_FAILURES)audit({id,status:'suspended'});
       return {id,status:'blocked'};
     };
     try{
       const ids=store.list();
+      failures.delete('catalog');
+      if(!Array.isArray(ids)||ids.length>16)throw Error('transform_maintenance_catalog_limit');
       if(!ids.length)return {status:'inactive'};
-      id=ids[index++%ids.length];
+      for(let i=0;i<ids.length;i++){const next=ids[index++%ids.length];if(eligible(next)){id=next;break;}}
+      if(id===null)return {status:'cooldown_or_suspended'};
       if(!guard())return {status:'disabled_or_busy'};
       const result=store.maintain(id,controller.signal,guard);
       if(result&&typeof result.then==='function'){

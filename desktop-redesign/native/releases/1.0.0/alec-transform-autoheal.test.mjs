@@ -78,3 +78,23 @@ test('normal isolated activation cannot survive revocation of a not-yet-active s
   const pending=s.activate('clean',a);await started;s.disable('clean');release();
   await assert.rejects(pending,/stale_state/);assert.equal(s.inspect('clean').active,null);
 });
+
+
+test('proactive maintenance limits repeated blocked recovery and still serves another contract',async()=>{
+ let now=1000,calls=[],events=[];
+ const monitor=createTransformMaintenance({store:{list:()=>['faulty','healthy'],maintain:async id=>{
+  calls.push(id);if(id==='faulty')throw Error('unavailable sandbox');return {id,status:'healthy'};
+ }},enabled:()=>true,canRun:()=>true,clock:()=>now,audit:e=>events.push(e)});
+ assert.equal((await monitor.tick()).status,'blocked');
+ for(let i=0;i<4;i++)assert.equal((await monitor.tick()).status,'healthy');
+ assert.equal(calls.filter(x=>x==='faulty').length,1);
+ now+=60000;
+ for(let i=0;i<2;i++)await monitor.tick();
+ now+=120000;
+ for(let i=0;i<2;i++)await monitor.tick();
+ now+=3600000;
+ for(let i=0;i<6;i++)assert.equal((await monitor.tick()).status,'healthy');
+ assert.equal(calls.filter(x=>x==='faulty').length,3);
+ assert.equal(events.filter(e=>e.status==='suspended').length,1);
+ monitor.stop();
+});

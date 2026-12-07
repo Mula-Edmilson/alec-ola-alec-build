@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -773,4 +773,25 @@ test('mission step requires durable audit before a real effect and does not repe
  await engine.start(second.id).finished;assert.equal(engine.status(second.id).steps[0].state,'uncertain');assert.equal(writes,2);
  const third=engine.create('Blocked effect',[fixture('first','effect')]);
  await engine.start(third.id).finished;assert.equal(engine.status(third.id).steps[0].state,'failed');assert.equal(writes,2);
+});
+
+
+test('quarantine readers see other instances discard and preserve every independent proposal',t=>{
+ const file=path.join(workspace(t),'gaps.json'),options={file,getOperations:()=>({})};
+ const a=createCapabilityGaps(options),b=createCapabilityGaps(options);
+ const spec={title:'Inert proposal',description:'Only inert data',permissions:[],positive:['valid input'],negative:['reject invalid input'],source:'throw Error("never execute")'};
+ const first=a.quarantine(['first_missing'],spec);
+ assert.equal(b.list()[0].id,first.id);
+ const second=b.quarantine(['second_missing'],spec);
+ assert.equal(a.list().length,2);
+ a.discard(first.id);
+ assert.deepEqual(b.list().map(x=>x.id),[second.id]);
+ const lock=file+'.writer-lock';mkdirSync(lock);
+ assert.throws(()=>b.discard(second.id),/writer_busy_or_interrupted/);
+ assert.equal(a.list().length,1);
+ rmSync(lock,{recursive:true});
+ writeFileSync(file,'broken');
+ assert.throws(()=>a.list(),/quarantine_unavailable/);
+ assert.throws(()=>b.quarantine(['third_missing'],spec),/quarantine_unavailable/);
+ assert.equal(readFileSync(file,'utf8'),'broken');
 });

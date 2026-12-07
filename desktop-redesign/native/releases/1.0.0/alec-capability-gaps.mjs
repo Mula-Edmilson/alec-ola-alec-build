@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readSync, openSync, closeSync, fstatSync, fsyncSync, rmdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const MAX_RECORDS = 16;
@@ -36,16 +36,31 @@ function normalize(spec, requested) {
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export function createCapabilityGaps({ file, getOperations }) {
-  let entries;
+  let seenFile=false;
+  const lock=file+'.writer-lock';
+  function locked(fn){
+    mkdirSync(dirname(file),{recursive:true,mode:0o700});
+    try{mkdirSync(lock,{mode:0o700});}catch(error){if(error.code==='EEXIST')throw Error('capability_writer_busy_or_interrupted');throw error;}
+    try{return fn();}finally{rmdirSync(lock);}
+  }
   function records() {
-    if (entries) return entries;
     try {
-      const bytes = readFileSync(file);
-      if (bytes.length > MAX_BYTES) throw Error('capability_store_limit');
-      const data = JSON.parse(bytes.toString('utf8'));
+      const fd=openSync(file,'r');let bytes;
+      try{
+        const stat=fstatSync(fd);
+        if(!stat.isFile()||stat.nlink!==1||stat.size>MAX_BYTES)throw Error('capability_store_limit');
+        const buffer=Buffer.alloc(MAX_BYTES+1);let n=0;
+        while(n<buffer.length){const count=readSync(fd,buffer,n,buffer.length-n,null);if(!count)break;n+=count;}
+        if(n!==stat.size||n>MAX_BYTES)throw Error('capability_store_limit');
+        bytes=buffer.subarray(0,n);
+      }finally{closeSync(fd);}
+      seenFile=true;
+      const text=bytes.toString('utf8');
+      if(!Buffer.from(text,'utf8').equals(bytes))throw Error('capability_store_encoding');
+      const data=JSON.parse(text);
       if (data.version !== 1 || !Array.isArray(data.entries) || data.entries.length > MAX_RECORDS) throw Error('invalid_capability_store');
       const seen = new Set();
-      entries = data.entries.map(entry => {
+      return data.entries.map(entry => {
         if (typeof entry.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(entry.id) || seen.has(entry.id)) throw Error('invalid_capability_record');
         seen.add(entry.id);
         const spec = normalize(entry.spec, keys(entry.spec.requested));
@@ -53,21 +68,20 @@ export function createCapabilityGaps({ file, getOperations }) {
         return { id: entry.id, spec, digest: entry.digest };
       });
     } catch (error) {
-      if (error.code !== 'ENOENT') throw Error('capability_quarantine_unavailable', { cause: error });
-      entries = [];
+      if (error.code !== 'ENOENT'||seenFile) throw Error('capability_quarantine_unavailable', { cause: error });
+      return [];
     }
-    return entries;
   }
   function save(next) {
     const data = JSON.stringify({ version: 1, entries: next });
     if (next.length > MAX_RECORDS || Buffer.byteLength(data) > MAX_BYTES) throw Error('capability_quarantine_full');
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     const temp = file + '.' + randomUUID() + '.tmp';
-    try {
-      writeFileSync(temp, data, { flag: 'wx', mode: 0o600 });
-      renameSync(temp, file);
-    } finally { rmSync(temp, { force: true }); }
-    entries = next;
+    let fd;
+    try{
+      fd=openSync(temp,'wx',0o600);writeFileSync(fd,data,'utf8');fsyncSync(fd);closeSync(fd);fd=undefined;
+      renameSync(temp,file);seenFile=true;
+    }finally{if(fd!==undefined)closeSync(fd);rmSync(temp,{force:true});}
   }
   function inspect(values) {
     const requested = keys(values);
@@ -87,16 +101,19 @@ export function createCapabilityGaps({ file, getOperations }) {
     if (!missing.length) throw Error('requested_capability_exists');
     const spec = normalize(info, missing);
     const signature = digest(spec);
-    if (records().some(entry => entry.digest === signature)) throw Error('duplicate_capability_proposal');
-    const entry = { id: randomUUID(), spec, digest: signature };
-    save([entry, ...records()]);
-    return view(entry);
+    return locked(()=>{
+      const current=records();
+      if(current.some(entry=>entry.digest===signature))throw Error('duplicate_capability_proposal');
+      const entry={id:randomUUID(),spec,digest:signature};
+      save([entry,...current]);return view(entry);
+    });
   }
   function discard(id) {
-    const next = records().filter(entry => entry.id !== id);
-    if (next.length === records().length) return false;
-    save(next);
-    return true;
+    return locked(()=>{
+      const current=records(),next=current.filter(entry=>entry.id!==id);
+      if(next.length===current.length)return false;
+      save(next);return true;
+    });
   }
   return Object.freeze({ inspect, quarantine, discard, list: () => records().map(view) });
 }
