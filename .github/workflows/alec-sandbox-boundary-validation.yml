@@ -72,7 +72,7 @@ jobs:
             foreach ($file in @('alec-transform-worker.mjs','alec-transform-runtime.mjs')) {
               Copy-Item -LiteralPath (Join-Path $src $file) -Destination $runtime
             }
-            foreach ($file in @('alec-transform-sandbox-acceptance.mjs','alec-transform-sandbox.mjs','alec-transform-skills.mjs','alec-transform-runtime.mjs','alec-transform-forge.mjs','alec-transform-repair.mjs','alec-evolution-activation-state.mjs')) {
+            foreach ($file in @('alec-transform-sandbox-acceptance.mjs','alec-transform-sandbox.mjs','alec-transform-skills.mjs','alec-transform-runtime.mjs','alec-transform-forge.mjs','alec-transform-repair.mjs','alec-evolution-activation-state.mjs','alec-cognitive-profile.mjs','alec-mission-engine.mjs','alec-unified-intelligence.mjs')) {
               Copy-Item -LiteralPath (Join-Path $src $file) -Destination $acceptance
             }
             & icacls.exe $publicRoot /grant ('*' + $user.SID.Value + ':(OI)(CI)RX') | Out-Null
@@ -99,6 +99,7 @@ jobs:
             Get-Content -LiteralPath (Join-Path $publicRoot 'skill-stderr.txt') -ErrorAction SilentlyContinue
             if ($proc.ExitCode -ne 0) { throw "Isolated skill integration failed ($($proc.ExitCode))" }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: actual generated skill validated' -Quiet)) { throw 'Missing end-to-end skill receipt' }
+            if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: cross-phase cognitive identity' -Quiet)) { throw 'Missing cross-phase cognitive/evolution/recovery receipt' }
           } finally {
             if ($proc -and !$proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
             if ($proc) { $proc.Dispose() }

@@ -5,6 +5,9 @@ import {fileURLToPath} from 'node:url';
 import {writeFileSync,readFileSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {createPersistentCognitiveProfile} from './alec-cognitive-profile.mjs';
+import {createMissionEngine} from './alec-mission-engine.mjs';
+import {localCognitiveStatus,localMissionStatus} from './alec-unified-intelligence.mjs';
 import {compileTransform,verifyTransform} from './alec-transform-runtime.mjs';
 import {createTransformMaintenance} from './alec-transform-repair.mjs';
 import {createTransformSkills} from './alec-transform-skills.mjs';
@@ -103,5 +106,63 @@ try{
   assert.ok(executed.length>=2&&executed.every(d=>d===activated.digest),'Pending candidate must not execute during recovery');
   console.log('PASS: actual terminated activation host preserved stable version; OS-isolated recovery never executed pending candidate.');
 }finally{if(interrupted.exitCode===null&&interrupted.signalCode===null)interrupted.kill();}
+// Cross-phase acceptance: no provider or credential, real OS-isolated
+// transform and a deliberately corrupted active file, persistent mission and
+// cognitive index. The operation below is a test-specific read-only adapter;
+// it is not a replacement for the product's Normal/Live registry.
+const crossStore=open();
+const crossSource=stableSource+'\n\n';
+const crossVersion=await crossStore.activate('clean',crossSource);
+assert.notEqual(crossVersion.digest,activated.digest);
+const inputPath=join(root,'cross-phase-input.json');
+writeFileSync(inputPath,'[{"name":" cross phase "}]',{flag:'wx'});
+const profilePath=join(root,'cross-phase-cognitive.json');
+const missionPath=join(root,'cross-phase-missions.json');
+let engine,profile;
+const opts={
+ file:missionPath,authorize:()=>allowed,
+ operations:{verify_text_file:{effect:false,normalize:a=>({expected:a.expected}),
+  async verify(a,signal){
+   const text=readFileSync(inputPath,'utf8');
+   const result=await crossStore.observe('clean',text,signal);
+   return result.isolation==='windows_appcontainer'&&result.output===a.expected;
+  }}},
+ observed:items=>profile?.observe(items)
+};
+const profileOpts={file:profilePath,getMemory:()=>({entries:[],cloud:false}),getMissions:()=>engine.list(),getSkills:()=>[],getTransforms:()=>[{active:crossStore.canObserve('clean')}],getAliases:()=>({aliases:[]}),authorize:()=>allowed};
+engine=createMissionEngine(opts);profile=createPersistentCognitiveProfile(profileOpts);
+profile.setPolicy({learn:true,share:false});
+const identity=profile.snapshot().identity.id;
+const plan=[{id:'check',operation:'verify_text_file',args:{expected:'[{"name":"CROSS PHASE"}]'},dependsOn:[]}];
+const mission=engine.create('Isolated competency check',plan);
+writeFileSync(join(root,'skills','clean',crossVersion.digest+'.json'),'corrupted cross-phase fixture');
+await engine.start(mission.id).finished;
+assert.equal(engine.status(mission.id).state,'failed');
+assert.equal(profile.snapshot().lessons[0].failed,1);
+const maintenanceEvents=[];
+const recoveryMonitor=createTransformMaintenance({store:crossStore,enabled:()=>true,canRun:()=>allowed,intervalMs:20,
+ audit:e=>{maintenanceEvents.push(e);recoveryMonitor.stop();}});
+try{
+ assert.equal(recoveryMonitor.start(),true);
+ const until=Date.now()+30000;
+ while(!maintenanceEvents.length&&Date.now()<until)await new Promise(r=>setTimeout(r,50));
+}finally{recoveryMonitor.stop();}
+assert.equal(maintenanceEvents[0]?.status,'restored');
+assert.equal(maintenanceEvents[0]?.isolation,'windows_appcontainer');
+assert.equal(open().inspect('clean').active.digest,activated.digest);
+engine=createMissionEngine(opts);profile=createPersistentCognitiveProfile(profileOpts);
+engine.replan(mission.id,plan);
+await engine.start(mission.id).finished;
+assert.equal(engine.status(mission.id).state,'completed');
+engine=createMissionEngine(opts);profile=createPersistentCognitiveProfile(profileOpts);
+const evidence=profile.snapshot();
+assert.equal(evidence.identity.id,identity);
+assert.equal(evidence.lessons[0].failed,1);
+assert.equal(evidence.lessons[0].verified,1);
+assert.match(localCognitiveStatus(evidence),/1 verificações, 1 falhas/);
+assert.match(localMissionStatus(engine.list()),/1 concluídas/);
+assert.equal(evidence.policy.share,false);
+assert.throws(()=>profile.modelContext(),/not_authorized/);
+console.log('PASS: cross-phase cognitive identity and failure lesson survived restart; real AppContainer skill recovered proactively and the same mission verified after replan without model access.');
 allowed=false;await assert.rejects(restarted.run('clean','[]'),/not_authorized/);
 console.log('PASS: actual generated skill validated and reused through the native Windows OS boundary; unavailable sandbox and revocation fail closed.');

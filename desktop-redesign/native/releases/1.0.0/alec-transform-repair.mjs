@@ -81,8 +81,8 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     };
     try{
       const ids=store.list();
+      if(!Array.isArray(ids)||ids.length>16||ids.some(id=>typeof id!=='string'||!/^[a-z][a-z0-9_]{0,47}$/u.test(id))||new Set(ids).size!==ids.length)throw Error('transform_maintenance_catalog_limit');
       failures.delete('catalog');
-      if(!Array.isArray(ids)||ids.length>16)throw Error('transform_maintenance_catalog_limit');
       if(!ids.length)return {status:'inactive'};
       for(let i=0;i<ids.length;i++){const next=ids[index++%ids.length];if(eligible(next)){id=next;break;}}
       if(id===null)return {status:'cooldown_or_suspended'};
