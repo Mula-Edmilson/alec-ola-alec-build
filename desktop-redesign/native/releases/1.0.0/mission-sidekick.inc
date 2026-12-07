@@ -84,7 +84,7 @@ const alecTransformContractsAtStartup = (() => {
 })();
 let alecEvolutionBoundary,alecReservedApprovals,alecSecurityJournalStore;
 function alecSecurityJournal(){
-  return alecSecurityJournalStore??=createSecurityJournal({root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-security-audit-v1')});
+  return alecSecurityJournalStore??=createSecurityJournal({root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-security-audit-v1'),rotation:true});
 }
 function alecSecurityAvailable(){try{return alecSecurityJournal().status().available===true;}catch{return false;}}
 function alecRecordSecurity(event){

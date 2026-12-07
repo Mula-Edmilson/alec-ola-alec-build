@@ -70,3 +70,8 @@ O checkpoint irmão `<audit-root>.continuity.json` associa identificador, númer
 ### Engineering Completion — redução da janela de alteração no arranque nativo
 
 O guard Rust mantém abertos os dois ficheiros verificados com partilha exclusiva de leitura durante o escopo de spawn_sidecar; recusa reparse points finais, writers e remoção concorrentes. A prova Rust tenta modificar e apagar o ficheiro com o handle activo e verifica libertação posterior. Isto não é garantia de imutabilidade durante a vida completa do filho, nem protecção contra substituição do binário raiz ou manipulação de directorias ancestrais. A raiz externa assinada e o restante inventário de dependências continuam obrigatórios. CI pendente.
+
+
+### Engineering Completion — rotação autenticada
+
+O diário de produção roda ao atingir o limite anterior por segmento; conserva arquivos exclusivos até 16 segmentos, mantém sequência/hash globais, e autentica índice e continuidade pós-rotação com HMAC-SHA256. A chave é aleatória e protegida por Windows DPAPI CurrentUser; nunca é fornecida por modelo, não aparece em argumentos ou variáveis de ambiente. O índice e os conteúdos arquivados são verificados antes de aceitar operações. Perda parcial, divergência e interrupção bloqueiam, sem apagar evidências. A carga de verificação cresce com arquivos até ao limite e exige medição no Latitude. DPAPI não é uma identidade independente do host; um atacante da mesma conta pode desbloquear a chave ou reverter todos os ficheiros. Não fecha TK-03/TK-04 nem substitui uma raiz externa. CI pendente.

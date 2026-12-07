@@ -2,9 +2,10 @@
 // tail loss. A separate continuity record detects journal directory loss or
 // coordinated replacement of its log and checkpoint. Not a signature or an
 // independent OS security principal. Never silently repair interrupted writes.
-import {createHash,randomUUID} from 'node:crypto';
+import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
 import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,renameSync,rmSync,rmdirSync,writeFileSync} from 'node:fs';
-import {dirname,isAbsolute,join} from 'node:path';
+import {dirname,isAbsolute,join,win32} from 'node:path';
 const ZERO='0'.repeat(64),SHA=/^[a-f0-9]{64}$/u,MAX_BYTES=2*1024*1024,MAX_EVENTS=4096;
 const ACTIONS=new Set(['activate','disable','github_propose','github_pr','sandbox_integrity','proof_begin','proof_end','recovery_detected','rollback','model_forge_prepare','model_forge_accepted','model_forge_rejected','github_proposal_prepared','github_branch_verified','github_draft_pr_verified','pending_recovery','maintenance','run','observe','maintain','recipe_activate','recipe_disable','mission_forget','quarantine_discard','native_mcp_invoke']);
 const OUTCOMES=new Set(['requested','approved','denied','started','completed','failed_or_uncertain','blocked','recorded']);
@@ -23,13 +24,13 @@ function syncWrite(file,text,flag){
 function atomic(file,text){
  const temp=file+'.'+randomUUID()+'.tmp';try{syncWrite(temp,text,'wx');renameSync(temp,file);}finally{rmSync(temp,{force:true});}
 }
-function parseState(log,head){
+function parseState(log,head,seed={count:0,last:ZERO}){
  const end=JSON.parse(regular(head,1024));
- if(!exact(end,['version','count','last','bytes'])||end.version!==1||!Number.isSafeInteger(end.count)||end.count<0||end.count>MAX_EVENTS||!SHA.test(end.last)||!Number.isSafeInteger(end.bytes)||end.bytes<0)throw Error('security_audit_anchor_invalid');
+ if(!exact(end,['version','count','last','bytes'])||end.version!==1||!Number.isSafeInteger(end.count)||end.count<0||end.count<seed.count||end.count-seed.count>MAX_EVENTS||!SHA.test(end.last)||!Number.isSafeInteger(end.bytes)||end.bytes<0)throw Error('security_audit_anchor_invalid');
  const text=regular(log,MAX_BYTES);
  if(Buffer.byteLength(text)!==end.bytes||text&& !text.endsWith('\n'))throw Error('security_audit_truncated');
- const lines=text?text.slice(0,-1).split('\n'):[];let prev=ZERO,count=0;
- if(lines.length!==end.count)throw Error('security_audit_count_mismatch');
+ const lines=text?text.slice(0,-1).split('\n'):[];let prev=seed.last,count=seed.count;
+ if(lines.length!==end.count-seed.count)throw Error('security_audit_count_mismatch');
  for(const line of lines){
   const r=JSON.parse(line),b=r?.body;
   if(!exact(r,['body','hash'])||!exact(b,['seq','time','action','outcome','resourceHash','correlation','before','after','previous'])||
@@ -41,10 +42,45 @@ function parseState(log,head){
  if(prev!==end.last)throw Error('security_audit_head_mismatch');
  return end;
 }
-export function createSecurityJournal({root,clock=Date.now}){
+// Windows CurrentUser DPAPI is a protection-at-rest boundary, not an
+// independent principal against other processes running as the same user.
+function windowsRotationKey({file,create}){
+ if(process.platform!=='win32'||!win32.isAbsolute(process.env.SystemRoot??''))throw Error('security_audit_key_platform');
+ const exe=win32.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+ const script=[
+  "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security",
+  "$v=[Convert]::FromBase64String([Console]::In.ReadToEnd())",
+  "$e=[Text.Encoding]::UTF8.GetBytes('ALEC Security Journal Rotation v1')",
+  "$s=[Security.Cryptography.DataProtectionScope]::CurrentUser",
+  create?"$r=[Security.Cryptography.ProtectedData]::Protect($v,$e,$s)":"$r=[Security.Cryptography.ProtectedData]::Unprotect($v,$e,$s)",
+  "try{[Console]::Out.Write([Convert]::ToBase64String($r))}finally{[Array]::Clear($v,0,$v.Length);[Array]::Clear($r,0,$r.Length)}"
+ ].join(';');
+ const key=create?randomBytes(32):null;
+ try{
+  const input=create?key.toString('base64'):regular(file,16384);
+  if(!/^[A-Za-z0-9+/]+={0,2}$/u.test(input))throw Error('security_audit_key_invalid');
+  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>k.toLowerCase()!=='psmodulepath'));
+  env.PSModulePath=win32.join(win32.dirname(exe),'Modules');
+  const result=spawnSync(exe,['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{
+   input,encoding:'utf8',env,windowsHide:true,timeout:30000,maxBuffer:32768,stdio:['pipe','pipe','ignore']});
+  const output=result.stdout?.trim();
+  if(result.error||result.status!==0||!output||!/^[A-Za-z0-9+/]+={0,2}$/u.test(output))throw Error('security_audit_key_unavailable');
+  if(create){
+   syncWrite(file,output,'wx');return Buffer.from(key);
+  }
+  const bytes=Buffer.from(output,'base64');
+  if(bytes.length!==32){bytes.fill(0);throw Error('security_audit_key_invalid');}
+  return bytes;
+ }finally{key?.fill(0);}
+}
+const MAX_ARCHIVES=16;
+export function createSecurityJournal({root,clock=Date.now,rotation=false,loadRotationKey=windowsRotationKey}){
  if(!isAbsolute(root))throw Error('security_audit_root_required');
  const log=join(root,'events.jsonl'),head=join(root,'checkpoint.json');
  const continuity=root+'.continuity.json',marker=join(root,'continuity-id');
+ const archiveIndex=root+'.rotation.json',keyFile=root+'.rotation-key.dpapi';
+ let archiveState=null,rotationKey=null;
+ const seed=()=>archiveState?{count:archiveState.count,last:archiveState.last}:{count:0,last:ZERO};
  let blocked=false,known=null,journalId=null;
  // A sibling lock covers bootstrap, validation, append and checkpoint replacement.
  // An interrupted owner leaves the lock intact: never infer ownership from PID or age.
@@ -62,8 +98,60 @@ export function createSecurityJournal({root,clock=Date.now}){
    catch{blocked=true;throw Error('security_audit_lock_release_unconfirmed');}
   }
  }
+ function signed(body){
+  return createHmac('sha256',rotationKey).update(JSON.stringify(body)).digest('hex');
+ }
+ function verifySigned(record){
+  if(!exact(record,['body','mac'])||typeof record.mac!=='string'||!SHA.test(record.mac)||
+   !timingSafeEqual(Buffer.from(record.mac,'hex'),Buffer.from(signed(record.body),'hex')))throw Error('security_audit_rotation_mac');
+  return record.body;
+ }
+ function readRotation(){
+  const hasIndex=existsSync(archiveIndex),hasKey=existsSync(keyFile);
+  if(hasIndex!==hasKey||archiveState&&!hasIndex)throw Error('security_audit_rotation_missing');
+  if(!hasIndex)return;
+  if(!rotation)throw Error('security_audit_rotation_disabled');
+  rotationKey??=loadRotationKey({file:keyFile,create:false});
+  if(!Buffer.isBuffer(rotationKey)||rotationKey.length!==32)throw Error('security_audit_key_invalid');
+  const body=verifySigned(JSON.parse(regular(archiveIndex,32768)));
+  if(!exact(body,['version','id','segments','count','last'])||body.version!==1||!Array.isArray(body.segments)||
+   body.segments.length<1||body.segments.length>MAX_ARCHIVES||body.id!==regular(marker,64))throw Error('security_audit_rotation_invalid');
+  let prior={count:0,last:ZERO};
+  for(let i=0;i<body.segments.length;i++){
+   const seg=body.segments[i],name=root+'.archive-'+String(i+1).padStart(3,'0');
+   if(!exact(seg,['count','last','bytes','digest'])||!Number.isSafeInteger(seg.count)||seg.count<=prior.count||seg.count-prior.count>MAX_EVENTS||
+    !SHA.test(seg.last)||!SHA.test(seg.digest)||!Number.isSafeInteger(seg.bytes)||seg.bytes<1||seg.bytes>MAX_BYTES)throw Error('security_audit_segment_invalid');
+   const contents=regular(name,MAX_BYTES);
+   if(Buffer.byteLength(contents)!==seg.bytes||hash(contents)!==seg.digest)throw Error('security_audit_segment_changed');
+   prior={count:seg.count,last:seg.last};
+  }
+  if(body.count!==prior.count||body.last!==prior.last)throw Error('security_audit_rotation_head');
+  if(archiveState&&JSON.stringify(body)!==JSON.stringify(archiveState))throw Error('security_audit_rotation_external_change');
+  archiveState=body;
+ }
+ function rotate(end){
+  if(!rotation||end.count===seed().count||(archiveState?.segments.length??0)>=MAX_ARCHIVES)throw Error('security_audit_capacity_exhausted');
+  const contents=regular(log,MAX_BYTES),segments=archiveState?.segments??[];
+  if(!rotationKey){
+   rotationKey=loadRotationKey({file:keyFile,create:true});
+   if(!Buffer.isBuffer(rotationKey)||rotationKey.length!==32||!existsSync(keyFile))throw Error('security_audit_key_invalid');
+  }
+  const name=root+'.archive-'+String(segments.length+1).padStart(3,'0');
+  const body={version:1,id:journalId,segments:[...segments,{count:end.count,last:end.last,bytes:end.bytes,digest:hash(contents)}],count:end.count,last:end.last};
+  // Archive and authenticate before replacing active files. A crash between
+  // durable writes leaves a mismatch and never silently drops evidence.
+  syncWrite(name,contents,'wx');
+  atomic(archiveIndex,JSON.stringify({body,mac:signed(body)}));
+  atomic(log,'');
+  const next={version:1,count:end.count,last:end.last,bytes:0};
+  atomic(head,JSON.stringify(next));
+  archiveState=body;
+  atomic(continuity,JSON.stringify(continuityRecord(journalId,next)));
+  known=next;return next;
+ }
  function continuityRecord(id,end){
-  return {version:1,id,count:end.count,last:end.last,bytes:end.bytes};
+  const body={version:1,id,count:end.count,last:end.last,bytes:end.bytes};
+  return archiveState?{...body,archiveMac:signed(archiveState),mac:signed({...body,archiveMac:signed(archiveState)})}:body;
  }
  function verifyContinuity(end){
   const hasMarker=existsSync(marker),hasAnchor=existsSync(continuity);
@@ -77,7 +165,8 @@ export function createSecurityJournal({root,clock=Date.now}){
   }
   const id=regular(marker,64),anchor=JSON.parse(regular(continuity,1024));
   if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id)||
-    !exact(anchor,['version','id','count','last','bytes'])||
+    !exact(anchor,archiveState?['version','id','count','last','bytes','archiveMac','mac']:['version','id','count','last','bytes'])||
+    archiveState&&(anchor.archiveMac!==signed(archiveState)||anchor.mac!==continuityRecord(id,end).mac)||
     anchor.version!==1||anchor.id!==id||anchor.count!==end.count||anchor.last!==end.last||anchor.bytes!==end.bytes||
     journalId!==null&&journalId!==id)throw Error('security_audit_continuity_mismatch');
   journalId=id;
@@ -86,13 +175,14 @@ export function createSecurityJournal({root,clock=Date.now}){
   if(blocked)throw Error('security_audit_blocked');
   try{
    if(!known&&!existsSync(root)){
-    if(existsSync(continuity))throw Error('security_audit_history_missing');
+    if(existsSync(continuity)||existsSync(archiveIndex)||existsSync(keyFile))throw Error('security_audit_history_missing');
     mkdirSync(dirname(root),{recursive:true});
     mkdirSync(root); // exclusive bootstrap; partial initialization fails closed
     syncWrite(log,'','wx');syncWrite(head,JSON.stringify({version:1,count:0,last:ZERO,bytes:0}),'wx');
    }
    const stat=lstatSync(root);if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('security_audit_root_invalid');
-   const actual=parseState(log,head);
+   readRotation();
+   const actual=parseState(log,head,seed());
    if(known&&(actual.count!==known.count||actual.last!==known.last||actual.bytes!==known.bytes))throw Error('security_audit_external_change');
    verifyContinuity(actual);
    known=actual;return actual;
@@ -101,12 +191,13 @@ export function createSecurityJournal({root,clock=Date.now}){
  function append({action,outcome='recorded',resource=null,correlation=null,before=null,after=null}={}){
   if(!ACTIONS.has(action)||!OUTCOMES.has(outcome)||resource!==null&&(typeof resource!=='string'||resource.length>2048)||correlation!==null&&(typeof correlation!=='string'||correlation.length>128))throw Error('security_audit_invalid_event');
   return withLock(()=>{
-  const end=checked(),time=clock();
+  let end=checked();const time=clock();
   if(!Number.isSafeInteger(time)||time<0)throw Error('security_audit_invalid_clock');
   const body={seq:end.count+1,time,action,outcome,resourceHash:resource===null?null:hash(resource),correlation:correlation===null?null:hash(correlation),before:normalHash(before),after:normalHash(after),previous:end.last};
-  const next=hash(JSON.stringify(body)),line=JSON.stringify({body,hash:next})+'\n',bytes=end.bytes+Buffer.byteLength(line);
-  if(end.count>=MAX_EVENTS||bytes>MAX_BYTES){blocked=true;throw Error('security_audit_capacity_exhausted');}
+  const next=hash(JSON.stringify(body)),line=JSON.stringify({body,hash:next})+'\n';
   try{
+   if(end.count-seed().count>=MAX_EVENTS||end.bytes+Buffer.byteLength(line)>MAX_BYTES)end=rotate(end);
+   const bytes=end.bytes+Buffer.byteLength(line);
    syncWrite(log,line,'a');
    const updated={version:1,count:body.seq,last:next,bytes};
    atomic(head,JSON.stringify(updated));
@@ -115,6 +206,6 @@ export function createSecurityJournal({root,clock=Date.now}){
   }catch{blocked=true;throw Error('security_audit_write_unconfirmed');}
   });
  }
- function status(){try{return withLock(()=>{const end=checked();return {available:end.count<MAX_EVENTS&&end.bytes<MAX_BYTES-1024,count:end.count,capacity:MAX_EVENTS,head:end.last};});}catch{return {available:false,count:null,capacity:MAX_EVENTS,head:null};}}
+ function status(){try{return withLock(()=>{const end=checked();return {available:(end.count-seed().count<MAX_EVENTS&&end.bytes<MAX_BYTES-1024)||(rotation&&(archiveState?.segments.length??0)<MAX_ARCHIVES),count:end.count,capacity:rotation?MAX_EVENTS*(MAX_ARCHIVES+1):MAX_EVENTS,head:end.last};});}catch{return {available:false,count:null,capacity:MAX_EVENTS,head:null};}}
  return Object.freeze({append,status});
 }

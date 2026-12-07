@@ -4,6 +4,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync,appendFileSync,unlinkSync,
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {createSecurityJournal} from './alec-security-journal.mjs';
 import {createScopedApproval} from './alec-evolution-boundary.mjs';
 import {createTrust} from '../../alec-trust.mjs';
@@ -154,4 +155,53 @@ test('removing the internal continuity marker or restoring an older continuity r
   const fresh=f.open();assert.equal(fresh.status().available,false);
   assert.throws(()=>fresh.append({action:'rollback'}),/blocked/);
  }
+});
+
+
+function fullLegacy(f){
+ mkdirSync(f.root);let previous='0'.repeat(64),lines=[];
+ for(let seq=1;seq<=4096;seq++){
+  const body={seq,time:1234,action:'activate',outcome:'recorded',resourceHash:null,correlation:null,before:null,after:null,previous};
+  const hash=createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  lines.push(JSON.stringify({body,hash})+'\n');previous=hash;
+ }
+ const log=lines.join('');writeFileSync(f.log,log);
+ writeFileSync(f.head,JSON.stringify({version:1,count:4096,last:previous,bytes:Buffer.byteLength(log)}));
+ return {log,previous};
+}
+test('authenticated rotation preserves the entire previous segment and continuous sequence across restart',t=>{
+ const f=setup(t),old=fullLegacy(f);
+ const key=Buffer.alloc(32,19),loadRotationKey=({file,create})=>{if(create)writeFileSync(file,'controlled fixture',{flag:'wx'});return Buffer.from(key);};
+ const open=()=>createSecurityJournal({root:f.root,rotation:true,loadRotationKey});
+ const j=open();assert.equal(j.status().available,true);
+ const receipt=j.append({action:'disable'});
+ assert.equal(receipt.sequence,4097);
+ assert.equal(readFileSync(f.root+'.archive-001','utf8'),old.log);
+ const active=JSON.parse(readFileSync(f.log,'utf8').trim());
+ assert.equal(active.body.previous,old.previous);
+ assert.equal(open().status().head,receipt.hash);
+ assert.equal(open().append({action:'rollback'}).sequence,4098);
+});
+test('authenticated rotation rejects archive or index tampering without deleting evidence',t=>{
+ for(const mode of ['archive','index','key']){
+  const f=setup(t);fullLegacy(f);
+  const loadRotationKey=({file,create})=>{if(create)writeFileSync(file,'fixture',{flag:'wx'});return Buffer.alloc(32,23);};
+  const open=()=>createSecurityJournal({root:f.root,rotation:true,loadRotationKey});
+  open().append({action:'disable'});
+  const target=f.root+({'archive':'.archive-001','index':'.rotation.json','key':'.rotation-key.dpapi'}[mode]);
+  if(mode==='key')unlinkSync(target);else appendFileSync(target,' ');
+  // Whitespace in a JSON index alone is not a change in its authenticated body.
+  if(mode==='index'){const index=JSON.parse(readFileSync(target,'utf8'));index.body.last='a'.repeat(64);writeFileSync(target,JSON.stringify(index));}
+  assert.equal(open().status().available,false);
+  assert.throws(()=>open().append({action:'rollback'}),/blocked/);
+  assert.ok(existsSync(f.root+'.archive-001'));
+ }
+});
+test('Windows rotation key is protected by actual CurrentUser DPAPI and usable after reopening',{skip:process.platform!=='win32'},t=>{
+ const f=setup(t);fullLegacy(f);
+ const open=()=>createSecurityJournal({root:f.root,rotation:true});
+ const receipt=open().append({action:'disable'});
+ assert.equal(receipt.sequence,4097);
+ assert.ok(readFileSync(f.root+'.rotation-key.dpapi','utf8').length>64);
+ assert.equal(open().status().head,receipt.hash);
 });

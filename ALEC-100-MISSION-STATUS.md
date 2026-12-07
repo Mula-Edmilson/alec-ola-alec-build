@@ -230,3 +230,8 @@ Base 0a7461b: integração aprovada; Windows ultrapassou as regressões e compil
 ## Engineering Completion — guarda nativa durante arranque
 
 Base d986f5c: verificação do diário passou na CI, pipeline completa pendente. O host Rust abre Node e bundle com FILE_SHARE_READ apenas e FILE_FLAG_OPEN_REPARSE_POINT, verifica hashes nos handles e conserva ambos os handles no escopo de spawn_sidecar. Recusa alterações, remoção e reparse point final durante a verificação/arranque. O teste Rust existente mantém as asserções e acrescenta tentativa real de escrita e remoção enquanto o handle está activo, depois verifica libertação e adulteração. A protecção não cobre toda a vida do processo filho nem a troca de directorias ancestrais ou substituição do host. CI pendente. Sem release.
+
+
+## Engineering Completion — rotação autenticada do diário
+
+Base a3d8d4f: workflows em execução. Rotação automática do diário de produção com arquivo exclusivo, HMAC-SHA256 do índice, chave de 32 bytes protegida por DPAPI CurrentUser, continuidade global de sequência e hash, validação de todos os arquivos antes de aceitar novos efeitos, limite de 16 segmentos arquivados e sem eliminação automática. Interrupções e divergências bloqueiam preservando evidências. Três novos testes sobre ficheiros reais, incluindo DPAPI Windows; CI pendente. A chave DPAPI não isola processos da mesma identidade; o histórico anterior à primeira rotação conserva a protecção anterior, e rollback coordenado de todos os ficheiros ainda não é impedido. Não constitui certificação do Trust Kernel; sem release.
