@@ -13,3 +13,7 @@ O novo teste executa directamente ferramentas reais Windows read_file/write_file
 ## Correcção de regressão f8219d1
 
 As duas pipelines anteriores falharam nos mesmos dois testes da nova prova: Normal devolvia texto em vez de recibo estruturado, e a rota local permitia escrita com allowActions desligado. Corrigido o registo comum para emitir status verified/effect_unknown, fileVerified e texto após leitura independente. Live mantém a verificação e não promove um recibo desconhecido; a autorização é verificada antes/depois da chamada. A opção de acções desligada prevalece sobre acesso local total, sem reduzir o âmbito de caminhos quando activada. O writer nativo verifica enabled antes do destino e antes da publicação; testes novos de bloqueio de escrita directa e de retorno incerto. As asserções originais (recibo, conteúdo exacto e recusa) permanecem. CI pendente.
+
+### Falha de preparação Windows c172066
+
+[Integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47804792927) e [build](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/47804793109) pararam na âncora multilinha `available(signal)` / `const file=write?...` (linha 61). O módulo local copiado pode manter CRLF no runner; a transformação exigia LF. Normalização explícita, âncoras únicas mantidas e três testes próprios de transformação e escrita real/revogação. Nenhuma asserção existente removida. Os testes de paridade da revisão correctiva ainda aguardam execução.

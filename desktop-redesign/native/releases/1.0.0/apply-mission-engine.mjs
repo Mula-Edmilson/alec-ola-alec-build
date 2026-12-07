@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { applyVisionCapture } from './apply-vision-capture.mjs';
 import { applyNativeMcpDependencies } from './apply-native-mcp-dependencies.mjs';
+import { applyLocalWritePolicy } from './apply-local-write-policy.mjs';
 
 const root = resolve(process.argv[2] ?? 'upstream', 'showcase/tauri/sidecar');
 applyNativeMcpDependencies(root);
@@ -56,11 +57,7 @@ source = replaceOnce(source, 'actionsAllowed:()=>alecLocalFiles.local()||!!confi
 source = replaceOnce(source, 'allowActions: () => alecLocalFiles.local() || config.allowActions,', 'allowActions: () => !!config.allowActions,');
 source = replaceOnce(source, " local:()=>process.platform==='win32'&&!alecContext.getStore()&&!alecCurrent", " enabled:()=>!!config.allowActions,\n local:()=>process.platform==='win32'&&!alecContext.getStore()&&!alecCurrent");
 const localAccessPath=resolve(root,'alec-folder-access.mjs');
-let localAccess=readFileSync(localAccessPath,'utf8');
-localAccess=replaceOnce(localAccess,'export function createDesktopFileAccess({local}){','export function createDesktopFileAccess({local,enabled=()=>true}){');
-localAccess=replaceOnce(localAccess,'  available(signal);\n  const file=write?destination(value):fs.realpathSync.native(value);','  available(signal);\n  if(write&&!enabled())throw Error("permission_revoked");\n  const file=write?destination(value):fs.realpathSync.native(value);');
-localAccess=replaceOnce(localAccess,'   available(signal);\n   if(destination(value)!==file)throw Error(', '   available(signal);\n   if(!enabled())throw Error("permission_revoked");\n   if(destination(value)!==file)throw Error(');
-writeFileSync(localAccessPath,localAccess);
+writeFileSync(localAccessPath,applyLocalWritePolicy(readFileSync(localAccessPath,'utf8')));
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = replaceOnce(source, nativePermission, glue + 'async function alecExtensionPermission(label,args,signal,reserved=false){');
 source = replaceOnce(source,"if(!config.skipAllow&&!isYes(await ask({placeholder:label+", "if((reserved||!config.skipAllow)&&!isYes(await ask({placeholder:label+");

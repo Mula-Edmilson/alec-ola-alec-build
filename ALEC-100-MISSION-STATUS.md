@@ -201,3 +201,7 @@ Base 4826c24: integração, Windows e Sandbox aprovados. Corpus original 100 por
 ## Correcção de falhas da certificação operacional
 
 f8219d1: dois testes novos falharam em ambas as pipelines; verificador da campanha e cancelamento/retoma passaram. Causa: recibo Normal convertido em texto e acesso local sobrepunha allowActions. Corrigidos contratos e gates na camada 1.0; acrescentada prova de efeito desconhecido e bloqueio no writer real, sem eliminar asserções. Sem release. Nova CI pendente.
+
+## Correcção da preparação Windows c172066
+
+As duas pipelines falharam antes dos testes, no ponto exacto de integração da linha 61 em apply-mission-engine.mjs. A origem do módulo de ficheiros pode ser CRLF e não pertence aos 21 ficheiros normalizados pelo patch anterior. Reproduzida a ausência das duas âncoras multilinha com CRLF; as mesmas âncoras existem uma única vez em LF. Transformação extraída para apply-local-write-policy.mjs com normalização BOM/CRLF e validação de unicidade mantida. Novos testes sobre fonte real LF/CRLF, escrita e leitura reais, revogação e ausência de ficheiros temporários. Não são substituição dos testes de paridade originais; nova CI pendente. Nenhuma release.
