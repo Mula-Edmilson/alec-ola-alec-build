@@ -36,3 +36,8 @@ O Gateway regista início antes de abrir transporte, revalida autorização e pe
 ### Leitura de recursos e prompts
 
 A ferramenta partilhada `alec_mcp_read_receipt` mantém a chamada original (kind tool, por defeito) e admite kind resource ou prompt, apenas identificador exacto aprovado. Respostas textuais limitadas a 64 KiB/32 partes, URI exacta, sem retorno de texto nem promoção de roles remotos a instruções; GitHub oficial continua restrito ao adaptador scoped. A aquisição local da credencial tem orçamento separado (65s, respeitando cancelamento do chamador), sem aumentar timeout de rede MCP de 5s. Testes stdio reais de leitura, URI substituída e cancelamento. CI pendente.
+
+
+### Auditoria GitHub REST por dispatch
+
+O broker mantém grants reservados, verificações de árvore/commit/ref/CI e PR draft. Cada dispatch REST passa a exigir recibo iniciado persistente e revalidar autorização antes/depois da chamada; só devolve resposta após recibo registado. Regista apenas hash de repositório/categoria fixa e correlação, nunca conteúdo/credencial. Resposta registada não equivale a efeito comprovado; os gates semânticos existentes continuam obrigatórios. Testes de transporte controlado com journal real, falha antes de dispatch e perda de recibo após criação de ref, reconciliada sem repetir POST. Ensaio GitHub externo continua pendente. CI pendente.

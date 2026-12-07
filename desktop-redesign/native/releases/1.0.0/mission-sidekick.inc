@@ -39,6 +39,7 @@ function alecGitHubWork(){
     authorize:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecMissions().dispatchStatus().enabled===true&&process.env.ALEC_GITHUB_WRITE_ENABLED==='1',
     authorizeWrite:(action,resource)=>alecReserved().authorize(action,alecGitHubWriteProfile.repository+':'+resource),
     audit:event=>{alecRecordSecurity(event);logLine('alec_github_work',event);},
+    auditInvocation:event=>alecSecurityJournal().append(event),
   });
 }
 const alecInstalledApps=createApplicationCatalog();

@@ -371,3 +371,6 @@ Base 43d0df5: Integration e Windows Candidate aprovados. Foundation mantém TK-0
 
 
 Fase 02: leitura exacta de recursos/prompts aprovados via Gateway com recibo SHA-256 sem texto/instruções, bloqueio de URI substituída e exclusão GitHub oficial (adaptador scoped). Compatibilidade com ferramenta partilhada existente; credencial local DPAPI com deadline separado da rede, cancelável. Três testes adicionais. CI pendente, sem release.
+
+
+Fase 02 / Foundation: broker GitHub REST com auditoria durável por dispatch (leitura e quatro categorias de escrita), revalidação antes/depois e resposta condicionada a recibo. Testes com journal real e transporte controlado, incluindo reconciliação de ref após perda de recibo. Não foi executada escrita externa de ensaio, nem se alterou política de branches/grants. CI pendente; sem release.

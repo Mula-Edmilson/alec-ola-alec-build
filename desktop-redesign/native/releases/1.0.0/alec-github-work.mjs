@@ -46,7 +46,7 @@ async function responseJson(response){
     return JSON.parse(Buffer.concat(chunks,bytes).toString('utf8'));
   }finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-export function createGitHubWorkBroker({profile,root,getBearer,authorize,authorizeWrite=()=>false,audit=()=>{},request=fetch}){
+export function createGitHubWorkBroker({profile,root,getBearer,authorize,authorizeWrite=()=>false,audit=()=>{},auditInvocation=()=>{},request=fetch}){
   const scope=readGitHubWriteProfile(JSON.stringify(profile));
   if(!scope||typeof root!=='string'||!root||typeof getBearer!=='function'||typeof authorize!=='function')fail('github_write_host_required');
   let busy=false;
@@ -94,12 +94,27 @@ export function createGitHubWorkBroker({profile,root,getBearer,authorize,authori
         gate(bounded);
         const timeout=AbortSignal.any([bounded,AbortSignal.timeout(8000)]);
         // All suffixes are constructed by the broker; no redirects or URL input.
+        // Audit the dispatch, not remote content or a claim that a write succeeded.
+        const category=method==='POST'?({'/git/trees':'tree','/git/commits':'commit','/git/refs':'branch','/pulls':'draft_pr'})[suffix]
+          :method==='GET'?'read':null;
+        if(!category)fail('github_write_endpoint_not_approved');
+        const correlation=randomUUID();
+        const record=outcome=>auditInvocation({action:'github_rest_dispatch',resource:scope.repository+':'+category,correlation,outcome});
+        record('started');
         let result;
-        try{result=await responseJson(await request(target+suffix,{method,redirect:'error',signal:timeout,
-          headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
-          ...(body?{body:JSON.stringify(body)}:{})}));}
-        catch(error){if(/^github_write_(?:http_\d{3}|response_limit)$/u.test(error?.message??''))throw error;fail('github_write_transport_unconfirmed');}
-        gate(timeout);return result;
+        try{
+          gate(timeout);
+          try{result=await responseJson(await request(target+suffix,{method,redirect:'error',signal:timeout,
+            headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
+            ...(body?{body:JSON.stringify(body)}:{})}));}
+          catch(error){if(/^github_write_(?:http_\d{3}|response_limit)$/u.test(error?.message??''))throw error;fail('github_write_transport_unconfirmed');}
+          gate(timeout);
+          record('recorded');
+          return result;
+        }catch(error){
+          try{record('failed_or_uncertain');}catch{fail('security_audit_outcome_unconfirmed');}
+          throw error;
+        }
       };
       const repository=await api('GET','');
       if(!sameRepo(repository.full_name,scope.repository)||repository.private!==scope.private||repository.archived!==false||repository.disabled===true)fail('github_write_repository_unverified');

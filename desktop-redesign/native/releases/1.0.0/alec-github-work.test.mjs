@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync,unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {createGitHubWorkBroker,readGitHubWriteProfile} from './alec-github-work.mjs';
+import {createSecurityJournal} from './alec-security-journal.mjs';
 const repository='approved/example',base='main',baseSha='a'.repeat(40),oldTree='b'.repeat(40),newTree='c'.repeat(40),commit='d'.repeat(40),other='e'.repeat(40);
 const path='src/app.mjs',old='export const n=1;\n',content='export const n=2;\n';
 const blob=s=>createHash('sha1').update('blob '+Buffer.byteLength(s)+'\0'+s).digest('hex');
@@ -39,7 +40,7 @@ function setup(t){
     }
     throw Error('unexpected endpoint '+s);
   };
-  const open=()=>createGitHubWorkBroker({profile,root,getBearer:async()=> 'test_token_1234567890',authorize:()=>allowed,authorizeWrite:()=>allowed,audit:e=>events.push(e),request});
+  const open=(options={})=>createGitHubWorkBroker({profile,root,getBearer:async()=> 'test_token_1234567890',authorize:()=>allowed,authorizeWrite:()=>allowed,audit:e=>events.push(e),request,...options});
   return {root,open,calls,events,allow:v=>allowed=v,head:v=>head=v,run:v=>runState=v,loseRef:v=>loseRef=v,losePR:v=>losePR=v,extra:v=>extra=v,wrongRun:v=>wrongRun=v};
 }
 test('pinned scope, exact tree diff, new branch, trusted CI and draft PR; never PATCH or merge',async t=>{
@@ -103,4 +104,37 @@ test('reserved GitHub writes fail before credentials or network without a scoped
   const g=createGitHubWorkBroker({profile,root,authorize:()=>true,getBearer:async()=>{calls++;return 'test_token_1234567890';},request:async()=>{calls++;throw Error('unexpected');}});
   await assert.rejects(g.propose({path,baseSha,content}),/reserved_not_authorized/);
   assert.equal(calls,0);
+});
+
+
+test('GitHub dispatch requires persistent admission and does not disclose request bodies or credentials',async t=>{
+ const f=setup(t),root=join(f.root,'audit'),journal=createSecurityJournal({root});
+ const g=f.open({auditInvocation:e=>journal.append(e)});
+ await g.read(path);
+ const raw=readFileSync(join(root,'events.jsonl'),'utf8'),rows=raw.trimEnd().split('\n').map(JSON.parse);
+ assert.equal(rows.length,f.calls.length*2);
+ assert.ok(rows.every(x=>x.body.action==='github_rest_dispatch'));
+ for(let i=0;i<rows.length;i+=2){
+  assert.equal(rows[i].body.outcome,'started');assert.equal(rows[i+1].body.outcome,'recorded');
+  assert.equal(rows[i].body.correlation,rows[i+1].body.correlation);
+ }
+ assert.ok(!raw.includes(old)&&!raw.includes('test_token_1234567890')&&!raw.includes(path));
+ const n=f.calls.length;unlinkSync(join(root,'checkpoint.json'));
+ await assert.rejects(g.propose({path,baseSha,content}),/blocked/);
+ assert.equal(f.calls.length,n);
+});
+test('lost durable receipt after GitHub ref creation preserves uncertain state and reconciles without repeating write',async t=>{
+ const f=setup(t),journal=createSecurityJournal({root:join(f.root,'audit')});
+ let breakReceipt=true;
+ const auditInvocation=e=>{
+  if(breakReceipt&&e.resource.endsWith(':branch')&&e.outcome==='recorded')throw Error('completion unavailable');
+  return journal.append(e);
+ };
+ const g=f.open({auditInvocation});
+ await assert.rejects(g.propose({path,baseSha,content}),/completion unavailable/);
+ const entry=g.list()[0];
+ assert.equal(entry.stage,'branch_uncertain');
+ breakReceipt=false;
+ assert.equal((await f.open({auditInvocation}).inspect(entry.id)).stage,'branch_verified');
+ assert.equal(f.calls.filter(x=>x.method==='POST'&&x.s==='/git/refs').length,1);
 });
