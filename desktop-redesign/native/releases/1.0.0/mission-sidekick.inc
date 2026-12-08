@@ -88,7 +88,11 @@ const alecTransformContractsAtStartup = (() => {
 const alecJsProvisioning=provisionJavaScriptContracts(process.env.ALEC_JS_REPAIR_CONTRACTS_FILE);
 const alecJsContractsAtStartup=alecJsProvisioning.contracts;
 let alecJsRepairStore,alecJsMaintenance;
+// Only a synchronous health-status snapshot may share its already verified
+// read-only gate; no execution, maintenance or activation uses this scope.
+let alecHealthStatusRead=false;
 function alecJsAuthorized(id,action){
+  if(action==='inspect'&&alecHealthStatusRead)return alecMissionAuthorized()&&alecJsContractsAtStartup.some(c=>c.id===id);
   if(!alecMissionAuthorized()||!alecSecurityAvailable()||!alecMissions().dispatchStatus().enabled||!alecJsContractsAtStartup.some(c=>c.id===id))return false;
   if(action==='disable')return alecReserved().authorize('disable','js:'+id);
   if(!alecSandboxBoundary().check())return false;
@@ -169,6 +173,7 @@ function alecReserved(){
   });
 }
 function alecTransformAuthorized(id,action){
+  if(action==='inspect'&&alecHealthStatusRead)return alecMissionAuthorized()&&alecTransformContractsAtStartup.some(c=>c.id===id);
   if(!alecMissionAuthorized()||!alecSecurityAvailable()||!alecMissions().dispatchStatus().enabled||!alecTransformContractsAtStartup.some(c=>c.id===id))return false;
   if(action==='disable')return alecReserved().authorize('disable',id);
   if(!alecSandboxBoundary().check())return false;
@@ -346,23 +351,31 @@ function alecAutoHealStatus(){
   const authorized=alecMissionAuthorized(),auditAvailable=alecSecurityAvailable();
   const sandboxIntegrity=alecSandboxBoundary().check();
   const dispatch=alecMissions().dispatchStatus();
-  // Status is read-only. The existing panel/startup maintenance path owns scheduling.
+  const allowed=authorized&&auditAvailable&&sandboxIntegrity&&dispatch.enabled;
   const monitor=alecTransformMaintenance?.status()??null;
   let active=0,unavailable=0;
-  if(authorized&&auditAvailable&&sandboxIntegrity&&dispatch.enabled){
-    const store=alecTransformSkills();
-    for(const contract of alecTransformContractsAtStartup){
-      try{if(store.inspect(contract.id).active)active++;}catch{unavailable++;}
-    }
+  let modules=alecJsContractsAtStartup.map(c=>({id:c.id,state:'blocked',digest:null}));
+  if(allowed){
+    // This snapshot contains only local version metadata. Full security and
+    // integrity checks bracket the synchronous reads, rather than repeating
+    // Guardian IPC and executable hashing for every individual contract.
+    alecHealthStatusRead=true;
+    try{
+      for(const contract of alecTransformContractsAtStartup){
+        try{if(alecTransformSkills().inspect(contract.id).active)active++;}catch{unavailable++;}
+      }
+      modules=alecJsContractsAtStartup.map(c=>{
+        try{const v=alecJsRepair().inspect(c.id);return {id:c.id,state:v.disabled?'revoked':v.active?'active':'initializing',digest:v.active};}
+        catch{return {id:c.id,state:'unavailable',digest:null};}
+      });
+    }finally{alecHealthStatusRead=false;}
+    if(!alecMissionAuthorized()||!alecSecurityAvailable()||!alecSandboxBoundary().check()||!alecMissions().dispatchStatus().enabled)throw Error('js_repair_status_gate_changed');
   }
-  let jsActive=0,jsUnavailable=0;
-  if(authorized&&auditAvailable&&sandboxIntegrity&&dispatch.enabled){
-    for(const contract of alecJsContractsAtStartup){try{if(alecJsRepair().inspect(contract.id).active)jsActive++;}catch{jsUnavailable++;}}
-  }
+  const jsActive=modules.filter(v=>v.state==='active').length,jsUnavailable=modules.filter(v=>v.state==='unavailable'||v.state==='blocked').length;
   const jsMonitor=alecJsMaintenance?.status()??null;
-  const javascriptModules={configured:alecJsContractsAtStartup.length,active:jsActive,unavailable:jsUnavailable,externalState:alecJsProvisioning.externalState,monitor:jsMonitor,state:!enabled?'disabled':!alecJsContractsAtStartup.length?'no_approved_contracts':!authorized||!auditAvailable||!sandboxIntegrity||!dispatch.enabled?'blocked':jsMonitor?.budgetBlocked?'budget_unavailable':jsMonitor?.running?'monitoring':'not_started'};
-  return {scope:'approved_restricted_data_programs',generalCodeRepair:false,javascriptModules,enabled,configured,active,unavailable,authorized,auditAvailable,sandboxIntegrity,dispatchEnabled:dispatch.enabled,monitor,
-    state:!enabled?'disabled':!configured?'no_approved_contracts':!authorized||!auditAvailable||!sandboxIntegrity||!dispatch.enabled?'blocked':!active?'no_active_skills':monitor?.budgetBlocked?'budget_unavailable':monitor?.running?'monitoring':'not_started'};
+  const javascriptModules={configured:modules.length,active:jsActive,unavailable:jsUnavailable,modules,externalState:alecJsProvisioning.externalState,monitor:jsMonitor,state:!allowed?'blocked':!enabled?'disabled':!modules.length?'no_approved_contracts':jsMonitor?.budgetBlocked?'budget_unavailable':modules.some(v=>v.state==='initializing')?'initializing':jsMonitor?.running?'monitoring':'not_started'};
+  return {scope:'approved_restricted_data_programs_and_javascript_modules',generalCodeRepair:false,javascriptModules,enabled,configured,active,unavailable,authorized,auditAvailable,sandboxIntegrity,dispatchEnabled:dispatch.enabled,monitor,
+    state:!enabled?'disabled':!allowed?'blocked':!configured?javascriptModules.state:!active?'no_active_skills':monitor?.budgetBlocked?'budget_unavailable':monitor?.running?'monitoring':'not_started'};
 }
 function alecMissionPanelData() {
   if (process.platform !== 'win32') return null;
@@ -560,6 +573,16 @@ function alecCognitiveToolList() {
       const store=alecJsRepair(),signal=ctx?.signal;
       if(['mission_health','cognitive_health','skill_health'].includes(action)){
         if([id,ticket,source,input].some(v=>v!==undefined))throw Error('js_repair_unexpected_arguments');
+        // A missing first activation is not a successful diagnostic. Prioritize
+        // only approved non-revoked modules through the existing audited queue.
+        const entry=store.inspect(action);
+        if(!entry.active){
+          if(entry.disabled)throw Error('js_repair_not_active');
+          if(transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE)){
+            alecMaybeStartJsMaintenance();alecJsMaintenance?.request(action);
+          }
+          return {status:'pending',module:action,reason:'js_repair_not_active',maintenance:alecJsMaintenance?.status()??null};
+        }
         let result;
         if(action==='mission_health')result=await readMissionHealth(store,alecMissions().list(),signal);
         else if(action==='skill_health')result=await readSkillHealth(store,alecMissionSkills().list(),signal);

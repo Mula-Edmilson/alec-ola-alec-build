@@ -117,7 +117,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
   const priority=new Set();
   let last=null,lastFailure=null;
   const memory=new Map(),disk=budgetFile?createMaintenanceBudget(budgetFile):null;
-  function runTick() {
+  function runTick(priorityOnly=false) {
     if (busy || enabled() !== true || canRun() !== true) return {status:'disabled_or_busy'};
     if(budgetBlocked)return {status:'budget_unavailable'};
     let lease;
@@ -203,7 +203,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
       if(!ids.length)return {status:'inactive'};
       // Prioritize faults without resetting a persisted retry budget.
       for(const key of priority){if(!ids.includes(key))priority.delete(key);else if(id===null&&eligible(key)){id=key;priority.delete(key);}}
-      if(id===null)for(let i=0;i<ids.length;i++){const next=ids[index++%ids.length];if(eligible(next)){id=next;break;}}
+      if(id===null&&!priorityOnly)for(let i=0;i<ids.length;i++){const next=ids[index++%ids.length];if(eligible(next)){id=next;break;}}
       if(id===null)return {status:'cooldown_or_suspended'};
       if(!guard())return {status:'disabled_or_busy'};
       reserved=reserve(id);
@@ -219,9 +219,20 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     }catch(error){return blocked(error);}
     finally{if(!asyncPending)release();}
   }
-  function tick(){
-    const result=runTick();
-    const observe=value=>{last={status:value.status,id:value.id??null,at:clock()};return value;};
+  // Drain already queued work one contract at a time, without bypassing the
+  // persisted retry budget. A blocked/cooling queue does not self-reschedule.
+  function scheduleWake(){
+    if(!timer||busy||wake!==null||!priority.size)return;
+    wake=setTimeout(()=>{wake=null;if(!timer)return;try{Promise.resolve(tick(true)).catch(()=>{});}catch{}},250);
+    wake.unref?.();
+  }
+  function tick(priorityOnly=false){
+    const result=runTick(priorityOnly===true);
+    const observe=value=>{
+      last={status:value.status,id:value.id??null,at:clock()};
+      if(value.id&&['healthy','restored','inactive','blocked'].includes(value.status))scheduleWake();
+      return value;
+    };
     return result&&typeof result.then==='function'?result.then(observe):observe(result);
   }
   function status(){
@@ -236,10 +247,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
   function request(id){
     if(typeof id!=='string'||!MAINTENANCE_ID.test(id)||enabled()!==true||(!priority.has(id)&&priority.size>=16))return false;
     priority.add(id);
-    if(timer&&!busy&&wake===null){
-      wake=setTimeout(()=>{wake=null;if(!timer)return;try{Promise.resolve(tick()).catch(()=>{});}catch{}},0);
-      wake.unref?.();
-    }
+    scheduleWake();
     return true;
   }
   function stop() { if (timer) clearInterval(timer); if(wake!==null)clearTimeout(wake);wake=null;timer=null;priority.clear();current?.abort(); }

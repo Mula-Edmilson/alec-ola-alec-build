@@ -274,3 +274,19 @@ test('running monitor wakes on fault without waiting for its normal interval',as
   assert.equal(await Promise.race([called,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('wake missing')),2000);})]),'second');
  }finally{clearTimeout(timeout);monitor.stop();}
 });
+
+
+test('startup queue drains all three requested modules promptly without overlapping work or spinning on cooldown',async()=>{
+ const order=[];let concurrent=0,maxConcurrent=0,finish;
+ const done=new Promise(resolve=>finish=resolve);
+ const monitor=createTransformMaintenance({enabled:()=>true,canRun:()=>true,intervalMs:60000,store:{list:()=>['mission_health','cognitive_health','skill_health'],maintain:async id=>{
+  concurrent++;maxConcurrent=Math.max(maxConcurrent,concurrent);order.push(id);
+  await new Promise(resolve=>setTimeout(resolve,20));concurrent--;
+  if(id==='skill_health')finish();
+  return {id,status:'healthy'};
+ }}});
+ let timeout;try{monitor.start();for(const id of ['mission_health','cognitive_health','skill_health'])monitor.request(id);
+ await Promise.race([done,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('startup queue stalled')),5000);})]);
+ assert.deepEqual(order,['mission_health','cognitive_health','skill_health']);assert.equal(maxConcurrent,1);
+ }finally{clearTimeout(timeout);monitor.stop();}
+});

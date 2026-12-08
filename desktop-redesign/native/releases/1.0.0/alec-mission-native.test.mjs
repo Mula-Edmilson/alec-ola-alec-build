@@ -102,6 +102,8 @@ test('same mission verifies a real local file through the Normal and Live native
     try {
       const forge=wrapped.tools().find(t=>t.name==='alec_transform_skill');
       assert.ok(forge);
+      const startupStatus=await forge.execute({action:'status'},{...ctx,toolCallId:'startup-autoheal-status'});
+      assert.deepEqual(startupStatus.autoHeal.javascriptModules.modules.map(v=>[v.id,v.state]),[['mission_health','initializing'],['cognitive_health','initializing'],['skill_health','initializing']]);
       const createdSkill=await forge.execute({action:'forge',id:'clean'},{...ctx,toolCallId:'normal-forge'});
       assert.equal(createdSkill.generated,true);
       const sharedSkill=await live.call({id:'live-skill-run',name:'alec_transform_skill',args:{action:'run',id:'clean',input:'[{"name":" Mula "}]'}});
@@ -186,6 +188,10 @@ test('same mission verifies a real local file through the Normal and Live native
       const liveSkillHealth=await live.call({id:'live-skill-health',name:'alec_js_repair',args:{action:'skill_health'}});
       assert.equal(liveSkillHealth.status,'native_result');
       assert.deepEqual(JSON.parse(liveSkillHealth.result.output),skillHealth);
+      live.beginObjective();
+      const activeStatus=await forge.execute({action:'status'},{...ctx,toolCallId:'verified-autoheal-status'});
+      assert.equal(activeStatus.autoHeal.javascriptModules.active,3);
+      assert.ok(activeStatus.autoHeal.javascriptModules.modules.every(v=>v.state==='active'&&/^[a-f0-9]{64}$/.test(v.digest)));
       live.beginObjective();
       const replay = alecMissionSkills().replay(recipe.id);
       await alecMissions().start(replay.id).finished;
