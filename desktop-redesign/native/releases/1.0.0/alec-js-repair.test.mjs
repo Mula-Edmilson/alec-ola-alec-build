@@ -191,3 +191,21 @@ test('a runtime counterexample arriving during a healthy proof is retained for t
  assert.equal(fixed.rolledBack,true);assert.equal(fixed.digest,first.digest);
  assert.equal((await readMissionHealth(store,actual)).counts.uncertain,3);
 });
+
+test('repeated distinct corruption of the same approved source preserves each incident and restores service',async t=>{
+ const c={...spec,source:'n => n >= 10'},f=fixture(t,c),store=f.open();
+ const first=await store.maintain('threshold'),file=join(f.root,'threshold',first.digest+'.js-source');
+ writeFileSync(file,'first damaged source');
+ assert.equal((await f.open().maintain('threshold')).digest,first.digest);
+ writeFileSync(file,'second damaged source');
+ const second=await f.open().maintain('threshold');
+ assert.equal(second.status,'restored');
+ assert.equal(second.digest,first.digest);
+ assert.equal(readFileSync(file,'utf8'),c.source);
+ assert.equal(readFileSync(file+'.damaged','utf8'),'first damaged source');
+ const evidence=file+'.damaged.'+createHash('sha256').update('second damaged source').digest('hex');
+ assert.equal(readFileSync(evidence,'utf8'),'second damaged source');
+ writeFileSync(file,'second damaged source');
+ assert.equal((await f.open().maintain('threshold')).status,'restored');
+ assert.equal((await f.open().run('threshold','12')).output,'true');
+});
