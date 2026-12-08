@@ -293,3 +293,34 @@ test('startup queue drains all three requested modules promptly without overlapp
  assert.deepEqual(order,['mission_health','cognitive_health','skill_health']);assert.equal(maxConcurrent,1);
  }finally{clearTimeout(timeout);monitor.stop();}
 });
+
+
+test('approved fresh proof re-arms persisted suspension, preserves audit and resumes maintenance after restart',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-rearm-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const budgetFile=join(root,'budget.json');let now=1000,healthy=false,approved=false,calls=0;const events=[],logs=[];
+ const journal=createSecurityJournal({root:join(root,'journal')});
+ const open=()=>createTransformMaintenance({budgetFile,clock:()=>now,enabled:()=>true,canRun:()=>true,
+ auditAttempt:e=>{journal.append(e);events.push(e);},audit:e=>logs.push(e),
+ store:{list:()=>['clean'],maintain:async(id,signal,guard)=>{calls++;assert.equal(guard(),true);if(!healthy)throw Error('transform_sandbox_unavailable_or_failed');return {id,status:'healthy',digest:'a'.repeat(64)};}}});
+ for(const advance of [0,60000,120000]){now+=advance;assert.equal((await open().tick()).status,'blocked');}
+ const initial=readFileSync(budgetFile,'utf8');const monitor=open();now+=3600000;
+ assert.equal((await monitor.tick()).status,'cooldown_or_suspended');assert.equal(calls,3);
+ await assert.rejects(monitor.rearm('clean',undefined,()=>approved),/not_authorized/);assert.equal(calls,3);
+ approved=true;await assert.rejects(monitor.rearm('clean',undefined,()=>approved),/sandbox_unavailable/);
+ assert.equal(readFileSync(budgetFile,'utf8'),initial);
+ healthy=true;const result=await monitor.rearm('clean',undefined,()=>approved);
+ assert.equal(result.maintenanceRearmed,true);assert.equal(result.previousAttempts,3);
+ assert.deepEqual(JSON.parse(readFileSync(budgetFile,'utf8')).entries,[]);
+ assert.equal(logs.at(-1).status,'rearmed');assert.equal(journal.status().available,true);
+ assert.equal(events.filter(e=>e.outcome==='failed_or_uncertain').length,4);
+ assert.equal((await open().tick()).status,'healthy');assert.equal(calls,6);
+});
+
+test('revocation or unverified receipt leaves suspension intact',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-rearm-revoke-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const budgetFile=join(root,'budget.json'),saved=JSON.stringify({version:1,entries:[{key:'clean',count:3,retryAt:1}]});writeFileSync(budgetFile,saved);
+ let approved=true,valid=false;
+ const monitor=createTransformMaintenance({budgetFile,enabled:()=>true,canRun:()=>true,store:{list:()=>['clean'],maintain:async id=>{if(valid)approved=false;return {id,status:'healthy',digest:valid?'a'.repeat(64):null};}}});
+ await assert.rejects(monitor.rearm('clean',undefined,()=>approved),/rearm_unverified/);assert.equal(readFileSync(budgetFile,'utf8'),saved);
+ valid=true;await assert.rejects(monitor.rearm('clean',undefined,()=>approved),/rearm_unverified/);assert.equal(readFileSync(budgetFile,'utf8'),saved);
+});

@@ -108,13 +108,16 @@ function alecJsRepair(){
     alecMaybeStartJsMaintenance();alecJsMaintenance?.request(id);
   }});
 }
-function alecMaybeStartJsMaintenance(){
-  if(alecJsMaintenance||!alecJsContractsAtStartup.length||!transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE)||!alecMissionAuthorized())return;
-  alecJsMaintenance=createTransformMaintenance({store:alecJsRepair(),enabled:()=>transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE),
+function alecJsMaintenanceMonitor(){
+  if(!alecJsContractsAtStartup.length||!transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE)||!alecMissionAuthorized())return null;
+  return alecJsMaintenance??=createTransformMaintenance({store:alecJsRepair(),enabled:()=>transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE),
     canRun:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecSandboxBoundary().check()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active&&!alecTransformMaintenance?.status().busy,
     intervalMs:90000,budgetFile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-js-maintenance-budget-v1.json'),auditAttempt:e=>alecSecurityJournal().append(e),
     audit:e=>{logLine('alec_js_maintenance',e);if(e.status==='restored')panelNote('Módulo JavaScript autorizado recuperado e verificado.');}});
-  if(alecJsMaintenance.start())for(const contract of alecJsContractsAtStartup)alecJsMaintenance.request(contract.id);
+}
+function alecMaybeStartJsMaintenance(){
+  const monitor=alecJsMaintenanceMonitor();
+  if(monitor?.start())for(const contract of alecJsContractsAtStartup)monitor.request(contract.id);
 }
 let alecEvolutionBoundary,alecReservedApprovals,alecSecurityJournalStore;
 function alecSecurityJournal(){
@@ -573,7 +576,7 @@ function alecCognitiveToolList() {
   });
   if(alecJsContractsAtStartup.length)candidateTools.push({
     name:'alec_js_repair',
-    description:'For verified local summaries use mission_health, cognitive_health or skill_health without arguments; they aggregate authoritative stored mission checkpoints, cognitive lesson counts or learned skill inventory through build-owned isolated evolvable modules. Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then prefer submit_patch with one exact unique target, replacement and original 1-based line; submit can provide the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
+    description:'For verified local summaries use mission_health, cognitive_health or skill_health without arguments; they aggregate authoritative stored mission checkpoints, cognitive lesson counts or learned skill inventory through build-owned isolated evolvable modules. Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; persisted maintenance suspension requires local approval and a new verified isolated proof to rearm; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then prefer submit_patch with one exact unique target, replacement and original 1-based line; submit can provide the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
     parameters:z.object({action:z.enum(['list','inspect','diagnose','prepare','submit','submit_patch','replace','repair','run','disable','mission_health','cognitive_health','skill_health']),id:z.string().max(48).optional(),ticket:z.string().max(36).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional(),target:z.string().max(2048).optional(),replacement:z.string().max(2048).optional(),line:z.number().int().min(1).optional()}).strict(),
     execute:async({action,id,ticket,source,input,target,replacement,line},ctx)=>{
       if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||ctx?.signal?.aborted)throw Error('native_actions_disabled');
@@ -610,7 +613,15 @@ function alecCognitiveToolList() {
       if(action==='list')return {status:'observed',contracts:store.list()};
       if(action==='inspect')return {status:'observed',module:store.inspect(id)};
       if(action==='diagnose')return {status:'observed',diagnosis:await store.diagnose(id,signal)};
-      if(action==='repair')return {status:'observed',repair:await store.maintain(id,signal)};
+      if(action==='repair'){
+        const monitor=alecJsMaintenanceMonitor(),budget=monitor?.status();
+        if(budget?.budgetBlocked)throw Error('transform_maintenance_budget_unavailable');
+        const prior=budget?.retryBudget?.find(v=>v.id===id);
+        if(prior)return alecReserved().run('activate','js:'+id,'Autorizar nova prova isolada e retoma da manutenção',{id,previousAttempts:prior.count},signal,async()=>({
+          status:'observed',repair:await monitor.rearm(id,signal,key=>key===id&&alecReserved().authorize('activate','js:'+key))
+        }));
+        return {status:'observed',repair:await store.maintain(id,signal)};
+      }
       if(action==='prepare')return alecReserved().run('activate','js:'+id,'Autorizar partilha do código e exemplos aprovados do módulo',{id},signal,async()=>({status:'observed',...await store.prepare(id,signal)}));
       if(action==='submit')return alecReserved().run('activate','js:'+id,'Autorizar validação e activação da correcção JavaScript',{id},signal,async()=>({status:'observed',...await store.submit(id,ticket,source,signal)}));
       if(action==='submit_patch'){

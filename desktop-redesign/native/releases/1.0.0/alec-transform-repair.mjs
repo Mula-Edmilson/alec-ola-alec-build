@@ -252,6 +252,45 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     scheduleWake();
     return true;
   }
+  // Local approval and a fresh isolated proof are required to rearm;
+  // neither a restart nor a fault notification can reset the budget.
+  async function rearm(id,signal,authorize){
+    const allowed=()=>enabled()===true&&canRun()===true&&!budgetBlocked&&typeof authorize==='function'&&authorize(id)===true&&!signal?.aborted;
+    if(typeof id!=='string'||!MAINTENANCE_ID.test(id)||busy||!allowed())throw Error('transform_maintenance_rearm_not_authorized');
+    let lease;
+    try{lease=disk?disk.acquire():{map:memory,save(){},release(){}};}catch{throw Error('transform_maintenance_budget_unavailable');}
+    busy=true;const controller=new AbortController();current=controller;
+    const abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+    const guard=()=>current===controller&&!controller.signal.aborted&&allowed();
+    const correlation=randomUUID();
+    const record=outcome=>auditAttempt({action:'maintenance',resource:id,correlation,outcome});
+    let started=false,completed=false;
+    try{
+      const prior=lease.map.get(id);
+      if(!prior||!store.list().includes(id)||!guard())throw Error('transform_maintenance_rearm_not_authorized');
+      record('requested');record('started');started=true;
+      if(!guard())throw Error('transform_maintenance_rearm_not_authorized');
+      const result=await store.maintain(id,controller.signal,guard);
+      if(!guard()||result?.id!==id||!['healthy','restored'].includes(result.status)||typeof result.digest!=='string'||!/^[a-f0-9]{64}$/u.test(result.digest))
+        throw Error('transform_maintenance_rearm_unverified');
+      record('completed');completed=true;
+      if(!guard())throw Error('transform_maintenance_rearm_not_authorized');
+      audit({id,status:'rearmed',previousAttempts:prior.count,digest:result.digest});
+      if(!guard())throw Error('transform_maintenance_rearm_not_authorized');
+      lease.map.delete(id);
+      try{lease.save();}catch{budgetBlocked=true;throw Error('transform_maintenance_budget_unavailable');}
+      priority.delete(id);last={id,status:'rearmed',at:clock()};
+      return {...result,maintenanceRearmed:true,previousAttempts:prior.count};
+    }catch(error){
+      if(started&&!completed)record('failed_or_uncertain');
+      throw error;
+    }finally{
+      signal?.removeEventListener('abort',abort);
+      current=null;busy=false;
+      try{lease.release();}catch{budgetBlocked=true;}
+      scheduleWake();
+    }
+  }
   function stop() { if (timer) clearInterval(timer); if(wake!==null)clearTimeout(wake);wake=null;timer=null;priority.clear();current?.abort(); }
-  return Object.freeze({tick,start,stop,status,request});
+  return Object.freeze({tick,start,stop,status,request,rearm});
 }
