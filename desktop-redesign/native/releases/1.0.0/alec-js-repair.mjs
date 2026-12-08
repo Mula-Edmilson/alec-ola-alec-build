@@ -2,7 +2,7 @@
 // Generated source is data here; only the fixed OS-isolated worker may evaluate it.
 import {createHash,randomUUID} from 'node:crypto';
 import {closeSync,fsyncSync,fstatSync,lstatSync,mkdirSync,openSync,readSync,readdirSync,renameSync,rmSync,rmdirSync,writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,isAbsolute} from 'node:path';
 const ID=/^[a-z][a-z0-9_]{0,47}$/u,HASH=/^[a-f0-9]{64}$/u;
 const sha=v=>createHash('sha256').update(v).digest('hex');
 const fail=code=>{throw Error(code);};
@@ -68,6 +68,50 @@ export function readJavaScriptContracts(file){
  const raw=JSON.parse(read(file,256*1024));
  if(!exact(raw,['version','contracts'])||raw.version!==1)fail('js_repair_invalid_contract');
  return contracts(raw.contracts);
+}
+// An engineering-approved, useful production module: aggregate mission
+// checkpoints without ever passing goals, paths, tools or user documents to
+// generated code. The host's independent reference checks each actual result.
+export const BUILTIN_MISSION_HEALTH='mission_health';
+const missionStates=['ready','running','paused','failed','completed','cancelled'];
+const stepStates=['pending','running','verified','failed','uncertain'];
+const sample=(input,expected)=>({input:JSON.stringify(input),expected:JSON.stringify(expected)});
+function builtinContract(){
+ return {id:BUILTIN_MISSION_HEALTH,allowModelRepair:false,
+  source:'items => {const result={total:items.length,ready:0,running:0,paused:0,failed:0,completed:0,cancelled:0,uncertain:0};for(const item of items){result[item.state]++;for(const step of item.steps){if(step.state==="uncertain")result.uncertain++;}}return result;}',
+  training:[
+   sample([],{total:0,ready:0,running:0,paused:0,failed:0,completed:0,cancelled:0,uncertain:0}),
+   sample([{state:'ready',steps:[{state:'pending'}]}],{total:1,ready:1,running:0,paused:0,failed:0,completed:0,cancelled:0,uncertain:0})],
+  gate:[
+   sample([{state:'running',steps:[{state:'running'},{state:'uncertain'}]},{state:'completed',steps:[{state:'verified'}]}],{total:2,ready:0,running:1,paused:0,failed:0,completed:1,cancelled:0,uncertain:1}),
+   sample([{state:'failed',steps:[{state:'failed'},{state:'uncertain'},{state:'uncertain'}]}],{total:1,ready:0,running:0,paused:0,failed:1,completed:0,cancelled:0,uncertain:2})],
+  trial:[
+   sample([{state:'paused',steps:[{state:'uncertain'}]},{state:'cancelled',steps:[{state:'pending'}]}],{total:2,ready:0,running:0,paused:1,failed:0,completed:0,cancelled:1,uncertain:1}),
+   sample([{state:'completed',steps:[{state:'verified'}]},{state:'completed',steps:[{state:'verified'},{state:'verified'}]}],{total:2,ready:0,running:0,paused:0,failed:0,completed:2,cancelled:0,uncertain:0})]
+ };
+}
+export function provisionJavaScriptContracts(file){
+ const builtin=builtinContract();
+ if(file===undefined)return {contracts:contracts([builtin]),externalState:'not_configured'};
+ // External configuration cannot override or remove the build-owned module.
+ try{
+  if(typeof file!=='string'||!file||!isAbsolute(file))fail('js_repair_contract_path_invalid');
+  return {contracts:contracts([builtin,...readJavaScriptContracts(file)]),externalState:'loaded'};
+ }catch{return {contracts:contracts([builtin]),externalState:'rejected'};}
+}
+export async function readMissionHealth(store,items,signal){
+ if(!Array.isArray(items)||items.length>12)fail('js_repair_mission_input_invalid');
+ const clean=items.map(m=>{
+  if(!m||!missionStates.includes(m.state)||!Array.isArray(m.steps)||m.steps.length>16)fail('js_repair_mission_input_invalid');
+  return {state:m.state,steps:m.steps.map(s=>{
+   if(!s||!stepStates.includes(s.state))fail('js_repair_mission_input_invalid');
+   return {state:s.state};
+  })};
+ });
+ const expected=Object.fromEntries([['total',clean.length],...missionStates.map(state=>[state,clean.filter(m=>m.state===state).length]),['uncertain',clean.reduce((n,m)=>n+m.steps.filter(s=>s.state==='uncertain').length,0)]]);
+ const receipt=await store.run(BUILTIN_MISSION_HEALTH,JSON.stringify(clean),signal);
+ if(receipt?.id!==BUILTIN_MISSION_HEALTH||!HASH.test(receipt?.digest??'')||receipt.isolation!=='windows_appcontainer'||json(receipt.output)!==json(JSON.stringify(expected)))fail('js_repair_mission_result_unverified');
+ return {module:receipt.id,digest:receipt.digest,counts:expected,isolation:receipt.isolation};
 }
 // Candidate generation is deliberately bounded and uses only training to
 // choose a single patch; independent gate/trial are never search feedback.
@@ -193,12 +237,13 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
   // The state remains unchanged until the complete gate is verified.
   audit({id:'js:'+id,action:'maintain',outcome:'started',before:state.active,after:digest});
   check(ctx,id,action,state,signal,guard);
+  // Persist an inactive checkpoint before first staging so interruption or
+  // a staging failure cannot leave orphan source with an absent state.
+  const baseline=state.revision===0?ctx.save(state,{}):state;
+  check(ctx,id,action,baseline,signal,guard);
   ctx.stage(source);
-  // Initial activation may have staged a source with no state yet. The
-  // lock excludes other writers; all subsequent proof checks precede stage.
-  signal?.throwIfAborted();permit(id,action);
-  if(guard()!==true||sha(JSON.stringify(get(id)))!==ctx.fingerprint)fail('js_repair_stale_state');
-  const saved=ctx.save(state,{active:digest,previous:previous===digest?null:previous,disabled:false});
+  check(ctx,id,action,baseline,signal,guard);
+  const saved=ctx.save(baseline,{active:digest,previous:previous===digest?null:previous,disabled:false});
   audit({id:'js:'+id,action:'maintain',outcome:'completed',before:state.active,after:digest});
   check(ctx,id,action,saved,signal,guard);
   tickets.delete(id);
@@ -297,12 +342,17 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    json(input);const source=ctx.version(state.active);
    check(ctx,id,'run',state,signal);audit({id:'js:'+id,action:'run',outcome:'started',before:state.active});
    check(ctx,id,'run',state,signal);
-   const receipt=await sandbox.verifyCode(source,[input],signal);
-   check(ctx,id,'run',state,signal);
-   if(receipt?.digest!==state.active||receipt.outputs?.length!==1||receipt.outputs[0]?.ok!==true)fail('js_repair_execution_failed');
-   json(receipt.outputs[0].value);
-   audit({id:'js:'+id,action:'run',outcome:'completed',after:state.active});check(ctx,id,'run',state,signal);
-   return {id,digest:state.active,output:receipt.outputs[0].value,isolation:'windows_appcontainer'};
+   try{
+    const receipt=await sandbox.verifyCode(source,[input],signal);
+    check(ctx,id,'run',state,signal);
+    if(receipt?.digest!==state.active||receipt.outputs?.length!==1||receipt.outputs[0]?.ok!==true)fail('js_repair_execution_failed');
+    json(receipt.outputs[0].value);
+    audit({id:'js:'+id,action:'run',outcome:'completed',after:state.active});check(ctx,id,'run',state,signal);
+    return {id,digest:state.active,output:receipt.outputs[0].value,isolation:'windows_appcontainer'};
+   }catch(error){
+    audit({id:'js:'+id,action:'run',outcome:'failed_or_uncertain',before:state.active});
+    throw error;
+   }
   });
  }
  function disable(id){return locked(id,'disable',ctx=>{

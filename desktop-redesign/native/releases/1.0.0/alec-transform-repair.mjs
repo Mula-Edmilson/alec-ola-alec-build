@@ -174,7 +174,11 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
         js_repair_state_invalid:'ledger_integrity_failed',
         js_repair_version_limit:'version_limit',
         js_repair_evidence_conflict:'recovery_evidence_conflict',
-        js_repair_backup_corrupt:'copy_integrity_failed'
+        js_repair_backup_corrupt:'copy_integrity_failed',
+        js_repair_state_missing:'ledger_integrity_failed',
+        js_repair_execution_failed:'verification_failed',
+        js_repair_mission_result_unverified:'verification_failed',
+        js_repair_writer_busy_or_interrupted:'concurrent_change'
       };
       const reason=Object.hasOwn(codes,error?.message)?codes[error.message]:'unclassified_failure';
       lastFailure={id,reason,at:clock()};

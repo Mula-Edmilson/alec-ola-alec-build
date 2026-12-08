@@ -100,6 +100,7 @@ jobs:
             Get-Content -LiteralPath (Join-Path $publicRoot 'skill-stderr.txt') -ErrorAction SilentlyContinue
             if ($proc.ExitCode -ne 0) { throw "Isolated skill integration failed ($($proc.ExitCode))" }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: JavaScript logic fault reproduced' -Quiet)) { throw 'Missing real JavaScript repair/rollback receipt' }
+            if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: default build-owned mission-health module' -Quiet)) { throw 'Missing default module recovery receipt' }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: actual generated skill validated' -Quiet)) { throw 'Missing end-to-end skill receipt' }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: cross-phase cognitive identity' -Quiet)) { throw 'Missing cross-phase cognitive/evolution/recovery receipt' }
           } finally {

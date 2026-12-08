@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {Script} from 'node:vm';
-import {createJavaScriptRepair} from './alec-js-repair.mjs';
+import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
 const ex=(input,expected)=>({input:JSON.stringify(input),expected:JSON.stringify(expected)});
 const spec={id:'threshold',source:'n => n > 10',training:[ex(10,true),ex(9,false)],gate:[ex(8,false),ex(11,true)],trial:[ex(-1,false),ex(12,true)],allowModelRepair:true};
 // Test double only. Real OS proof is in alec-transform-sandbox-acceptance.
@@ -86,4 +86,47 @@ test('exact recovery verifies backup and preserves damaged first-version evidenc
  assert.equal(result.status,'restored');assert.equal(result.digest,first.digest);
  assert.equal(readFileSync(file,'utf8'),c.source);
  assert.equal(readFileSync(file+'.damaged','utf8'),'damaged first source');
+});
+
+test('default real mission health module requires no external configuration and uses only checkpoint data',async t=>{
+ const cfg=provisionJavaScriptContracts(undefined);
+ assert.equal(cfg.externalState,'not_configured');assert.equal(cfg.contracts[0].id,BUILTIN_MISSION_HEALTH);
+ const f=fixture(t,cfg.contracts[0]),store=f.open();
+ assert.equal((await store.maintain(BUILTIN_MISSION_HEALTH)).status,'healthy');
+ const result=await readMissionHealth(f.open(),[{state:'paused',goal:'PRIVATE_GOAL',steps:[{state:'uncertain',args:{path:'PRIVATE_PATH'}}]}]);
+ assert.deepEqual(result.counts,{total:1,ready:0,running:0,paused:1,failed:0,completed:0,cancelled:0,uncertain:1});
+ assert.ok(!JSON.stringify(f.calls.at(-1)).includes('PRIVATE'));
+ const file=join(f.root,BUILTIN_MISSION_HEALTH,result.digest+'.js-source');
+ writeFileSync(file,'corrupt production module');
+ assert.equal((await f.open().maintain(BUILTIN_MISSION_HEALTH)).status,'restored');
+ assert.equal((await readMissionHealth(f.open(),[])).counts.total,0);
+});
+test('external invalid or duplicate contract cannot replace build-owned mission module',t=>{
+ const f=fixture(t),file=join(f.root,'contracts.json'),builtin=provisionJavaScriptContracts().contracts[0];
+ writeFileSync(file,JSON.stringify({version:1,contracts:[{...builtin,source:'()=>null'}]}));
+ const bad=provisionJavaScriptContracts(file);
+ assert.equal(bad.externalState,'rejected');assert.deepEqual(bad.contracts,[builtin]);
+ writeFileSync(file,JSON.stringify({version:1,contracts:[spec]}));
+ const good=provisionJavaScriptContracts(file);
+ assert.equal(good.externalState,'loaded');assert.deepEqual(good.contracts.map(c=>c.id),[BUILTIN_MISSION_HEALTH,'threshold']);
+});
+test('actual mission health result must agree with the independent host reference',async()=>{
+ const store={run:async()=>({id:BUILTIN_MISSION_HEALTH,digest:'a'.repeat(64),isolation:'windows_appcontainer',output:'{"total":42}'})};
+ await assert.rejects(readMissionHealth(store,[]),/mission_result_unverified/);
+});
+test('first staging interruption retains inactive checkpoint and failed execution records uncertainty',async t=>{
+ const f=fixture(t,{...spec,source:'n => n >= 10'}),store=f.open();
+ const folder=join(f.root,'threshold'),digest=createHash('sha256').update('n => n >= 10').digest('hex');
+ // A mismatched recovery copy forces a staging failure after the primary
+ // source is staged; the state must remain readable and inactive.
+ const {mkdirSync}=await import('node:fs');mkdirSync(folder);
+ const copy=join(folder,digest+'.js-source.recovery');writeFileSync(copy,'damaged backup');
+ await assert.rejects(store.maintain('threshold'),/backup_corrupt/);
+ assert.equal(store.inspect('threshold').active,null);
+ assert.ok(store.inspect('threshold').revision>0);
+ rmSync(copy);
+ const repaired=await f.open().maintain('threshold');assert.equal(repaired.status,'healthy');
+ f.behavior(async()=>{throw Error('sandbox unavailable');});
+ await assert.rejects(f.open().run('threshold','10'),/sandbox unavailable/);
+ assert.equal(f.events.at(-1).outcome,'failed_or_uncertain');
 });

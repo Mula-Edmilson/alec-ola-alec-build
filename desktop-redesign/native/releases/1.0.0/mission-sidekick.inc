@@ -85,11 +85,8 @@ const alecTransformContractsAtStartup = (() => {
   if(!file||!alecPath.isAbsolute(file))return [];
   try{return readTransformContracts(file);}catch{return [];}
 })();
-const alecJsContractsAtStartup=(()=>{
-  const file=process.env.ALEC_JS_REPAIR_CONTRACTS_FILE;
-  if(!file||!alecPath.isAbsolute(file))return [];
-  try{return readJavaScriptContracts(file);}catch{return [];}
-})();
+const alecJsProvisioning=provisionJavaScriptContracts(process.env.ALEC_JS_REPAIR_CONTRACTS_FILE);
+const alecJsContractsAtStartup=alecJsProvisioning.contracts;
 let alecJsRepairStore,alecJsMaintenance;
 function alecJsAuthorized(id,action){
   if(!alecMissionAuthorized()||!alecSecurityAvailable()||!alecMissions().dispatchStatus().enabled||!alecJsContractsAtStartup.some(c=>c.id===id))return false;
@@ -358,7 +355,7 @@ function alecAutoHealStatus(){
     for(const contract of alecJsContractsAtStartup){try{if(alecJsRepair().inspect(contract.id).active)jsActive++;}catch{jsUnavailable++;}}
   }
   const jsMonitor=alecJsMaintenance?.status()??null;
-  const javascriptModules={configured:alecJsContractsAtStartup.length,active:jsActive,unavailable:jsUnavailable,monitor:jsMonitor,state:!enabled?'disabled':!alecJsContractsAtStartup.length?'no_approved_contracts':!authorized||!auditAvailable||!sandboxIntegrity||!dispatch.enabled?'blocked':jsMonitor?.budgetBlocked?'budget_unavailable':jsMonitor?.running?'monitoring':'not_started'};
+  const javascriptModules={configured:alecJsContractsAtStartup.length,active:jsActive,unavailable:jsUnavailable,externalState:alecJsProvisioning.externalState,monitor:jsMonitor,state:!enabled?'disabled':!alecJsContractsAtStartup.length?'no_approved_contracts':!authorized||!auditAvailable||!sandboxIntegrity||!dispatch.enabled?'blocked':jsMonitor?.budgetBlocked?'budget_unavailable':jsMonitor?.running?'monitoring':'not_started'};
   return {scope:'approved_restricted_data_programs',generalCodeRepair:false,javascriptModules,enabled,configured,active,unavailable,authorized,auditAvailable,sandboxIntegrity,dispatchEnabled:dispatch.enabled,monitor,
     state:!enabled?'disabled':!configured?'no_approved_contracts':!authorized||!auditAvailable||!sandboxIntegrity||!dispatch.enabled?'blocked':!active?'no_active_skills':monitor?.budgetBlocked?'budget_unavailable':monitor?.running?'monitoring':'not_started'};
 }
@@ -550,11 +547,17 @@ function alecCognitiveToolList() {
   });
   if(alecJsContractsAtStartup.length)candidateTools.push({
     name:'alec_js_repair',
-    description:'Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then submit the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
-    parameters:z.object({action:z.enum(['list','inspect','diagnose','prepare','submit','replace','repair','run','disable']),id:z.string().max(48).optional(),ticket:z.string().max(36).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
+    description:'For a verified local mission-health summary use mission_health without arguments; it aggregates current stored checkpoints through the default isolated evolvable module. Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then submit the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
+    parameters:z.object({action:z.enum(['list','inspect','diagnose','prepare','submit','replace','repair','run','disable','mission_health']),id:z.string().max(48).optional(),ticket:z.string().max(36).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
     execute:async({action,id,ticket,source,input},ctx)=>{
       if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||ctx?.signal?.aborted)throw Error('native_actions_disabled');
       const store=alecJsRepair(),signal=ctx?.signal;
+      if(action==='mission_health'){
+        if([id,ticket,source,input].some(v=>v!==undefined))throw Error('js_repair_unexpected_arguments');
+        const result=await readMissionHealth(store,alecMissions().list(),signal);
+        if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||!alecSecurityAvailable())throw Error('native_actions_disabled');
+        return {status:'observed',...result};
+      }
       if(action==='list')return {status:'observed',contracts:store.list()};
       if(action==='inspect')return {status:'observed',module:store.inspect(id)};
       if(action==='diagnose')return {status:'observed',diagnosis:await store.diagnose(id,signal)};
