@@ -256,6 +256,9 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
  }
  async function regression(ctx,id,action,state,source,signal,guard,observation=activeObservation(id,state)){
   const baseline=await proof(ctx,id,action,state,source,fixtures(ctx),signal,guard);
+  // An observation arriving while the fixed fixtures run must not be
+  // silently discarded by a later healthy result.
+  if(activeObservation(id,state)!==observation)fail('js_repair_stale_state');
   if(!observation)return baseline;
   // The live counterexample is a separate gate, never a training example.
   const extra=await proof(ctx,id,action,state,source,[observation.fixture],signal,guard);
@@ -300,7 +303,9 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
   return locked(id,'maintain',async ctx=>{
    const state=ctx.load();
    if(state.disabled)return {id,status:'inactive'};
+   const observed=activeObservation(id,state);
    const defect=await reproduce(ctx,id,'maintain',state,signal,guard);
+   if(activeObservation(id,state)!==observed)fail('js_repair_stale_state');
    if(defect.passed){
     if(!state.active)return {...activate(ctx,id,'maintain',state,defect.source,signal,guard,null),status:'healthy'};
     observations.delete(id);

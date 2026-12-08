@@ -172,3 +172,22 @@ test('damaged source notifies the monitor without running or repeating the user 
  assert.deepEqual(f.faults.at(-1),{id:'threshold',reason:'source_integrity'});
  assert.equal((await store.maintain('threshold')).status,'restored');
 });
+
+test('a runtime counterexample arriving during a healthy proof is retained for the next maintenance attempt',async t=>{
+ const builtin=provisionJavaScriptContracts().contracts[0],f=fixture(t,builtin),store=f.open();
+ const first=await store.maintain(BUILTIN_MISSION_HEALTH);
+ const bad=builtin.source.replace('return result;','if(items.length===3)result.uncertain=0;return result;');
+ const update=await store.replace(BUILTIN_MISSION_HEALTH,bad);
+ const actual=Array.from({length:3},()=>({state:'paused',steps:[{state:'uncertain'}]}));
+ let injected=false;
+ f.behavior(async(s,i)=>{
+  if(!injected){injected=true;assert.equal(store.observeMissionFault(actual,update.digest),true);}
+  return receipt(s,i);
+ });
+ await assert.rejects(store.maintain(BUILTIN_MISSION_HEALTH),/stale_state/);
+ assert.equal(store.inspect(BUILTIN_MISSION_HEALTH).active,update.digest);
+ f.behavior(async(s,i)=>receipt(s,i));
+ const fixed=await store.maintain(BUILTIN_MISSION_HEALTH);
+ assert.equal(fixed.rolledBack,true);assert.equal(fixed.digest,first.digest);
+ assert.equal((await readMissionHealth(store,actual)).counts.uncertain,3);
+});
