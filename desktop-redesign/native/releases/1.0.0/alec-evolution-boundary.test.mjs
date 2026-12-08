@@ -114,3 +114,18 @@ test('panel and bridge admission recheck revocation without disabling restrictiv
  assert.equal(authorizeInheritedPanelControl({...options,message:{type:'alec_folder_revoke'}}),true);
  assert.equal(mediatePanelMission({...options,message:{type:'alec_mission_cancel'},operation:()=>++calls}),4);
 });
+
+test('build-owned health queries retain the mandatory cognitive dispatch and audit gate',async()=>{
+ let allowed=true,dispatch=true,calls=0;const events=[];
+ const [tool]=mediateCognitiveTools({tools:[{name:'alec_js_repair',execute:async()=>{calls++;return {status:'observed'};}}],authorized:()=>allowed,dispatchEnabled:()=>dispatch,audit:e=>events.push(e)});
+ for(const action of ['mission_health','cognitive_health','skill_health']){
+  assert.equal((await tool.execute({action},{})).status,'observed');
+  assert.equal(events.at(-1).resource,'alec_js_repair:'+action);
+  assert.equal(events.at(-1).outcome,'completed');
+ }
+ assert.equal(calls,3);
+ allowed=false;await assert.rejects(tool.execute({action:'cognitive_health'},{}),/dispatch_denied/);
+ allowed=true;dispatch=false;await assert.rejects(tool.execute({action:'skill_health'},{}),/dispatch_denied/);
+ await assert.rejects(tool.execute({action:'unknown_health'},{}),/unclassified_action/);
+ assert.equal(calls,3);
+});
