@@ -324,3 +324,19 @@ test('revocation or unverified receipt leaves suspension intact',async t=>{
  await assert.rejects(monitor.rearm('clean',undefined,()=>approved),/rearm_unverified/);assert.equal(readFileSync(budgetFile,'utf8'),saved);
  valid=true;await assert.rejects(monitor.rearm('clean',undefined,()=>approved),/rearm_unverified/);assert.equal(readFileSync(budgetFile,'utf8'),saved);
 });
+
+
+test('automatic monitor reports bounded recovery evidence only after persisted completion',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'alec-recovery-receipt-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const events=[];const budgetFile=join(root,'budget.json');
+ const monitor=createTransformMaintenance({budgetFile,enabled:()=>true,canRun:()=>true,audit:e=>events.push(e),
+ store:{list:()=>['clean'],maintain:async id=>({id,status:'restored',digest:'a'.repeat(64),isolation:'windows_appcontainer',generated:true,reason:'output_mismatch',source:'PRIVATE_SOURCE'})}});
+ assert.equal(monitor.status().lastRecovery,null);
+ await monitor.tick();
+ const evidence=monitor.status().lastRecovery;
+ assert.equal(evidence.method,'generated_patch');assert.equal(evidence.reason,'output_mismatch');
+ assert.equal(evidence.isolation,'windows_appcontainer');assert.equal(evidence.digest,'a'.repeat(64));
+ assert.equal(JSON.stringify(evidence).includes('PRIVATE_SOURCE'),false);
+ assert.deepEqual(JSON.parse(readFileSync(budgetFile,'utf8')).entries,[]);
+ assert.equal(events[0].method,'generated_patch');
+});

@@ -115,7 +115,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
       typeof clock!=='function'||!Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
   let index = 0, timer = null, wake = null, busy = false, current = null, budgetBlocked=false;
   const priority=new Set();
-  let last=null,lastFailure=null;
+  let last=null,lastFailure=null,lastRecovery=null;
   const memory=new Map(),disk=budgetFile?createMaintenanceBudget(budgetFile):null;
   function runTick(priorityOnly=false) {
     if (busy || enabled() !== true || canRun() !== true) return {status:'disabled_or_busy'};
@@ -148,8 +148,16 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
       if(!guard()){end('failed_or_uncertain');return {id,status:'disabled_or_busy'};}
       if(!result||!['healthy','restored','inactive'].includes(result.status)||result.id!==id)throw Error('transform_maintenance_unverified');
       end('completed');
-      if(result.status==='restored')audit({id,status:'restored',digest:result.digest,...(result.isolation?{isolation:result.isolation}:{})});
+      // Export bounded diagnostic evidence, not source, user data or errors.
+      const recovery=result.status==='restored'?{
+        id,status:'restored',digest:result.digest,
+        ...(result.isolation?{isolation:result.isolation}:{}),
+        ...( ['source_integrity','output_mismatch','execution_failed','observed_output_mismatch'].includes(result.reason)?{reason:result.reason}:{}),
+        method:result.rolledBack===true?'rollback':result.restoredBaseline===true?'approved_baseline':result.generated===true||result.regenerated===true?'generated_patch':'verified_restore'
+      }:null;
+      if(recovery)audit(recovery);
       failures.delete(id);persist();
+      if(recovery)lastRecovery={...recovery,at:clock()};
       return result;
     };
     // Only fixed diagnostic codes are exposed: arbitrary errors may contain
@@ -238,7 +246,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
   function status(){
     let retryBudget=null;
     try{retryBudget=[...(disk?disk.snapshot():memory)].map(([id,row])=>({id,count:row.count,retryAt:row.retryAt,state:row.count>=MAX_FAILURES?'suspended':clock()<row.retryAt?'cooldown':'eligible'}));}catch{}
-    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked:budgetBlocked||retryBudget===null,retryBudget,pendingFaults:priority.size,last:last?{...last}:null,lastFailure:lastFailure?{...lastFailure}:null};
+    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked:budgetBlocked||retryBudget===null,retryBudget,pendingFaults:priority.size,last:last?{...last}:null,lastFailure:lastFailure?{...lastFailure}:null,lastRecovery:lastRecovery?{...lastRecovery}:null};
   }
   function start() {
     if (timer || enabled() !== true) return false;

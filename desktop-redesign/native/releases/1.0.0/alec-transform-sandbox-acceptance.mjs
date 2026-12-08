@@ -24,13 +24,34 @@ let allowed=true;
 const jsExample=(input,expected)=>({input:JSON.stringify(input),expected:JSON.stringify(expected)});
 const jsContract={id:'threshold',source:'n => n > 10',allowModelRepair:true,
  training:[jsExample("10",true),jsExample(9,false)],gate:[jsExample(10,true),jsExample(8,false)],trial:[jsExample(12,true),jsExample(-1,false)]};
+// Wait for the real scheduler to complete a recovery and commit its retry
+// budget. Never call tick(), diagnose(), repair() or maintain() as a trigger.
+async function awaitAutomaticRecovery(monitor,id){
+ const deadline=Date.now()+90000;
+ while(Date.now()<deadline){
+  const status=monitor.status();
+  if(status.lastRecovery?.id===id&&!status.busy){
+   assert.equal(status.lastRecovery.isolation,'windows_appcontainer');
+   assert.equal(status.budgetBlocked,false);
+   assert.ok(!status.retryBudget.some(row=>row.id===id));
+   return status.lastRecovery;
+  }
+  if(status.lastFailure?.id===id)throw Error('Automatic recovery failed: '+JSON.stringify(status.lastFailure));
+  await new Promise(r=>setTimeout(r,50));
+ }
+ throw Error('Automatic recovery deadline: '+id+' '+JSON.stringify(monitor.status()));
+}
 const jsRoot=join(root,'javascript-skills');
 const jsOpen=()=>createJavaScriptRepair({root:jsRoot,getContracts:()=>[jsContract],authorize:()=>allowed,sandbox});
 const jsStore=jsOpen();
 assert.equal(jsStore.inspect('threshold').active,null);
-const jsMonitor=createTransformMaintenance({store:jsStore,enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'js-budget.json')});
-const jsRecovery=await jsMonitor.tick();
-assert.equal(jsRecovery.status,'restored');assert.equal(jsRecovery.generated,true);
+const jsMonitor=createTransformMaintenance({store:jsStore,enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'js-budget.json'),intervalMs:1000});
+let jsRecovery;
+try{
+ assert.equal(jsMonitor.start(),true);
+ jsRecovery=await awaitAutomaticRecovery(jsMonitor,'threshold');
+}finally{jsMonitor.stop();}
+assert.equal(jsRecovery.status,'restored');assert.equal(jsRecovery.method,'generated_patch');
 assert.equal(jsRecovery.reason,'output_mismatch');assert.equal(jsRecovery.isolation,'windows_appcontainer');
 assert.equal(readFileSync(join(jsRoot,'threshold',jsRecovery.digest+'.js-source'),'utf8'),'n => n >= 10');
 assert.equal((await jsOpen().run('threshold','10')).output,'true');
@@ -38,8 +59,13 @@ const jsUpdated=await jsStore.replace('threshold','n => Number(n) >= 10');
 assert.equal(jsStore.inspect('threshold').previous,jsRecovery.digest);
 const jsDamaged=join(jsRoot,'threshold',jsUpdated.digest+'.js-source');
 writeFileSync(jsDamaged,'damaged JavaScript source');
-const jsRollback=await jsOpen().maintain('threshold');
-assert.equal(jsRollback.rolledBack,true);assert.equal(jsRollback.digest,jsRecovery.digest);
+const rollbackMonitor=createTransformMaintenance({store:jsOpen(),enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'js-budget.json'),intervalMs:1000});
+let jsRollback;
+try{
+ assert.equal(rollbackMonitor.start(),true);
+ jsRollback=await awaitAutomaticRecovery(rollbackMonitor,'threshold');
+}finally{rollbackMonitor.stop();}
+assert.equal(jsRollback.method,'rollback');assert.equal(jsRollback.digest,jsRecovery.digest);
 assert.equal(readFileSync(jsDamaged,'utf8'),'damaged JavaScript source');
 assert.equal((await jsOpen().run('threshold','12')).output,'true');
 const noHost=await sandbox.verifyCode("()=>typeof process + ':' + typeof require",['null']);
@@ -77,17 +103,26 @@ console.log('PASS: default build-owned mission-health module provisioned without
 // The independent host rejects the wrong answer, and the repair must prove
 // the additional live case before reverting to the previous version.
 const runtimeFaults=[];
-const runtimeOpen=()=>createJavaScriptRepair({root:join(root,'runtime-js-skills'),getContracts:()=>built.contracts,authorize:()=>allowed,sandbox,notifyFault:(id,reason)=>runtimeFaults.push({id,reason})});
+let runtimeMonitor;
+const runtimeOpen=()=>createJavaScriptRepair({root:join(root,'runtime-js-skills'),getContracts:()=>built.contracts,authorize:()=>allowed,sandbox,notifyFault:(id,reason)=>{
+ runtimeFaults.push({id,reason});
+ runtimeMonitor?.request(id);
+}});
 const runtimeStore=runtimeOpen(),runtimeInitial=await runtimeStore.maintain(BUILTIN_MISSION_HEALTH);
 const wrong=built.contracts[0].source.replace('return result;','if(items.length===3)result.uncertain=0;return result;');
 await runtimeStore.replace(BUILTIN_MISSION_HEALTH,wrong);
 const observedMissions=Array.from({length:3},()=>({state:'paused',steps:[{state:'uncertain'}]}));
-await assert.rejects(readMissionHealth(runtimeStore,observedMissions),/mission_result_unverified/);
-assert.equal(runtimeFaults.at(-1).reason,'observed_output_mismatch');
-const runtimeMonitor=createTransformMaintenance({store:runtimeStore,enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'runtime-js-budget.json')});
-runtimeMonitor.request(BUILTIN_MISSION_HEALTH);
-const runtimeRestored=await runtimeMonitor.tick();
-assert.equal(runtimeRestored.rolledBack,true);assert.equal(runtimeRestored.digest,runtimeInitial.digest);
+runtimeMonitor=createTransformMaintenance({store:runtimeStore,enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'runtime-js-budget.json'),intervalMs:3600000});
+let runtimeRestored;
+try{
+ assert.equal(runtimeMonitor.start(),true);
+ await assert.rejects(readMissionHealth(runtimeStore,observedMissions),/mission_result_unverified/);
+ assert.equal(runtimeFaults.at(-1).reason,'observed_output_mismatch');
+ // Interval deliberately exceeds the deadline: only the real fault
+ // notification can schedule the recovery, without a test-side request.
+ runtimeRestored=await awaitAutomaticRecovery(runtimeMonitor,BUILTIN_MISSION_HEALTH);
+}finally{runtimeMonitor.stop();}
+assert.equal(runtimeRestored.method,'rollback');assert.equal(runtimeRestored.digest,runtimeInitial.digest);
 assert.equal((await readMissionHealth(runtimeStore,observedMissions)).counts.uncertain,3);
 console.log('PASS: live mission counterexample beyond fixed tests triggered verified JavaScript rollback in real AppContainer.');
  // Repeat with a damaged previous primary. The independent regression must
@@ -95,10 +130,14 @@ console.log('PASS: live mission counterexample beyond fixed tests triggered veri
  const baselineUpdate=await runtimeStore.replace(BUILTIN_MISSION_HEALTH,wrong);
  const baselineFile=join(root,'runtime-js-skills',BUILTIN_MISSION_HEALTH,runtimeInitial.digest+'.js-source');
  writeFileSync(baselineFile,'damaged baseline primary');
- await assert.rejects(readMissionHealth(runtimeStore,observedMissions),/mission_result_unverified/);
- const baselineRestored=await runtimeStore.maintain(BUILTIN_MISSION_HEALTH);
- assert.equal(baselineRestored.restoredBaseline,true);
- assert.equal(baselineRestored.generated,false);
+ runtimeMonitor=createTransformMaintenance({store:runtimeStore,enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'runtime-js-budget.json'),intervalMs:3600000});
+ let baselineRestored;
+ try{
+  assert.equal(runtimeMonitor.start(),true);
+  await assert.rejects(readMissionHealth(runtimeStore,observedMissions),/mission_result_unverified/);
+  baselineRestored=await awaitAutomaticRecovery(runtimeMonitor,BUILTIN_MISSION_HEALTH);
+ }finally{runtimeMonitor.stop();}
+ assert.equal(baselineRestored.method,'approved_baseline');
  assert.equal(baselineRestored.digest,runtimeInitial.digest);
  assert.notEqual(baselineUpdate.digest,baselineRestored.digest);
  assert.equal(readFileSync(baselineFile+'.damaged','utf8'),'damaged baseline primary');
@@ -114,16 +153,23 @@ for(const [id,read,input,expected] of [
  const initial=await runtimeStore.maintain(id);
  const bad=contract.source.replace('return result;',id==='cognitive_health'?'if(items.length===3)result.uncertain=0;return result;':'if(items.length===5)result.active=0;return result;');
  await runtimeStore.replace(id,bad);
- await assert.rejects(read(runtimeStore,input),/result_unverified/);
  const file=join(root,'runtime-js-skills',id,initial.digest+'.js-source');
  writeFileSync(file,'damaged primary');writeFileSync(file+'.recovery','damaged recovery');
- const result=await runtimeStore.maintain(id);
- assert.equal(result.restoredBaseline,true);assert.equal(result.digest,initial.digest);
+ runtimeMonitor=createTransformMaintenance({store:runtimeStore,enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'runtime-js-budget.json'),intervalMs:3600000});
+ let result;
+ try{
+  assert.equal(runtimeMonitor.start(),true);
+  await assert.rejects(read(runtimeStore,input),/result_unverified/);
+  assert.equal(runtimeFaults.at(-1).id,id);
+  result=await awaitAutomaticRecovery(runtimeMonitor,id);
+ }finally{runtimeMonitor.stop();}
+ assert.equal(result.method,'approved_baseline');assert.equal(result.digest,initial.digest);
  assert.equal(readFileSync(file+'.damaged','utf8'),'damaged primary');
  assert.equal(readFileSync(file+'.recovery.damaged','utf8'),'damaged recovery');
  assert.deepEqual((await read(runtimeOpen(),input)).counts,expected);
  console.log('PASS: '+id+' live divergence rejected, approved baseline and recovery copy restored in real AppContainer.');
 }
+console.log('PASS: real autonomous scheduler generated a JS patch, detected corruption via periodic maintenance, and recovered all three production modules from runtime fault notifications without explicit repair calls.');
 // Model-supplied surgical patch protocol: real OS proof, no live model
 // credentials claimed. The candidate must pass all independent fixtures.
 const surgicalContract={...jsContract,id:'surgical',source:'n => false'};
