@@ -18,7 +18,7 @@ concurrency:
 jobs:
   fixed-probe:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,6 +52,7 @@ jobs:
           $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aB!9' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
           $created = $false
           $proc = $null
+          $testFailure = $null
           try {
             $user = New-LocalUser -Name $name -Password $password -Description 'Ephemeral ALEC sandbox acceptance identity'
             $created = $true
@@ -96,7 +97,14 @@ jobs:
             $proc = $null
             $script = Join-Path $acceptance 'alec-transform-sandbox-acceptance.mjs'
             $proc = Start-Process -FilePath (Join-Path $publicRoot 'roamies-node.exe') -Credential $credential -LoadUserProfile -ArgumentList @(('"'+$script+'"'),('"'+$fixtureRoot+'"')) -WorkingDirectory $publicRoot -RedirectStandardOutput (Join-Path $publicRoot 'skill-stdout.txt') -RedirectStandardError (Join-Path $publicRoot 'skill-stderr.txt') -PassThru
-            if (!$proc.WaitForExit(240000)) { throw 'Isolated skill integration timed out' }
+            # This is the aggregate acceptance-suite deadline, not a sandbox
+            # execution timeout. Individual native/JS proof deadlines and
+            # resource limits remain unchanged.
+            if (!$proc.WaitForExit(420000)) {
+              Stop-Process -Id $proc.Id -Force -ErrorAction Stop
+              if (!$proc.WaitForExit(10000)) { throw 'Acceptance process did not terminate after timeout' }
+              throw 'Isolated skill integration exceeded aggregate 420-second deadline'
+            }
             Get-Content -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -ErrorAction SilentlyContinue
             Get-Content -LiteralPath (Join-Path $publicRoot 'skill-stderr.txt') -ErrorAction SilentlyContinue
             if ($proc.ExitCode -ne 0) { throw "Isolated skill integration failed ($($proc.ExitCode))" }
@@ -105,9 +113,47 @@ jobs:
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: live mission counterexample' -Quiet)) { throw 'Missing runtime counterexample rollback receipt' }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: actual generated skill validated' -Quiet)) { throw 'Missing end-to-end skill receipt' }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: cross-phase cognitive identity' -Quiet)) { throw 'Missing cross-phase cognitive/evolution/recovery receipt' }
+            if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: real autonomous scheduler generated a JS patch' -Quiet)) { throw 'Missing autonomous scheduler recovery receipt' }
+            if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: operational Live provider error policy recovered automatically' -Quiet)) { throw 'Missing Live provider policy recovery receipt' }
+          } catch {
+            $testFailure = $_
+            Write-Host ('Primary acceptance failure: ' + $_.Exception.Message)
+            foreach ($log in @('stdout.txt','stderr.txt','skill-stdout.txt','skill-stderr.txt')) {
+              $logPath = Join-Path $publicRoot $log
+              if (Test-Path -LiteralPath $logPath) {
+                Write-Host ('--- ' + $log + ' ---')
+                Get-Content -LiteralPath $logPath -ErrorAction Continue
+              }
+            }
+            throw
           } finally {
-            if ($proc -and !$proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+            $cleanupFailures = @()
+            try {
+              if ($proc -and !$proc.HasExited) {
+                Stop-Process -Id $proc.Id -Force -ErrorAction Stop
+                if (!$proc.WaitForExit(10000)) { throw 'Acceptance process still running' }
+              }
+            } catch { $cleanupFailures += $_.Exception.Message }
             if ($proc) { $proc.Dispose() }
-            if ($created) { Remove-LocalUser -Name $name -ErrorAction Stop }
-            if (Test-Path -LiteralPath $publicRoot) { Remove-Item -LiteralPath $publicRoot -Recurse -Force }
+            try {
+              if ($created) { Remove-LocalUser -Name $name -ErrorAction Stop }
+            } catch { $cleanupFailures += $_.Exception.Message }
+            try {
+              # Never loosen the canary ACL to make a failing test pass.
+              # Native workers have bounded lifetimes; retry only deletion
+              # of the unique disposable test directory after termination.
+              if (Test-Path -LiteralPath $publicRoot) {
+                for ($attempt=1; $attempt -le 4; $attempt++) {
+                  try { Remove-Item -LiteralPath $publicRoot -Recurse -Force -ErrorAction Stop; break }
+                  catch {
+                    if ($attempt -eq 4) { throw }
+                    Start-Sleep -Seconds 3
+                  }
+                }
+              }
+            } catch { $cleanupFailures += $_.Exception.Message }
+            if ($cleanupFailures.Count -gt 0) {
+              foreach ($failure in $cleanupFailures) { Write-Warning ('Acceptance cleanup failure: ' + $failure) }
+              if ($null -eq $testFailure) { throw 'Acceptance cleanup incomplete' }
+            }
           }
