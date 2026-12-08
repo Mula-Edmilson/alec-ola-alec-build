@@ -60,21 +60,45 @@ export function localCognitiveStatus(snapshot){
  return 'Identidade local: ALEC. Aprendizagem '+learning+'. Nas lições disponíveis: '+counts.verified+' verificações, '+counts.failed+' falhas e '+counts.uncertain+' efeitos incertos.'+availability+guidance+' Histórico local, não é prova do estado actual. Nenhuma acção executada.';
 }
 
-const AUTOHEAL_STATUS=new Set(['estado do auto-heal','estado do auto heal','auto-heal status','auto heal status','o auto-heal esta a funcionar','o auto heal esta a funcionar','auto-heal esta a funcionar','auto heal esta a funcionar','o auto-heal funciona','o auto heal funciona','o auto-heal esta activo','o auto heal esta activo','o auto-heal esta ativo','o auto heal esta ativo']);
+const AUTOHEAL_STATUS=new Set(['apresenta o estado real do auto-heal','apresenta o estado real do auto heal','qual e o estado real do auto-heal','qual e o estado real do auto heal','qual e o estado do auto-heal','qual e o estado do auto heal','estado do auto-heal','estado do auto heal','auto-heal status','auto heal status','o auto-heal esta a funcionar','o auto heal esta a funcionar','auto-heal esta a funcionar','auto heal esta a funcionar','o auto-heal funciona','o auto heal funciona','o auto-heal esta activo','o auto heal esta activo','o auto-heal esta ativo','o auto heal esta ativo']);
 export function localAutoHealStatusRequest(text){return AUTOHEAL_STATUS.has(norm(text));}
 export function localAutoHealStatus(s){
- if(s?.scope!=='approved_restricted_data_programs'||s.generalCodeRepair!==false||typeof s.enabled!=='boolean'||
+ const integrated=s?.scope==='approved_restricted_data_programs_and_javascript_modules';
+ if((!integrated&&s?.scope!=='approved_restricted_data_programs')||s.generalCodeRepair!==false||typeof s.enabled!=='boolean'||
     !Number.isSafeInteger(s.configured)||s.configured<0||s.configured>16||!Number.isSafeInteger(s.active)||s.active<0||s.active>s.configured||
     !Number.isSafeInteger(s.unavailable)||s.unavailable<0||s.active+s.unavailable>s.configured)throw Error('local_autoheal_status_unavailable');
- const states={disabled:'desactivado',no_approved_contracts:'sem contratos autorizados',blocked:'bloqueado pelas verificações de segurança ou autorização',no_active_skills:'sem competências activas',budget_unavailable:'orçamento de manutenção indisponível',monitoring:'monitorização activa',not_started:'monitorização ainda não iniciada'};
+ const states={disabled:'desactivado',no_approved_contracts:'sem contratos autorizados',blocked:'bloqueado pelas verificações de segurança ou autorização',no_active_skills:'sem competências activas',budget_unavailable:'orçamento de manutenção indisponível',monitoring:'monitorização activa',not_started:'monitorização ainda não iniciada',initializing:'inicialização em curso'};
  if(!Object.hasOwn(states,s.state))throw Error('local_autoheal_status_unavailable');
- if(s.state==='monitoring'&&(s.enabled!==true||s.active===0||s.monitor?.running!==true||s.authorized!==true||s.auditAvailable!==true||s.sandboxIntegrity!==true||s.dispatchEnabled!==true))throw Error('local_autoheal_status_unavailable');
+ const gates=s.authorized===true&&s.auditAvailable===true&&s.sandboxIntegrity===true&&s.dispatchEnabled===true;
+ const js=s.javascriptModules;
+ let detail='';
+ if(integrated){
+  const moduleStates={active:'activo',initializing:'por inicializar',revoked:'revogado',blocked:'bloqueado',unavailable:'indisponível'};
+  if(!js||!Number.isSafeInteger(js.configured)||js.configured<0||js.configured>16||
+   !Number.isSafeInteger(js.active)||js.active<0||js.active>js.configured||
+   !Number.isSafeInteger(js.unavailable)||js.unavailable<0||js.active+js.unavailable>js.configured||
+   !Array.isArray(js.modules)||js.modules.length!==js.configured||!Object.hasOwn(states,js.state)||
+   js.modules.some(m=>!m||typeof m.id!=='string'||!/^[a-z][a-z0-9_]{0,47}$/u.test(m.id)||!Object.hasOwn(moduleStates,m.state)||(m.state==='active'?!/^[a-f0-9]{64}$/u.test(m.digest):m.digest!==null))||
+   new Set(js.modules.map(m=>m.id)).size!==js.configured||
+   js.modules.filter(m=>m.state==='active').length!==js.active||
+   js.modules.filter(m=>m.state==='blocked'||m.state==='unavailable').length!==js.unavailable||
+   (!gates&&js.active>0)||
+   (js.state==='monitoring'&&(!gates||s.enabled!==true||js.monitor?.running!==true)))throw Error('local_autoheal_status_unavailable');
+  const known=['mission_health','cognitive_health','skill_health'];
+  detail=' Sandbox (integridade): '+(s.sandboxIntegrity===true?'verificada':'não confirmada')+'.'+
+   ' Módulos JavaScript autorizados: '+js.configured+' configurados, '+js.active+' activos, '+js.unavailable+' indisponíveis. Estado: '+states[js.state]+'.'+
+   known.flatMap(id=>{const m=js.modules.find(v=>v.id===id);return m?[id+': '+moduleStates[m.state]+'.']:[];}).join(' ').replace(/^(.+)/u,' $1')+
+   (js.externalState==='rejected'?' Configuração externa rejeitada; mantêm-se apenas os módulos integrados.':'')+
+   (Number.isSafeInteger(js.monitor?.pendingFaults)&&js.monitor.pendingFaults>=0?' Pedidos prioritários pendentes: '+js.monitor.pendingFaults+'.':'');
+ }
+ if(s.state==='monitoring'&&(!gates||s.enabled!==true||(!integrated||s.configured>0)&&(s.active===0||s.monitor?.running!==true)||integrated&&s.configured===0&&js.state!=='monitoring'))throw Error('local_autoheal_status_unavailable');
  const outcomes={healthy:'competência saudável',restored:'competência recuperada',inactive:'competência inactiva',blocked:'recuperação bloqueada',disabled_or_busy:'indisponível ou ocupado',cooldown_or_suspended:'em espera ou suspenso',budget_unavailable:'orçamento indisponível',budget_exhausted:'orçamento esgotado',audit_unavailable:'auditoria indisponível'};
  const reasons={no_verified_recovery:'não existe recuperação verificada',sandbox_unavailable:'sandbox indisponível',sandbox_busy:'sandbox ocupado',concurrent_change:'estado alterado durante a prova',authorization_revoked:'autorização revogada',verification_failed:'verificação falhou',recovery_evidence_conflict:'conflito com evidência anterior',ledger_integrity_failed:'integridade do registo falhou',version_limit:'limite de versões',copy_integrity_failed:'cópia corrompida',audit_event_rejected:'evento de auditoria rejeitado',unclassified_failure:'falha sem causa confirmada'};
  const last=s.monitor?.last?.status,lastFailure=s.monitor?.lastFailure?.reason;
- return 'Auto-Heal de competências JSON: '+states[s.state]+'. '+s.configured+' contratos autorizados; '+s.active+' competências activas; '+s.unavailable+' indisponíveis.'+
+ const jsonState=integrated&&s.configured===0?(s.enabled?'sem contratos autorizados':'desactivado'):states[s.state];
+ return 'Auto-Heal de competências JSON: '+jsonState+'. '+s.configured+' contratos autorizados; '+s.active+' competências activas; '+s.unavailable+' indisponíveis.'+
  (Object.hasOwn(outcomes,last)?' Último ciclo: '+outcomes[last]+'.':' Ainda não existe resultado de manutenção consultável.')+
  (Object.hasOwn(reasons,lastFailure)?' Última falha registada: '+reasons[lastFailure]+'.':'')+
- (Number.isSafeInteger(s.javascriptModules?.configured)&&Number.isSafeInteger(s.javascriptModules?.active)?' Módulos JavaScript autorizados: '+s.javascriptModules.configured+' configurados, '+s.javascriptModules.active+' activos. Estado: '+(Object.hasOwn(states,s.javascriptModules.state)?states[s.javascriptModules.state]:'indisponível')+'.'+(s.javascriptModules.externalState==='rejected'?' Configuração externa rejeitada; mantêm-se apenas os módulos integrados.':'')+(Number.isSafeInteger(s.javascriptModules.monitor?.pendingFaults)?' Falhas prioritárias pendentes: '+s.javascriptModules.monitor.pendingFaults+'.':''):'')+
+ (integrated?detail:Number.isSafeInteger(s.javascriptModules?.configured)&&Number.isSafeInteger(s.javascriptModules?.active)?' Módulos JavaScript autorizados: '+s.javascriptModules.configured+' configurados, '+s.javascriptModules.active+' activos. Estado: '+(Object.hasOwn(states,s.javascriptModules.state)?states[s.javascriptModules.state]:'indisponível')+'.'+(s.javascriptModules.externalState==='rejected'?' Configuração externa rejeitada; mantêm-se apenas os módulos integrados.':'')+(Number.isSafeInteger(s.javascriptModules.monitor?.pendingFaults)?' Falhas prioritárias pendentes: '+s.javascriptModules.monitor.pendingFaults+'.':''):'')+
  ' A reparação automática está limitada a módulos evolutivos autorizados; a reparação geral do código do ALEC não está implementada integralmente.';
 }

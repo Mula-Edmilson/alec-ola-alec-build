@@ -64,3 +64,17 @@ test('local Auto-Heal status requires observed monitoring and never claims gener
  assert.throws(()=>localAutoHealStatus({...view,monitor:{running:false}}),/unavailable/);
  assert.match(localAutoHealStatus({...view,configured:0,active:0,state:'no_approved_contracts',monitor:null}),/sem contratos autorizados/);
 });
+
+
+test('local status accepts the integrated runtime shape without claiming inactive modules are active',()=>{
+ const ids=['mission_health','cognitive_health','skill_health'];
+ const modules=ids.map(id=>({id,state:'initializing',digest:null}));
+ const view={scope:'approved_restricted_data_programs_and_javascript_modules',generalCodeRepair:false,enabled:true,configured:0,active:0,unavailable:0,authorized:true,auditAvailable:true,sandboxIntegrity:true,dispatchEnabled:true,monitor:null,state:'initializing',javascriptModules:{configured:3,active:0,unavailable:0,state:'initializing',modules,monitor:{running:true,pendingFaults:3}}};
+ assert.match(localAutoHealStatus(view),/0 activos/);assert.match(localAutoHealStatus(view),/cognitive_health: por inicializar/);
+ const ready={...view,state:'monitoring',javascriptModules:{...view.javascriptModules,state:'monitoring',active:3,modules:ids.map(id=>({id,state:'active',digest:'a'.repeat(64)}))}};
+ assert.match(localAutoHealStatus(ready),/3 activos/);assert.match(localAutoHealStatus(ready),/Sandbox \(integridade\): verificada/);assert.match(localAutoHealStatus(ready),/skill_health: activo/);
+ assert.throws(()=>localAutoHealStatus({...ready,sandboxIntegrity:false}),/unavailable/);
+ assert.throws(()=>localAutoHealStatus({...ready,javascriptModules:{...ready.javascriptModules,active:2}}),/unavailable/);
+ assert.equal(localAutoHealStatusRequest('Apresenta o estado real do Auto-Heal.'),true);
+ assert.equal(localAutoHealStatusRequest('Apresenta o estado real do Auto-Heal e altera o código'),false);
+});

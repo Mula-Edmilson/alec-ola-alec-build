@@ -17,6 +17,7 @@ import { createMissionSkills } from '../alec-mission-skills.mjs';
 import { createTransformSkills, readTransformContracts } from '../alec-transform-skills.mjs';
 import { createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, isBuildOwnedJavaScript, BUILTIN_MISSION_HEALTH } from '../alec-js-repair.mjs';
 import { transformMaintenanceEnabled } from '../alec-transform-repair.mjs';
+import { localAutoHealStatus } from '../alec-unified-intelligence.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createScopedApproval, mediateCognitiveTools } from '../alec-evolution-boundary.mjs';
 import { createSecurityJournal } from '../alec-security-journal.mjs';
@@ -195,6 +196,9 @@ test('same mission verifies a real local file through the Normal and Live native
       await assert.rejects(forge.execute({action:'status'},{...ctx,toolCallId:'duplicate-autoheal-status'}),/repeated_operation/);
       const activeStatus=await forge.execute({action:'status'},{...ctx,signal:new AbortController().signal,toolCallId:'verified-autoheal-status'});
       assert.equal(activeStatus.autoHeal.javascriptModules.active,3);
+      assert.match(localAutoHealStatus(startupStatus.autoHeal),/0 activos/);
+      assert.match(localAutoHealStatus(activeStatus.autoHeal),/3 activos/);
+      assert.match(localAutoHealStatus(activeStatus.autoHeal),/cognitive_health: activo/);
       assert.ok(activeStatus.autoHeal.javascriptModules.modules.every(v=>v.state==='active'&&/^[a-f0-9]{64}$/.test(v.digest)));
       live.beginObjective();
       const replay = alecMissionSkills().replay(recipe.id);
