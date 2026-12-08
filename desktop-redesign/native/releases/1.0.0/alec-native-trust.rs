@@ -76,6 +76,139 @@ fn lock_sandbox(folder:&Path,expected:[&str;3])->io::Result<[fs::File;3]>{
         lock_verified(&folder.join("alec-transform-runtime.mjs"),expected[2])?,
     ])
 }
+// Recovery authority is independent of the sidecar, including its Auto-Heal.
+// Only exact build-pinned bytes for fixed runtime locations may be restored.
+// No downloaded source, model output, arbitrary destination, elevation or
+// trust-reference change is accepted.
+#[cfg(windows)]
+fn lock_directory(path:&Path)->io::Result<fs::File>{
+    use std::os::windows::fs::{MetadataExt,OpenOptionsExt};
+    let file=fs::OpenOptions::new().read(true).share_mode(3)
+        .custom_flags(0x02200000).open(path)?;
+    let meta=file.metadata()?;
+    if !meta.is_dir()||meta.file_attributes()&0x400!=0{
+        return Err(io::Error::new(io::ErrorKind::InvalidData,"untrusted recovery directory"));
+    }
+    Ok(file)
+}
+#[cfg(windows)]
+fn recovery_error(message:&'static str)->io::Error{
+    io::Error::new(io::ErrorKind::InvalidData,message)
+}
+#[cfg(windows)]
+fn component_path(root:&Path,name:&str)->std::path::PathBuf{
+    root.join(name)
+}
+#[cfg(windows)]
+fn component_specs()->[(&'static str,&'static str,&'static str);7]{
+    [
+      ("roamies-node.exe","node.bin",ALEC_NODE_SHA256),
+      ("sidecar/sidekick.mjs","sidekick.bin",ALEC_SIDEKICK_SHA256),
+      ("roamies-voice.exe","voice.bin",ALEC_VOICE_SHA256),
+      ("roamies-hands.exe","hands.bin",ALEC_HANDS_SHA256),
+      ("sandbox-runtime/alec-sandbox-host.exe","sandbox-host.bin",ALEC_SANDBOX_HOST_SHA256),
+      ("sandbox-runtime/alec-transform-worker.mjs","sandbox-worker.bin",ALEC_SANDBOX_WORKER_SHA256),
+      ("sandbox-runtime/alec-transform-runtime.mjs","sandbox-runtime.bin",ALEC_SANDBOX_RUNTIME_SHA256),
+    ]
+}
+#[cfg(windows)]
+fn restore_component(target:&Path,backup:&Path,expected:&str)->io::Result<(fs::File,bool)>{
+    use std::io::{Seek,SeekFrom,Write};
+    use std::os::windows::fs::{MetadataExt,OpenOptionsExt};
+    let old=match lock_and_hash_regular(target){
+        Ok((file,digest)) if digest==expected=>return Ok((file,false)),
+        Ok((file,digest))=>Some((file,digest)),
+        Err(e) if e.kind()==io::ErrorKind::NotFound=>None,
+        // Empty regular files are recoverable. All other invalid objects,
+        // reparse points, sharing errors and permission errors fail closed.
+        Err(e) if e.kind()==io::ErrorKind::InvalidData=>{
+            let m=fs::symlink_metadata(target)?;
+            if !m.is_file()||m.file_attributes()&0x400!=0||m.len()!=0{return Err(e);}
+            let file=fs::OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(target)?;
+            let m=file.metadata()?;
+            if !m.is_file()||m.file_attributes()&0x400!=0||m.len()!=0{return Err(e);}
+            Some((file,format!("{:x}",Sha256::digest(b""))))
+        },
+        Err(e)=>return Err(e),
+    };
+    let mut approved=lock_verified(backup,expected)?;
+    let parent=target.parent().ok_or_else(||recovery_error("missing recovery parent"))?;
+    let name=target.file_name().and_then(|n|n.to_str()).ok_or_else(||recovery_error("invalid recovery component"))?;
+    // An interrupted transaction is not silently discarded. Preserve it for
+    // diagnosis and never let a second writer reuse the pending pathname.
+    let pending=parent.join(format!("{name}.alec-repair-pending"));
+    let mut staged=fs::OpenOptions::new().write(true).create_new(true).share_mode(0).open(&pending)?;
+    let mut committed=false;
+    let result=(||->io::Result<(fs::File,bool)>{
+        approved.seek(SeekFrom::Start(0))?;
+        io::copy(&mut approved,&mut staged)?;
+        staged.sync_all()?;
+        drop(staged);
+        // Re-read the staged bytes before replacing anything.
+        let proof=lock_verified(&pending,expected)?;
+        if let Some((mut damaged,digest))=old{
+            // Keep a bounded immutable-by-convention forensic copy, not
+            // arbitrary source text in logs. Existing evidence is verified.
+            let prefix=format!("{name}.alec-damaged-");
+            let evidence=parent.join(format!("{prefix}{digest}"));
+            if evidence.exists(){
+                if damaged.metadata()?.len()==0{
+                    let m=fs::symlink_metadata(&evidence)?;
+                    if !m.is_file()||m.file_attributes()&0x400!=0||m.len()!=0{return Err(recovery_error("invalid empty recovery evidence"));}
+                }else{let _existing=lock_verified(&evidence,&digest)?;}
+            }else{
+                let count=fs::read_dir(parent)?.filter_map(Result::ok).filter(|entry|entry.file_name().to_string_lossy().starts_with(&prefix)).count();
+                if count>=3{return Err(recovery_error("recovery evidence limit"));}
+                let mut saved=fs::OpenOptions::new().write(true).create_new(true).share_mode(0).open(&evidence)?;
+                damaged.seek(SeekFrom::Start(0))?;
+                io::copy(&mut damaged,&mut saved)?;
+                saved.flush()?;saved.sync_all()?;
+                drop(saved);
+                if damaged.metadata()?.len()!=0{let _verified=lock_verified(&evidence,&digest)?;}
+            }
+            drop(damaged);
+        }
+        drop(proof);
+        // Same-directory atomic replace; never open or write the corrupt
+        // target, and never execute until the replacement is re-verified.
+        fs::rename(&pending,target)?;
+        committed=true;
+        let verified=lock_verified(target,expected)?;
+        Ok((verified,true))
+    })();
+    if !committed{let _=fs::remove_file(&pending);}
+    result
+}
+#[cfg(windows)]
+pub struct InstalledRuntimeGuard{
+    _components:Vec<fs::File>,
+    _directories:Vec<fs::File>,
+    pub recovered:usize,
+}
+#[cfg(windows)]
+pub fn recover_installed_runtime(root:&Path)->io::Result<InstalledRuntimeGuard>{
+    let root=fs::canonicalize(root)?;
+    // Hold directory handles against deletion/rename for the transaction.
+    let directories=vec![lock_directory(&root)?,lock_directory(&root.join("sidecar"))?,
+        lock_directory(&root.join("sandbox-runtime"))?,lock_directory(&root.join("recovery-runtime"))?];
+    let mut components=Vec::new();
+    let mut recovered=0;
+    for (relative,backup,expected) in component_specs(){
+        let (guard,changed)=restore_component(&component_path(&root,relative),&root.join("recovery-runtime").join(backup),expected)?;
+        if changed{recovered+=1;eprintln!("ALEC runtime recovery verified: {relative}");}
+        components.push(guard);
+    }
+    Ok(InstalledRuntimeGuard{_components:components,_directories:directories,recovered})
+}
+#[cfg(windows)]
+pub fn installed_runtime_recovery_probe()->i32{
+    // No caller-selected paths. CI uses a disposable copy of this executable.
+    let result=std::env::current_exe().and_then(|exe|{
+        let root=exe.parent().ok_or_else(||recovery_error("missing executable directory"))?;
+        recover_installed_runtime(root)
+    });
+    match result{Ok(guard)=>if guard.recovered>0{0}else{10},Err(_)=>12}
+}
 #[cfg(all(windows,test))]
 mod tests{
     use super::*;
@@ -101,6 +234,41 @@ mod tests{
         assert_eq!(ALEC_NODE_SHA256.len(),64);
         assert_eq!(ALEC_SIDEKICK_SHA256.len(),64);
         for digest in [ALEC_SANDBOX_HOST_SHA256,ALEC_SANDBOX_WORKER_SHA256,ALEC_SANDBOX_RUNTIME_SHA256]{assert_eq!(digest.len(),64);}
+    }
+    #[test]
+    fn native_recovery_restores_exact_bytes_and_rejects_untrusted_backup(){
+        let dir=std::env::temp_dir().join(format!("alec-native-recover-{}-{}",std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&dir).unwrap();
+        let target=dir.join("runtime.mjs");
+        let backup=dir.join("approved.bin");
+        let expected="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let _dir_guard=lock_directory(&dir).unwrap();
+        fs::write(&backup,b"abc").unwrap();
+        fs::write(&target,b"abd").unwrap();
+        let (guard,repaired)=restore_component(&target,&backup,expected).unwrap();
+        assert!(repaired);assert_eq!(fs::read(&target).unwrap(),b"abc");
+        assert!(fs::write(&target,b"tamper").is_err());
+        drop(guard);
+        let damaged=format!("{:x}",Sha256::digest(b"abd"));
+        assert_eq!(fs::read(dir.join(format!("runtime.mjs.alec-damaged-{damaged}"))).unwrap(),b"abd");
+        fs::remove_file(&target).unwrap();
+        let (guard,repaired)=restore_component(&target,&backup,expected).unwrap();
+        assert!(repaired);drop(guard);
+        let (guard,repaired)=restore_component(&target,&backup,expected).unwrap();
+        assert!(!repaired);drop(guard);
+        fs::write(&target,b"").unwrap();
+        let (guard,repaired)=restore_component(&target,&backup,expected).unwrap();
+        assert!(repaired);drop(guard);
+        fs::write(&target,b"bad").unwrap();fs::write(&backup,b"forged").unwrap();
+        assert!(restore_component(&target,&backup,expected).is_err());
+        assert_eq!(fs::read(&target).unwrap(),b"bad");
+        fs::write(&backup,b"abc").unwrap();
+        fs::write(dir.join("runtime.mjs.alec-repair-pending"),b"interrupted").unwrap();
+        assert!(restore_component(&target,&backup,expected).is_err());
+        assert_eq!(fs::read(&target).unwrap(),b"bad");
+        assert_eq!(fs::read(dir.join("runtime.mjs.alec-repair-pending")).unwrap(),b"interrupted");
+        drop(_dir_guard);fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn native_sandbox_reference_refuses_missing_or_tampered_component(){

@@ -253,7 +253,7 @@ jobs:
       - name: Verify independent compiled native trust guard
         if: github.ref_name == 'alec-100-cognitive-intelligence'
         shell: bash
-        run: cargo test --manifest-path upstream/showcase/tauri/src-tauri/Cargo.toml --release --bin roamies alec_native_trust::tests::checks_actual_bytes_and_refuses_missing_or_adulterated_runtime
+        run: cargo test --manifest-path upstream/showcase/tauri/src-tauri/Cargo.toml --release --bin roamies alec_native_trust::tests
       - name: Verify in-place upgrade preserves existing local profile
         if: env.ALEC_UPDATER_PUBLIC_KEY != ''
         working-directory: upstream/showcase/tauri
@@ -425,6 +425,53 @@ jobs:
               }
             }
             Write-Host 'PASS: installed Guardian resources and pinned manifest match engineering bytes.'
+            # Corrupt only an isolated copy of the actual installed package.
+            # The native EXE owns the compiled hashes and accepts no path argument.
+            $recoveryRoot=Join-Path $env:RUNNER_TEMP ('ALEC-native-recovery-'+[guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $recoveryRoot | Out-Null
+            try {
+              Copy-Item -LiteralPath $app.FullName -Destination $recoveryRoot
+              Get-ChildItem -LiteralPath $dir -Filter '*.dll' -File | Copy-Item -Destination $recoveryRoot
+              $components=[ordered]@{
+                'roamies-node.exe'='node.bin'
+                'sidecar/sidekick.mjs'='sidekick.bin'
+                'roamies-voice.exe'='voice.bin'
+                'roamies-hands.exe'='hands.bin'
+                'sandbox-runtime/alec-sandbox-host.exe'='sandbox-host.bin'
+                'sandbox-runtime/alec-transform-worker.mjs'='sandbox-worker.bin'
+                'sandbox-runtime/alec-transform-runtime.mjs'='sandbox-runtime.bin'
+              }
+              foreach($folder in @('sidecar','sandbox-runtime','recovery-runtime')){
+                New-Item -ItemType Directory -Path (Join-Path $recoveryRoot $folder) | Out-Null
+              }
+              $hashes=@{}
+              foreach($name in $components.Keys){
+                $source=Join-Path $dir $name
+                $backup=Join-Path $dir ('recovery-runtime/'+$components[$name])
+                $hashes[$name]=(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+                if((Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash -ne $hashes[$name]){throw "Recovery copy mismatch: $name"}
+                Copy-Item -LiteralPath $source -Destination (Join-Path $recoveryRoot $name)
+                Copy-Item -LiteralPath $backup -Destination (Join-Path $recoveryRoot ('recovery-runtime/'+$components[$name]))
+                if($name -eq 'roamies-node.exe'){Remove-Item -LiteralPath (Join-Path $recoveryRoot $name)}
+                else{[IO.File]::WriteAllText((Join-Path $recoveryRoot $name),'controlled corruption')}
+              }
+              $probe=Join-Path $recoveryRoot $app.Name
+              $result=Start-Process -FilePath $probe -ArgumentList '--alec-runtime-recovery-check' -Wait -PassThru
+              if($result.ExitCode -ne 0){throw "Native installed recovery failed: $($result.ExitCode)"}
+              foreach($name in $components.Keys){
+                if((Get-FileHash -LiteralPath (Join-Path $recoveryRoot $name) -Algorithm SHA256).Hash -ne $hashes[$name]){throw "Restored bytes mismatch: $name"}
+              }
+              $result=Start-Process -FilePath $probe -ArgumentList '--alec-runtime-recovery-check' -Wait -PassThru
+              if($result.ExitCode -ne 10){throw 'Healthy runtime was not recognized after recovery'}
+              $target=Join-Path $recoveryRoot 'sidecar/sidekick.mjs'
+              [IO.File]::WriteAllText($target,'second controlled corruption')
+              [IO.File]::WriteAllText((Join-Path $recoveryRoot 'recovery-runtime/sidekick.bin'),'forged recovery')
+              $result=Start-Process -FilePath $probe -ArgumentList '--alec-runtime-recovery-check' -Wait -PassThru
+              if($result.ExitCode -ne 12 -or [IO.File]::ReadAllText($target) -ne 'second controlled corruption'){throw 'Untrusted recovery was not rejected'}
+              Write-Host 'PASS: installed native recovery restores seven exact runtime components, survives restart and rejects forged backup without executing it.'
+            } finally {
+              Remove-Item -LiteralPath $recoveryRoot -Recurse -Force
+            }
           }
           & (Join-Path $dir 'roamies-hands.exe') --self-test
           if ($LASTEXITCODE) { throw 'Hands self-test failed' }
