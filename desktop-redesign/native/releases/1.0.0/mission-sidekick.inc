@@ -547,10 +547,11 @@ function alecCognitiveToolList() {
   });
   if(alecJsContractsAtStartup.length)candidateTools.push({
     name:'alec_js_repair',
-    description:'For a verified local mission-health summary use mission_health without arguments; it aggregates current stored checkpoints through the default isolated evolvable module. Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then submit the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
-    parameters:z.object({action:z.enum(['list','inspect','diagnose','prepare','submit','replace','repair','run','disable','mission_health']),id:z.string().max(48).optional(),ticket:z.string().max(36).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
-    execute:async({action,id,ticket,source,input},ctx)=>{
+    description:'For a verified local mission-health summary use mission_health without arguments; it aggregates current stored checkpoints through the default isolated evolvable module. Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then prefer submit_patch with one exact unique target, replacement and original 1-based line; submit can provide the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
+    parameters:z.object({action:z.enum(['list','inspect','diagnose','prepare','submit','submit_patch','replace','repair','run','disable','mission_health']),id:z.string().max(48).optional(),ticket:z.string().max(36).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional(),target:z.string().max(2048).optional(),replacement:z.string().max(2048).optional(),line:z.number().int().min(1).optional()}).strict(),
+    execute:async({action,id,ticket,source,input,target,replacement,line},ctx)=>{
       if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||ctx?.signal?.aborted)throw Error('native_actions_disabled');
+      if(action!=='submit_patch'&&[target,replacement,line].some(v=>v!==undefined))throw Error('js_repair_unexpected_arguments');
       const store=alecJsRepair(),signal=ctx?.signal;
       if(action==='mission_health'){
         if([id,ticket,source,input].some(v=>v!==undefined))throw Error('js_repair_unexpected_arguments');
@@ -564,6 +565,10 @@ function alecCognitiveToolList() {
       if(action==='repair')return {status:'observed',repair:await store.maintain(id,signal)};
       if(action==='prepare')return alecReserved().run('activate','js:'+id,'Autorizar partilha do código e exemplos aprovados do módulo',{id},signal,async()=>({status:'observed',...await store.prepare(id,signal)}));
       if(action==='submit')return alecReserved().run('activate','js:'+id,'Autorizar validação e activação da correcção JavaScript',{id},signal,async()=>({status:'observed',...await store.submit(id,ticket,source,signal)}));
+      if(action==='submit_patch'){
+        if(source!==undefined||input!==undefined||typeof target!=='string'||typeof replacement!=='string'||!Number.isSafeInteger(line))throw Error('js_repair_unexpected_arguments');
+        return alecReserved().run('activate','js:'+id,'Autorizar patch cirúrgico JavaScript',{id,line,target,replacement},signal,async()=>({status:'observed',...await store.submitPatch(id,ticket,{target,replacement,line},signal)}));
+      }
       if(action==='replace')return alecReserved().run('activate','js:'+id,'Autorizar actualização de módulo JavaScript saudável',{id},signal,async()=>({status:'observed',...await store.replace(id,source,signal)}));
       if(action==='disable')return alecReserved().run('disable','js:'+id,'Revogar módulo JavaScript',{id},signal,()=>({status:'observed',...store.disable(id)}));
       return {status:'observed',...await store.run(id,input,signal)};

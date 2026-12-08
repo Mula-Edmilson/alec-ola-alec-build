@@ -64,6 +64,14 @@ assert.equal((await builtMonitor.tick()).status,'restored');
 assert.equal((await readMissionHealth(builtOpen(),sampleMissions)).counts.uncertain,1);
 assert.equal(readFileSync(builtFile+'.damaged','utf8'),'damaged mission health module');
 console.log('PASS: default build-owned mission-health module provisioned without external configuration, executed through AppContainer, recovered and reused.');
+// Model-supplied surgical patch protocol: real OS proof, no live model
+// credentials claimed. The candidate must pass all independent fixtures.
+const surgicalContract={...jsContract,id:'surgical',source:'n => false'};
+const surgicalStore=createJavaScriptRepair({root:join(root,'surgical-js'),getContracts:()=>[surgicalContract],authorize:()=>allowed,sandbox});
+const surgicalTicket=await surgicalStore.prepare('surgical');
+const surgical=await surgicalStore.submitPatch('surgical',surgicalTicket.ticket,{target:'false',replacement:'n >= 10',line:1});
+assert.equal(surgical.patchLine,1);assert.equal((await surgicalStore.run('surgical','10')).output,'true');
+console.log('PASS: exact line-bound JavaScript patch verified in real AppContainer and executed after activation.');
 const open=()=>createTransformSkills({root:join(root,'skills'),getContracts:()=>[contract],authorize:()=>allowed,sandbox,modelForgeEnabled:()=>true});
 const initial=open();
 const activated=await initial.forge('clean');

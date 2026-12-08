@@ -15,6 +15,8 @@ import { createDemonstrationRecorder } from '../alec-demonstration.mjs';
 import { createIntentContext } from '../alec-intent-context.mjs';
 import { createMissionSkills } from '../alec-mission-skills.mjs';
 import { createTransformSkills, readTransformContracts } from '../alec-transform-skills.mjs';
+import { createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, BUILTIN_MISSION_HEALTH } from '../alec-js-repair.mjs';
+import { transformMaintenanceEnabled } from '../alec-transform-repair.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createScopedApproval, mediateCognitiveTools } from '../alec-evolution-boundary.mjs';
 import { createSecurityJournal } from '../alec-security-journal.mjs';
@@ -54,7 +56,7 @@ test('same mission verifies a real local file through the Normal and Live native
     const fixture=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
     const contractsFile=path.join(root,'transform-contracts.json');
     await writeFile(contractsFile,JSON.stringify({version:1,contracts:[{id:'clean',training:[fixture(' Ana ','ANA'),fixture(' b ','B')],gate:[fixture(' c ','C'),fixture('d ','D')],trial:[fixture(' é ','É'),fixture(' f ','F')]}]}));
-    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createSecurityJournal, createInstalledSandbox, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox, sandboxReference, alecTrust, alecLocalOrigin, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
+    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createSecurityJournal, createInstalledSandbox, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox, sandboxReference, alecTrust, alecLocalOrigin, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, transformMaintenanceEnabled, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile }; }');
     const reservedConfirmations=[],missionDiagnostics=[];
     let denyReserved=false;
@@ -62,12 +64,12 @@ test('same mission verifies a real local file through the Normal and Live native
       update: { installing: false }, alecPath: path, CONFIG_PATH: path.join(root, 'config.json'), z,
       // Explicit controlled isolation adapter in the extracted registry test only.
       // Actual OS isolation is independently required by the standard-user workflow.
-      createInstalledSandbox:()=>({check:()=>true,sandbox:{async verify(source,inputs){const p=compileTransform(source);return {digest:p.digest,outputs:inputs.map(i=>p.run(i))};}}}),
+      createInstalledSandbox:()=>({check:()=>true,sandbox:{async verify(source,inputs){const p=compileTransform(source);return {digest:p.digest,outputs:inputs.map(i=>p.run(i))};},async verifyCode(source,inputs){return {digest:createHash('sha256').update(source).digest('hex'),outputs:inputs.map(input=>({ok:true,value:new vm.Script('JSON.stringify(('+source+')(JSON.parse('+JSON.stringify(input)+')))').runInNewContext(Object.create(null),{timeout:100,contextCodeGeneration:{strings:false,wasm:false}})}))};}}}),
       createSecurityJournal, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox:()=>{throw Error('not used in controlled registry test');}, sandboxReference:null,
       alecTrust:createTrust(),alecLocalOrigin:{kind:'desktop',id:'local',verified:true},
       createPersistentCognitiveProfile, alecMemory:()=>({snapshot:()=>({cloud:true,entries:[]})}),
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
-      createTransformSkills, readTransformContracts, logLine:(kind,entry)=>{if(kind==='mission_diagnostic')missionDiagnostics.push(entry);}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async (label,args,signal,reserved) => {if(reserved){reservedConfirmations.push({label,args});if(denyReserved)throw Error('fixture_reserved_denied');}},
+      createTransformSkills, readTransformContracts, createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, transformMaintenanceEnabled, logLine:(kind,entry)=>{if(kind==='mission_diagnostic')missionDiagnostics.push(entry);}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async (label,args,signal,reserved) => {if(reserved){reservedConfirmations.push({label,args});if(denyReserved)throw Error('fixture_reserved_denied');}},
       alecSharedTools: () => wrapped.tools() };
     const { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile } = expose(scope);
     alecCognitiveProfile().setPolicy({learn:true,share:true});
@@ -142,6 +144,19 @@ test('same mission verifies a real local file through the Normal and Live native
       const started = await live.call({ id: 'live-start', name: 'alec_mission', args: { action: 'start', id: mission.id } });
       assert.equal(started.status, 'native_result');
       assert.equal((await complete(mission.id)).steps[0].state, 'verified');
+      // Exercise actual product glue through both registries; real OS
+      // isolation is independently tested in the standard-user workflow.
+      live.beginObjective();
+      const jsTool=wrapped.tools().find(t=>t.name==='alec_js_repair');
+      assert.ok(jsTool);
+      const installed=await jsTool.execute({action:'repair',id:BUILTIN_MISSION_HEALTH},{...ctx,toolCallId:'normal-js-repair'});
+      assert.equal(installed.repair.status,'healthy');
+      const health=await jsTool.execute({action:'mission_health'},{...ctx,toolCallId:'normal-js-health'});
+      assert.equal(health.counts.completed,2);
+      const liveHealth=await live.call({id:'live-js-health',name:'alec_js_repair',args:{action:'mission_health'}});
+      assert.equal(liveHealth.status,'native_result');
+      assert.deepEqual(JSON.parse(liveHealth.result.output),health);
+      live.beginObjective();
       const cognition=wrapped.tools().find(t=>t.name==='alec_cognitive_context');
       const localContext=await cognition.execute({},{...ctx,toolCallId:'normal-cognitive-context'});
       assert.equal(localContext.identity,'ALEC');

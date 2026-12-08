@@ -130,3 +130,18 @@ test('first staging interruption retains inactive checkpoint and failed executio
  await assert.rejects(f.open().run('threshold','10'),/sandbox unavailable/);
  assert.equal(f.events.at(-1).outcome,'failed_or_uncertain');
 });
+
+test('surgical patch is pinned to the reproduced source, line and unique anchor; private gate remains mandatory',async t=>{
+ const f=fixture(t,{...spec,source:'n => false'}),store=f.open(),ticket=await store.prepare('threshold');
+ const result=await store.submitPatch('threshold',ticket.ticket,{target:'false',replacement:'n >= 10',line:1});
+ assert.equal(result.patchLine,1);assert.equal((await f.open().run('threshold','12')).output,'true');
+ await assert.rejects(store.submitPatch('threshold',ticket.ticket,{target:'false',replacement:'true',line:1}),/ticket_invalid/);
+});
+test('ambiguous or stale patch anchors and training-only patches are rejected without activation',async t=>{
+ const {applyExactRepair}=await import('./alec-js-repair.mjs');
+ assert.throws(()=>applyExactRepair('n=>n+n',{target:'n',replacement:'x',line:1}),/anchor_mismatch/);
+ assert.throws(()=>applyExactRepair('n=>false',{target:'false',replacement:'true',line:2}),/anchor_mismatch/);
+ const f=fixture(t,{...spec,source:'n => false'}),store=f.open(),ticket=await store.prepare('threshold');
+ await assert.rejects(store.submitPatch('threshold',ticket.ticket,{target:'false',replacement:'true',line:1}),/patch_rejected/);
+ assert.equal(store.inspect('threshold').active,null);
+});
