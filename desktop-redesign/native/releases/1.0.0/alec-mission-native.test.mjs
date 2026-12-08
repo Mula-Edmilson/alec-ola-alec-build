@@ -189,7 +189,11 @@ test('same mission verifies a real local file through the Normal and Live native
       assert.equal(liveSkillHealth.status,'native_result');
       assert.deepEqual(JSON.parse(liveSkillHealth.result.output),skillHealth);
       live.beginObjective();
-      const activeStatus=await forge.execute({action:'status'},{...ctx,toolCallId:'verified-autoheal-status'});
+      // The startup and post-activation queries represent independent Normal
+      // user objectives. Keep same-objective deduplication enforced, then
+      // use a fresh objective signal for a new observation after state changed.
+      await assert.rejects(forge.execute({action:'status'},{...ctx,toolCallId:'duplicate-autoheal-status'}),/repeated_operation/);
+      const activeStatus=await forge.execute({action:'status'},{...ctx,signal:new AbortController().signal,toolCallId:'verified-autoheal-status'});
       assert.equal(activeStatus.autoHeal.javascriptModules.active,3);
       assert.ok(activeStatus.autoHeal.javascriptModules.modules.every(v=>v.state==='active'&&/^[a-f0-9]{64}$/.test(v.digest)));
       live.beginObjective();
