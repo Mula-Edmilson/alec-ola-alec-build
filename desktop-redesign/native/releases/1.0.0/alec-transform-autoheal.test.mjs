@@ -115,6 +115,8 @@ test('persistent maintenance charges each attempt before dispatch and retains su
  now+=60000;assert.equal((await open().tick()).status,'blocked');
  now+=120000;assert.equal((await open().tick()).status,'blocked');
  now+=3600000;assert.equal((await open().tick()).status,'cooldown_or_suspended');
+ const saved=open().status().retryBudget;
+ assert.deepEqual(saved.map(({id,count,state})=>({id,count,state})),[{id:'faulty',count:3,state:'suspended'}]);
  assert.equal(calls,3);
  assert.deepEqual(events.map(e=>e.outcome),Array(3).fill(['started','failed_or_uncertain']).flat());
  for(let i=0;i<events.length;i+=2)assert.equal(events[i].correlation,events[i+1].correlation);
@@ -241,10 +243,11 @@ test('revocation during regeneration proof never switches the active digest',asy
 });
 
 test('maintenance classifies confirmed failure without exposing arbitrary exception content',async()=>{
- let error=Error('transform_no_verified_recovery');
- const monitor=createTransformMaintenance({enabled:()=>true,canRun:()=>true,store:{list:()=>['clean'],maintain:async()=>{throw error;}},clock:()=>1000});
+ let error=Error('transform_no_verified_recovery');const events=[];
+ const monitor=createTransformMaintenance({enabled:()=>true,canRun:()=>true,store:{list:()=>['clean'],maintain:async()=>{throw error;}},clock:()=>1000,audit:e=>events.push(e)});
  assert.equal((await monitor.tick()).reason,'no_verified_recovery');
  assert.equal(monitor.status().lastFailure.reason,'no_verified_recovery');
+ assert.equal(events[0].reason,'no_verified_recovery');
  error=Error('secret path and token');
  const other=createTransformMaintenance({enabled:()=>true,canRun:()=>true,store:{list:()=>['clean'],maintain:async()=>{throw error;}}});
  assert.equal((await other.tick()).reason,'unclassified_failure');

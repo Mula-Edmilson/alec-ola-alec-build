@@ -67,13 +67,13 @@ export function localAutoHealStatus(s){
  if((!integrated&&s?.scope!=='approved_restricted_data_programs')||s.generalCodeRepair!==false||typeof s.enabled!=='boolean'||
     !Number.isSafeInteger(s.configured)||s.configured<0||s.configured>16||!Number.isSafeInteger(s.active)||s.active<0||s.active>s.configured||
     !Number.isSafeInteger(s.unavailable)||s.unavailable<0||s.active+s.unavailable>s.configured)throw Error('local_autoheal_status_unavailable');
- const states={disabled:'desactivado',no_approved_contracts:'sem contratos autorizados',blocked:'bloqueado pelas verificações de segurança ou autorização',no_active_skills:'sem competências activas',budget_unavailable:'orçamento de manutenção indisponível',monitoring:'monitorização activa',not_started:'monitorização ainda não iniciada',initializing:'inicialização em curso'};
+ const states={disabled:'desactivado',no_approved_contracts:'sem contratos autorizados',blocked:'bloqueado pelas verificações de segurança ou autorização',no_active_skills:'sem competências activas',budget_unavailable:'orçamento de manutenção indisponível',monitoring:'monitorização activa',not_started:'monitorização ainda não iniciada',initializing:'inicialização em curso',suspended:'manutenção suspensa após falhas repetidas',cooldown:'em espera entre tentativas'};
  if(!Object.hasOwn(states,s.state))throw Error('local_autoheal_status_unavailable');
  const gates=s.authorized===true&&s.auditAvailable===true&&s.sandboxIntegrity===true&&s.dispatchEnabled===true;
  const js=s.javascriptModules;
  let detail='';
  if(integrated){
-  const moduleStates={active:'activo',initializing:'por inicializar',revoked:'revogado',blocked:'bloqueado',unavailable:'indisponível'};
+  const moduleStates={active:'activo',initializing:'por inicializar',suspended:'suspenso após falhas repetidas',cooldown:'em espera entre tentativas',revoked:'revogado',blocked:'bloqueado',unavailable:'indisponível'};
   if(!js||!Number.isSafeInteger(js.configured)||js.configured<0||js.configured>16||
    !Number.isSafeInteger(js.active)||js.active<0||js.active>js.configured||
    !Number.isSafeInteger(js.unavailable)||js.unavailable<0||js.active+js.unavailable>js.configured||
@@ -81,7 +81,7 @@ export function localAutoHealStatus(s){
    js.modules.some(m=>!m||typeof m.id!=='string'||!/^[a-z][a-z0-9_]{0,47}$/u.test(m.id)||!Object.hasOwn(moduleStates,m.state)||(m.state==='active'?!/^[a-f0-9]{64}$/u.test(m.digest):m.digest!==null))||
    new Set(js.modules.map(m=>m.id)).size!==js.configured||
    js.modules.filter(m=>m.state==='active').length!==js.active||
-   js.modules.filter(m=>m.state==='blocked'||m.state==='unavailable').length!==js.unavailable||
+   js.modules.filter(m=>['blocked','unavailable','suspended'].includes(m.state)).length!==js.unavailable||
    (!gates&&js.active>0)||
    (js.state==='monitoring'&&(!gates||s.enabled!==true||js.monitor?.running!==true)))throw Error('local_autoheal_status_unavailable');
   const known=['mission_health','cognitive_health','skill_health'];

@@ -100,7 +100,7 @@ function createMaintenanceBudget(file){
    }finally{if(fd!==undefined)closeSync(fd);if(!renamed)rmSync(temp,{force:true});}
   },release(){rmdirSync(lock);}};
  }
- return {acquire};
+ return {acquire,snapshot:load};
 }
 
 // Default-on only for host-approved contracts; explicit disable or invalid
@@ -192,8 +192,8 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
       let entry=reserved;
       try{if(!entry)entry=reserve(key);}catch{return {id,status:'budget_unavailable'};}
       if(!entry)return {id,status:'budget_exhausted'};
-      audit({id,status:'blocked',attempt:entry.count});
-      if(entry.count===MAX_FAILURES)audit({id,status:'suspended'});
+      audit({id,status:'blocked',attempt:entry.count,reason});
+      if(entry.count===MAX_FAILURES)audit({id,status:'suspended',reason});
       return {id,status:'blocked',reason};
     };
     try{
@@ -236,7 +236,9 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     return result&&typeof result.then==='function'?result.then(observe):observe(result);
   }
   function status(){
-    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked,pendingFaults:priority.size,last:last?{...last}:null,lastFailure:lastFailure?{...lastFailure}:null};
+    let retryBudget=null;
+    try{retryBudget=[...(disk?disk.snapshot():memory)].map(([id,row])=>({id,count:row.count,retryAt:row.retryAt,state:row.count>=MAX_FAILURES?'suspended':clock()<row.retryAt?'cooldown':'eligible'}));}catch{}
+    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked:budgetBlocked||retryBudget===null,retryBudget,pendingFaults:priority.size,last:last?{...last}:null,lastFailure:lastFailure?{...lastFailure}:null};
   }
   function start() {
     if (timer || enabled() !== true) return false;

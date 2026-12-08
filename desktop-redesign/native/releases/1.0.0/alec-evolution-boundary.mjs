@@ -19,7 +19,7 @@ export function hashRegularFile(file){
     return hash.digest('hex');
   }finally{closeSync(fd);}
 }
-export function createInstalledSandbox({execPath,reference,root,factory,audit=()=>{}}){
+export function createInstalledSandbox({execPath,reference,root,factory,audit=()=>{},diagnostic=()=>{}}){
   if(typeof factory!=='function'||!isAbsolute(execPath)||!isAbsolute(root))throw Error('trust_sandbox_host_required');
   const folder=join(dirname(execPath),'sandbox-runtime');
   const fixed=reference&&Object.keys(reference).length===SANDBOX_FILES.length&&SANDBOX_FILES.every(name=>Object.hasOwn(reference,name)&&SHA.test(reference[name]))?Object.freeze({...reference}):null;
@@ -40,7 +40,7 @@ export function createInstalledSandbox({execPath,reference,root,factory,audit=()
   // A failed integrity check remains latched until process restart. No local fallback.
   async function invoke(method,source,inputs,signal){
     signal?.throwIfAborted();requireIntegrity();
-    adapter??=factory({helper:join(folder,SANDBOX_FILES[0]),root});
+    adapter??=factory({helper:join(folder,SANDBOX_FILES[0]),root,diagnostic});
     if(typeof adapter[method]!=='function')throw Error('trust_sandbox_method_unavailable');
     const result=await adapter[method](source,inputs,signal);
     signal?.throwIfAborted();requireIntegrity();return result;

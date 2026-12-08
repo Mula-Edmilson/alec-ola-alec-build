@@ -129,3 +129,11 @@ test('build-owned health queries retain the mandatory cognitive dispatch and aud
  await assert.rejects(tool.execute({action:'unknown_health'},{}),/unclassified_action/);
  assert.equal(calls,3);
 });
+
+
+test('installed sandbox forwards bounded native diagnostics to its host without relaxing integrity',async t=>{
+ const f=setup(t),events=[];
+ const b=createInstalledSandbox({execPath:join(f.root,'host.exe'),root:f.root,reference:f.reference,diagnostic:v=>events.push(v),factory:({diagnostic})=>({async verifyCode(){diagnostic({code:1,native:'Transformation worker exited 1',startup:null});throw Error('transform_sandbox_unavailable_or_failed');}})});
+ await assert.rejects(b.sandbox.verifyCode('x',['[]']),/sandbox_unavailable/);
+ assert.deepEqual(events,[{code:1,native:'Transformation worker exited 1',startup:null}]);assert.equal(b.check(),true);
+});

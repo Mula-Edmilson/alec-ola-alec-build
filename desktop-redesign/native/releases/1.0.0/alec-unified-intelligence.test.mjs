@@ -71,6 +71,8 @@ test('local status accepts the integrated runtime shape without claiming inactiv
  const modules=ids.map(id=>({id,state:'initializing',digest:null}));
  const view={scope:'approved_restricted_data_programs_and_javascript_modules',generalCodeRepair:false,enabled:true,configured:0,active:0,unavailable:0,authorized:true,auditAvailable:true,sandboxIntegrity:true,dispatchEnabled:true,monitor:null,state:'initializing',javascriptModules:{configured:3,active:0,unavailable:0,state:'initializing',modules,monitor:{running:true,pendingFaults:3}}};
  assert.match(localAutoHealStatus(view),/0 activos/);assert.match(localAutoHealStatus(view),/cognitive_health: por inicializar/);
+ const suspended={...view,state:'suspended',javascriptModules:{...view.javascriptModules,state:'suspended',unavailable:3,modules:ids.map(id=>({id,state:'suspended',digest:null}))}};
+ assert.match(localAutoHealStatus(suspended),/3 indisponíveis/);assert.match(localAutoHealStatus(suspended),/cognitive_health: suspenso/);
  const ready={...view,state:'monitoring',javascriptModules:{...view.javascriptModules,state:'monitoring',active:3,modules:ids.map(id=>({id,state:'active',digest:'a'.repeat(64)}))}};
  assert.match(localAutoHealStatus(ready),/3 activos/);assert.match(localAutoHealStatus(ready),/Sandbox \(integridade\): verificada/);assert.match(localAutoHealStatus(ready),/skill_health: activo/);
  assert.throws(()=>localAutoHealStatus({...ready,sandboxIntegrity:false}),/unavailable/);

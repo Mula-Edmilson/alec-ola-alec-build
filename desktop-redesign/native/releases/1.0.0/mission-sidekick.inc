@@ -161,7 +161,7 @@ function alecSandboxBoundary(){
   return alecEvolutionBoundary??=createInstalledSandbox({
     execPath:process.execPath,reference:sandboxReference,
     root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-sandbox'),
-    factory:createWindowsTransformSandbox,audit:event=>{try{alecRecordSecurity(event);}catch{}logLine('alec_trust_boundary',event);},
+    factory:createWindowsTransformSandbox,diagnostic:event=>logLine('alec_sandbox_diagnostic',event),audit:event=>{try{alecRecordSecurity(event);}catch{}logLine('alec_trust_boundary',event);},
   });
 }
 function alecReserved(){
@@ -371,9 +371,17 @@ function alecAutoHealStatus(){
     }finally{alecHealthStatusRead=false;}
     if(!alecMissionAuthorized()||!alecSecurityAvailable()||!alecSandboxBoundary().check()||!alecMissions().dispatchStatus().enabled)throw Error('js_repair_status_gate_changed');
   }
-  const jsActive=modules.filter(v=>v.state==='active').length,jsUnavailable=modules.filter(v=>v.state==='unavailable'||v.state==='blocked').length;
   const jsMonitor=alecJsMaintenance?.status()??null;
-  const javascriptModules={configured:modules.length,active:jsActive,unavailable:jsUnavailable,modules,externalState:alecJsProvisioning.externalState,monitor:jsMonitor,state:!allowed?'blocked':!enabled?'disabled':!modules.length?'no_approved_contracts':jsMonitor?.budgetBlocked?'budget_unavailable':modules.some(v=>v.state==='initializing')?'initializing':jsMonitor?.running?'monitoring':'not_started'};
+  if(allowed&&jsMonitor){
+    modules=modules.map(v=>{
+      if(v.state!=='initializing')return v;
+      if(jsMonitor.budgetBlocked)return {...v,state:'unavailable'};
+      const entry=jsMonitor.retryBudget?.find(r=>r.id===v.id);
+      return entry&&['suspended','cooldown'].includes(entry.state)?{...v,state:entry.state}:v;
+    });
+  }
+  const jsActive=modules.filter(v=>v.state==='active').length,jsUnavailable=modules.filter(v=>['unavailable','blocked','suspended'].includes(v.state)).length;
+  const javascriptModules={configured:modules.length,active:jsActive,unavailable:jsUnavailable,modules,externalState:alecJsProvisioning.externalState,monitor:jsMonitor,state:!allowed?'blocked':!enabled?'disabled':!modules.length?'no_approved_contracts':jsMonitor?.budgetBlocked?'budget_unavailable':modules.some(v=>v.state==='suspended')?'suspended':modules.some(v=>v.state==='cooldown')?'cooldown':modules.some(v=>v.state==='initializing')?'initializing':jsMonitor?.running?'monitoring':'not_started'};
   return {scope:'approved_restricted_data_programs_and_javascript_modules',generalCodeRepair:false,javascriptModules,enabled,configured,active,unavailable,authorized,auditAvailable,sandboxIntegrity,dispatchEnabled:dispatch.enabled,monitor,
     state:!enabled?'disabled':!allowed?'blocked':!configured?javascriptModules.state:!active?'no_active_skills':monitor?.budgetBlocked?'budget_unavailable':monitor?.running?'monitoring':'not_started'};
 }
@@ -581,7 +589,10 @@ function alecCognitiveToolList() {
           if(transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE)){
             alecMaybeStartJsMaintenance();alecJsMaintenance?.request(action);
           }
-          return {status:'pending',module:action,reason:'js_repair_not_active',maintenance:alecJsMaintenance?.status()??null};
+          const maintenance=alecJsMaintenance?.status()??null;
+          const retry=maintenance?.retryBudget?.find(v=>v.id===action);
+          if(retry?.state==='suspended')return {status:'blocked',module:action,reason:'js_repair_maintenance_suspended',maintenance};
+          return {status:'pending',module:action,reason:'js_repair_not_active',maintenance};
         }
         let result;
         if(action==='mission_health')result=await readMissionHealth(store,alecMissions().list(),signal);
