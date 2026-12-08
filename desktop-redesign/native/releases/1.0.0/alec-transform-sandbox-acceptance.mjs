@@ -81,6 +81,21 @@ const runtimeRestored=await runtimeMonitor.tick();
 assert.equal(runtimeRestored.rolledBack,true);assert.equal(runtimeRestored.digest,runtimeInitial.digest);
 assert.equal((await readMissionHealth(runtimeStore,observedMissions)).counts.uncertain,3);
 console.log('PASS: live mission counterexample beyond fixed tests triggered verified JavaScript rollback in real AppContainer.');
+ // Repeat with a damaged previous primary. The independent regression must
+ // pass the actual counterexample before the baseline can be activated.
+ const baselineUpdate=await runtimeStore.replace(BUILTIN_MISSION_HEALTH,wrong);
+ const baselineFile=join(root,'runtime-js-skills',BUILTIN_MISSION_HEALTH,runtimeInitial.digest+'.js-source');
+ writeFileSync(baselineFile,'damaged baseline primary');
+ await assert.rejects(readMissionHealth(runtimeStore,observedMissions),/mission_result_unverified/);
+ const baselineRestored=await runtimeStore.maintain(BUILTIN_MISSION_HEALTH);
+ assert.equal(baselineRestored.restoredBaseline,true);
+ assert.equal(baselineRestored.generated,false);
+ assert.equal(baselineRestored.digest,runtimeInitial.digest);
+ assert.notEqual(baselineUpdate.digest,baselineRestored.digest);
+ assert.equal(readFileSync(baselineFile+'.damaged','utf8'),'damaged baseline primary');
+ assert.equal((await readMissionHealth(runtimeOpen(),observedMissions)).counts.uncertain,3);
+ console.log('PASS: build-owned baseline independently verified and restored with a damaged previous primary in real AppContainer.');
+
 // Model-supplied surgical patch protocol: real OS proof, no live model
 // credentials claimed. The candidate must pass all independent fixtures.
 const surgicalContract={...jsContract,id:'surgical',source:'n => false'};

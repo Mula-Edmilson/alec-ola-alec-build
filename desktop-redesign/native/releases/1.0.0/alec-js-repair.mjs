@@ -335,6 +335,11 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    // A corrupt active file may be replaced by the original approved source
    // if it remains healthy. No corrupted bytes are sent to the evaluator.
    if(defect.reason==='source_integrity'&&(await regression(ctx,id,'maintain',state,defect.source,signal,guard)).passed)candidate=defect.source;
+   // When no previous version is usable, restore the build-owned original
+   // only if it passes independent regression and any live counterexample.
+   if(candidate===null&&state.active&&id===BUILTIN_MISSION_HEALTH&&
+      sha(ctx.spec.source)!==state.active&&
+      (await regression(ctx,id,'maintain',state,ctx.spec.source,signal,guard)).passed)candidate=ctx.spec.source;
    if(candidate===null){
     for(const next of patches(defect.source)){
      if((await proof(ctx,id,'maintain',state,next.source,ctx.spec.training,signal,guard)).passed){candidate=next.source;patchLine=next.line;break;}
@@ -351,7 +356,21 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
     observations.delete(id);
     return {id,status:'restored',digest:state.active,reason:defect.reason,isolation:'windows_appcontainer'};
    }
-   return {...activate(ctx,id,'maintain',state,candidate,signal,guard,null),status:'restored',generated:true,reason:defect.reason,...(patchLine===null?{}:{patchLine})};
+   const approvedBaseline=id===BUILTIN_MISSION_HEALTH&&candidate===ctx.spec.source;
+   if(approvedBaseline){
+    const baselineDigest=sha(candidate);
+    // The previous primary may itself be damaged. Restore only independently
+    // proven bytes, retaining the forensic copy before activating.
+    try{ctx.version(baselineDigest);}catch(error){
+     if(!['ENOENT','js_repair_file_invalid','js_repair_version_corrupt'].includes(error.code??error.message))throw error;
+     if(error.code!=='ENOENT'){
+      check(ctx,id,'maintain',state,signal,guard);
+      ctx.restoreExact(baselineDigest,candidate);
+      check(ctx,id,'maintain',state,signal,guard);
+     }
+    }
+   }
+   return {...activate(ctx,id,'maintain',state,candidate,signal,guard,null),status:'restored',generated:!approvedBaseline,reason:defect.reason,...(approvedBaseline?{restoredBaseline:true}:{}),...(patchLine===null?{}:{patchLine})};
   });
  }
  async function diagnose(id,signal){

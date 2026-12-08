@@ -209,3 +209,22 @@ test('repeated distinct corruption of the same approved source preserves each in
  assert.equal((await f.open().maintain('threshold')).status,'restored');
  assert.equal((await f.open().run('threshold','12')).output,'true');
 });
+
+for(const damage of ['missing','corrupt'])test('build-owned logic repair restores original when rollback primary is '+damage,async t=>{
+ const builtin=provisionJavaScriptContracts().contracts[0],f=fixture(t,builtin),store=f.open();
+ const first=await store.maintain(BUILTIN_MISSION_HEALTH);
+ const bad=builtin.source.replace('return result;','if(items.length===3)result.uncertain=0;return result;');
+ const update=await store.replace(BUILTIN_MISSION_HEALTH,bad);
+ const original=join(f.root,BUILTIN_MISSION_HEALTH,first.digest+'.js-source');
+ if(damage==='missing')rmSync(original);else writeFileSync(original,'damaged baseline primary');
+ const input=Array.from({length:3},()=>({state:'paused',steps:[{state:'uncertain'}]}));
+ await assert.rejects(readMissionHealth(store,input),/mission_result_unverified/);
+ const result=await store.maintain(BUILTIN_MISSION_HEALTH);
+ assert.equal(result.restoredBaseline,true);
+ assert.equal(result.generated,false);
+ assert.equal(result.digest,first.digest);
+ assert.equal(store.inspect(BUILTIN_MISSION_HEALTH).previous,null);
+ assert.equal((await readMissionHealth(f.open(),input)).counts.uncertain,3);
+ assert.notEqual(update.digest,result.digest);
+ if(damage==='corrupt')assert.equal(readFileSync(original+'.damaged','utf8'),'damaged baseline primary');
+});
