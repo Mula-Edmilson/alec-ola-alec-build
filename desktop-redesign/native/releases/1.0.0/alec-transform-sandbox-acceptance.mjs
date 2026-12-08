@@ -12,7 +12,7 @@ import {compileTransform,verifyTransform} from './alec-transform-runtime.mjs';
 import {createTransformMaintenance} from './alec-transform-repair.mjs';
 import {createTransformSkills} from './alec-transform-skills.mjs';
 import {createWindowsTransformSandbox} from './alec-transform-sandbox.mjs';
-import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,readCognitiveHealth,readSkillHealth,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
+import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,readCognitiveHealth,readSkillHealth,readProviderErrorPolicy,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
 const root=resolve(process.argv[2]);
 const helper=join(dirname(fileURLToPath(import.meta.url)),'..','sandbox-runtime','alec-sandbox-host.exe');
 const example=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
@@ -170,6 +170,21 @@ for(const [id,read,input,expected] of [
  console.log('PASS: '+id+' live divergence rejected, approved baseline and recovery copy restored in real AppContainer.');
 }
 console.log('PASS: real autonomous scheduler generated a JS patch, detected corruption via periodic maintenance, and recovered all three production modules from runtime fault notifications without explicit repair calls.');
+// Operational Live policy, not just a health summary. A false provider
+// classification passes fixed tests but fails a real, independent observation.
+const providerId='provider_error_policy',providerContract=built.contracts.find(c=>c.id===providerId);
+const providerInitial=await runtimeStore.maintain(providerId);
+const providerBad=providerContract.source.replace('return {kind};','if(c===502)kind="provider_rejected_request";return {kind};');
+await runtimeStore.replace(providerId,providerBad);
+runtimeMonitor=createTransformMaintenance({store:runtimeStore,enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'runtime-js-budget.json'),intervalMs:3600000});
+try{
+ assert.equal(runtimeMonitor.start(),true);
+ await assert.rejects(readProviderErrorPolicy(runtimeStore,{code:502,message:'PRIVATE_PROVIDER_TEXT'}),/provider_error_policy_result_unverified/);
+ const result=await awaitAutomaticRecovery(runtimeMonitor,providerId);
+ assert.equal(result.method,'rollback');assert.equal(result.digest,providerInitial.digest);
+}finally{runtimeMonitor.stop();}
+assert.equal((await readProviderErrorPolicy(runtimeOpen(),{code:502})).kind,'provider_overloaded');
+console.log('PASS: operational Live provider error policy recovered automatically after independent classification mismatch in real AppContainer.');
 // Model-supplied surgical patch protocol: real OS proof, no live model
 // credentials claimed. The candidate must pass all independent fixtures.
 const surgicalContract={...jsContract,id:'surgical',source:'n => false'};

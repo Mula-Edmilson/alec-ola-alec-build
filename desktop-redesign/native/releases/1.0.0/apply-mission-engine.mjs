@@ -42,7 +42,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createDemonstrationRecorder } from './alec-demonstration.mjs';\n" +
   "import { createCapabilityGaps } from './alec-capability-gaps.mjs';\n" +
   "import { createTransformSkills, readTransformContracts } from './alec-transform-skills.mjs';\n" +
-  "import { createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, isBuildOwnedJavaScript } from './alec-js-repair.mjs';\n" +
+  "import { createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, readProviderErrorPolicy, isBuildOwnedJavaScript } from './alec-js-repair.mjs';\n" +
   "import { createTransformMaintenance, transformMaintenanceEnabled } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
   "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission, mediatePanelConfiguration, authorizeBridgeControl, runAuditedBridgeStart, authorizeInheritedPanelControl } from './alec-evolution-boundary.mjs';\n" +
@@ -71,7 +71,8 @@ source = replaceOnce(source, " local:()=>process.platform==='win32'&&!alecContex
 const localAccessPath=resolve(root,'alec-folder-access.mjs');
 writeFileSync(localAccessPath,applyLocalWritePolicy(readFileSync(localAccessPath,'utf8')));
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
-source = replaceOnce(source, nativePermission, glue + 'async function alecExtensionPermission(label,args,signal,reserved=false){');
+source = "import { setLiveProviderErrorObserver } from './alec-live-provider-error.mjs';\n" + source;
+source = replaceOnce(source, nativePermission, glue + 'setLiveProviderErrorObserver(alecObserveProviderError);\nasync function alecExtensionPermission(label,args,signal,reserved=false){');
 source = replaceOnce(source,"if(!config.skipAllow&&!isYes(await ask({placeholder:label+", "if((reserved||!config.skipAllow)&&!isYes(await ask({placeholder:label+");
 // The pinned upstream retry handler previously referenced use.tools from
 // outside its try-block scope. Track effects independently, before dispatch.
@@ -376,12 +377,12 @@ dashboard = replaceOnce(dashboard, 'body: [alecAgentsCard(),alecRecipeCard()', '
 
 transport = replaceOnce(transport, '  if(m.setupComplete!==undefined', [
   "  if(m.error&&typeof m.error==='object'){",
-  "   const kind=classifyLiveProviderError(m.error);",
+  "   const kind=observeLiveProviderError(m.error);",
   "   close(kind);return;",
   "  }",
   "  if(m.setupComplete!==undefined",
 ].join('\n'));
-transport = "import { classifyLiveProviderError, discoverCompatibleLiveModel } from './alec-live-provider-error.mjs';\n" + transport;
+transport = "import { observeLiveProviderError, discoverCompatibleLiveModel } from './alec-live-provider-error.mjs';\n" + transport;
 // Preserve structured native write evidence in the shared Normal registry.
 transport = replaceOnce(transport, "  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool))throw Error('permission_revoked');};", "  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool)||(tool==='write_file'&&!allowed()))throw Error('permission_revoked');};");
 transport = replaceOnce(transport, "   return verified?'Escrita verificada por leitura independente do conteúdo exacto.':'Escrita solicitada; leitura independente não confirmou o conteúdo. '+evidenceNote;", [

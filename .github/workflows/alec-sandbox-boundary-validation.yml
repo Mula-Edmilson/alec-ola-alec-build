@@ -6,6 +6,7 @@ on:
       - 'desktop-redesign/native/sandbox-validation/**'
       - 'desktop-redesign/native/releases/1.0.0/alec-transform-*.mjs'
       - 'desktop-redesign/native/releases/1.0.0/alec-js-repair*.mjs'
+      - 'desktop-redesign/native/releases/1.0.0/alec-live-provider-error.mjs'
       - 'desktop-redesign/native/releases/1.0.0/alec-evolution-activation-state.mjs'
       - '.github/workflows/alec-sandbox-boundary-validation.yml'
   workflow_dispatch:
@@ -73,7 +74,7 @@ jobs:
             foreach ($file in @('alec-transform-worker.mjs','alec-transform-runtime.mjs')) {
               Copy-Item -LiteralPath (Join-Path $src $file) -Destination $runtime
             }
-            foreach ($file in @('alec-transform-sandbox-acceptance.mjs','alec-js-repair.mjs','alec-transform-sandbox.mjs','alec-transform-skills.mjs','alec-transform-runtime.mjs','alec-transform-forge.mjs','alec-transform-repair.mjs','alec-evolution-activation-state.mjs','alec-cognitive-profile.mjs','alec-mission-engine.mjs','alec-unified-intelligence.mjs')) {
+            foreach ($file in @('alec-transform-sandbox-acceptance.mjs','alec-js-repair.mjs','alec-live-provider-error.mjs','alec-transform-sandbox.mjs','alec-transform-skills.mjs','alec-transform-runtime.mjs','alec-transform-forge.mjs','alec-transform-repair.mjs','alec-evolution-activation-state.mjs','alec-cognitive-profile.mjs','alec-mission-engine.mjs','alec-unified-intelligence.mjs')) {
               Copy-Item -LiteralPath (Join-Path $src $file) -Destination $acceptance
             }
             & icacls.exe $publicRoot /grant ('*' + $user.SID.Value + ':(OI)(CI)RX') | Out-Null

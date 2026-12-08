@@ -9,6 +9,32 @@ export function classifyLiveProviderError(error) {
   return 'provider_rejected_request';
 }
 
+// Only fixed protocol categories may cross the evolvable boundary. Unknown
+// provider strings, response bodies, credentials and stack traces stay out.
+const statuses=new Set(['RESOURCE_EXHAUSTED','UNAUTHENTICATED','PERMISSION_DENIED','NOT_FOUND','UNAVAILABLE','INTERNAL']);
+const codes=new Set([429,8,401,403,7,16,404,5,500,502,503,504,13,14]);
+export function sanitizeProviderError(error){
+ return {status:statuses.has(error?.status)?error.status:null,code:codes.has(error?.code)?error.code:null};
+}
+let observer=null,observing=false,lastObservation=-Infinity;
+export function setLiveProviderErrorObserver(fn){
+ if(typeof fn!=='function')throw Error('provider_error_observer_invalid');
+ if(observer!==null)throw Error('provider_error_observer_already_installed');
+ observer=fn;
+}
+// The existing synchronous trusted classification remains authoritative for
+// session teardown. Shadow verification never delays voice or retries actions.
+// At most one observation per 30s, with no queue of provider data.
+export function observeLiveProviderError(error){
+ const safe=sanitizeProviderError(error),kind=classifyLiveProviderError(safe);
+ const now=Date.now();
+ if(observer&&!observing&&now-lastObservation>=30000){
+  observing=true;lastObservation=now;
+  Promise.resolve().then(()=>observer(safe)).catch(()=>{}).finally(()=>{observing=false;});
+ }
+ return kind;
+}
+
 const MODELS = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000';
 const MAX_CATALOG = 512 * 1024;
 

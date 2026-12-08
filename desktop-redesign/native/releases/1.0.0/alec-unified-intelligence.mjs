@@ -84,7 +84,7 @@ export function localAutoHealStatus(s){
    js.modules.filter(m=>['blocked','unavailable','suspended'].includes(m.state)).length!==js.unavailable||
    (!gates&&js.active>0)||
    (js.state==='monitoring'&&(!gates||s.enabled!==true||js.monitor?.running!==true)))throw Error('local_autoheal_status_unavailable');
-  const known=['mission_health','cognitive_health','skill_health'];
+  const known=['mission_health','cognitive_health','skill_health','provider_error_policy'];
   detail=' Sandbox (integridade): '+(s.sandboxIntegrity===true?'verificada':'não confirmada')+'.'+
    ' Módulos JavaScript autorizados: '+js.configured+' configurados, '+js.active+' activos, '+js.unavailable+' indisponíveis. Estado: '+states[js.state]+'.'+
    known.flatMap(id=>{const m=js.modules.find(v=>v.id===id);return m?[id+': '+moduleStates[m.state]+'.']:[];}).join(' ').replace(/^(.+)/u,' $1')+

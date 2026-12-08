@@ -119,6 +119,25 @@ function alecMaybeStartJsMaintenance(){
   const monitor=alecJsMaintenanceMonitor();
   if(monitor?.start())for(const contract of alecJsContractsAtStartup)monitor.request(contract.id);
 }
+// Production Live provider fault observation, with a trusted nonblocking
+// host classifier. No provider text or credentials are passed to the module.
+async function alecObserveProviderError(error){
+  const id='provider_error_policy';
+  if(!alecJsAuthorized(id,'run')||!transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE))return;
+  const store=alecJsRepair(),entry=store.inspect(id);
+  if(entry.disabled)return;
+  if(!entry.active){alecMaybeStartJsMaintenance();alecJsMaintenance?.request(id);return;}
+  // Avoid contending with active maintenance or missions on low-memory hosts.
+  if(alecJsMaintenance?.status().busy||alecTransformMaintenance?.status().busy||alecMissions().active)return;
+  try{
+    const receipt=await readProviderErrorPolicy(store,error,AbortSignal.timeout(40000));
+    if(alecJsAuthorized(id,'run'))logLine('alec_runtime_policy',{id,status:'verified',kind:receipt.kind,digest:receipt.digest,isolation:receipt.isolation});
+  }catch{
+    // The store notifies the monitor on integrity or independent output
+    // mismatch. Never reissue the failed provider request from this path.
+    logLine('alec_runtime_policy',{id,status:'unverified'});
+  }
+}
 let alecEvolutionBoundary,alecReservedApprovals,alecSecurityJournalStore;
 function alecSecurityJournal(){
   if(process.env.ALEC_GUARDIAN_REQUIRED==='1'&&!process.env.ALEC_GUARDIAN_CONFIG)throw Error('guardian_required_configuration_missing');

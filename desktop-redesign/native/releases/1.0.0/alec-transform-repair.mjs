@@ -189,6 +189,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
         js_repair_mission_result_unverified:'verification_failed',
         js_repair_cognitive_result_unverified:'verification_failed',
         js_repair_skill_result_unverified:'verification_failed',
+        js_repair_provider_error_policy_result_unverified:'verification_failed',
         js_repair_writer_busy_or_interrupted:'concurrent_change'
       };
       const reason=Object.hasOwn(codes,error?.message)?codes[error.message]:'unclassified_failure';

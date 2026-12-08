@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {Script} from 'node:vm';
-import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,readCognitiveHealth,readSkillHealth,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
+import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,readCognitiveHealth,readSkillHealth,readProviderErrorPolicy,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
 const ex=(input,expected)=>({input:JSON.stringify(input),expected:JSON.stringify(expected)});
 const spec={id:'threshold',source:'n => n > 10',training:[ex(10,true),ex(9,false)],gate:[ex(8,false),ex(11,true)],trial:[ex(-1,false),ex(12,true)],allowModelRepair:true};
 // Test double only. Real OS proof is in alec-transform-sandbox-acceptance.
@@ -108,7 +108,7 @@ test('external invalid or duplicate contract cannot replace build-owned mission 
  assert.equal(bad.externalState,'rejected');assert.deepEqual(bad.contracts,provisionJavaScriptContracts().contracts);
  writeFileSync(file,JSON.stringify({version:1,contracts:[spec]}));
  const good=provisionJavaScriptContracts(file);
- assert.equal(good.externalState,'loaded');assert.deepEqual(good.contracts.map(c=>c.id),[BUILTIN_MISSION_HEALTH,'cognitive_health','skill_health','threshold']);
+ assert.equal(good.externalState,'loaded');assert.deepEqual(good.contracts.map(c=>c.id),[BUILTIN_MISSION_HEALTH,'cognitive_health','skill_health','provider_error_policy','threshold']);
 });
 test('actual mission health result must agree with the independent host reference',async()=>{
  const store={run:async()=>({id:BUILTIN_MISSION_HEALTH,digest:'a'.repeat(64),isolation:'windows_appcontainer',output:'{"total":42}'})};
@@ -248,4 +248,32 @@ for(const [id,read,input,expected] of [
  assert.equal(readFileSync(original+'.damaged','utf8'),'damaged primary');
  assert.equal(readFileSync(original+'.recovery.damaged','utf8'),'damaged recovery');
  assert.deepEqual((await read(f.open(),input)).counts,expected);
+});
+
+
+test('provider policy accepts only structured protocol categories and independently rejects a wrong classification',async t=>{
+ const spec=provisionJavaScriptContracts().contracts.find(c=>c.id==='provider_error_policy');
+ const f=fixture(t,spec),store=f.open();
+ await store.maintain(spec.id);
+ const receipt=await readProviderErrorPolicy(store,{status:'NOT_FOUND',code:404,message:'PRIVATE_API_KEY'});
+ assert.equal(receipt.kind,'provider_model_unavailable');
+ assert.equal(JSON.stringify(f.calls).includes('PRIVATE_API_KEY'),false);
+ const bad=spec.source.replace('return {kind};','if(c===502)kind="provider_rejected_request";return {kind};');
+ await store.replace(spec.id,bad);
+ await assert.rejects(readProviderErrorPolicy(store,{code:502}),/provider_error_policy_result_unverified/);
+ const recovered=await store.maintain(spec.id);
+ assert.equal(recovered.rolledBack,true);
+ assert.equal((await readProviderErrorPolicy(store,{code:502})).kind,'provider_overloaded');
+});
+test('Live provider observer is nonblocking, sanitized and rate limited',async()=>{
+ const {setLiveProviderErrorObserver,observeLiveProviderError}=await import('./alec-live-provider-error.mjs');
+ const received=[];let release;
+ setLiveProviderErrorObserver(async e=>{received.push(e);await new Promise(r=>{release=r;});});
+ assert.equal(observeLiveProviderError({status:'NOT_FOUND',code:404,message:'PRIVATE'}),'provider_model_unavailable');
+ assert.equal(observeLiveProviderError({status:'PRIVATE',code:999}),'provider_rejected_request');
+ await Promise.resolve();
+ assert.deepEqual(received,[{status:'NOT_FOUND',code:404}]);
+ release();await Promise.resolve();
+ assert.equal(observeLiveProviderError({code:429}),'policy_or_quota');
+ assert.equal(received.length,1);
 });

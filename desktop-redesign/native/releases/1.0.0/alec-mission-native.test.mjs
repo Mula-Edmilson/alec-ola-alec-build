@@ -105,7 +105,7 @@ test('same mission verifies a real local file through the Normal and Live native
       const forge=wrapped.tools().find(t=>t.name==='alec_transform_skill');
       assert.ok(forge);
       const startupStatus=await forge.execute({action:'status'},{...ctx,toolCallId:'startup-autoheal-status'});
-      assert.deepEqual(startupStatus.autoHeal.javascriptModules.modules.map(v=>[v.id,v.state]),[['mission_health','initializing'],['cognitive_health','initializing'],['skill_health','initializing']]);
+      assert.deepEqual(startupStatus.autoHeal.javascriptModules.modules.map(v=>[v.id,v.state]),[['mission_health','initializing'],['cognitive_health','initializing'],['skill_health','initializing'],['provider_error_policy','initializing']]);
       const createdSkill=await forge.execute({action:'forge',id:'clean'},{...ctx,toolCallId:'normal-forge'});
       assert.equal(createdSkill.generated,true);
       const sharedSkill=await live.call({id:'live-skill-run',name:'alec_transform_skill',args:{action:'run',id:'clean',input:'[{"name":" Mula "}]'}});
@@ -201,10 +201,11 @@ test('same mission verifies a real local file through the Normal and Live native
       // user objectives. Keep same-objective deduplication enforced, then
       // use a fresh objective signal for a new observation after state changed.
       await assert.rejects(forge.execute({action:'status'},{...ctx,toolCallId:'duplicate-autoheal-status'}),/repeated_operation/);
+      await jsTool.execute({action:'repair',id:'provider_error_policy'},{...ctx,signal:new AbortController().signal,toolCallId:'normal-provider-policy-repair'});
       const activeStatus=await forge.execute({action:'status'},{...ctx,signal:new AbortController().signal,toolCallId:'verified-autoheal-status'});
-      assert.equal(activeStatus.autoHeal.javascriptModules.active,3);
+      assert.equal(activeStatus.autoHeal.javascriptModules.active,4);
       assert.match(localAutoHealStatus(startupStatus.autoHeal),/0 activos/);
-      assert.match(localAutoHealStatus(activeStatus.autoHeal),/3 activos/);
+      assert.match(localAutoHealStatus(activeStatus.autoHeal),/4 activos/);
       assert.match(localAutoHealStatus(activeStatus.autoHeal),/cognitive_health: activo/);
       assert.ok(activeStatus.autoHeal.javascriptModules.modules.every(v=>v.state==='active'&&/^[a-f0-9]{64}$/.test(v.digest)));
       // Actual native results must cross the Normal model tool protocol, not
@@ -216,7 +217,7 @@ test('same mission verifies a real local file through the Normal and Live native
         assert.equal(envelope.isError,undefined);
         const decoded=JSON.parse(envelope.content.map(b=>b.text).join(''));
         assert.equal(decoded.status,'observed');
-        if(action==='status')assert.equal(decoded.autoHeal.javascriptModules.active,3);
+        if(action==='status')assert.equal(decoded.autoHeal.javascriptModules.active,4);
         else {
           const fresh=await jsTool.execute({action},{signal:new AbortController().signal,toolCallId:'native-envelope-reference-'+action});
           assert.deepEqual(decoded,fresh);

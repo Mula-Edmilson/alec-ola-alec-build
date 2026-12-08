@@ -3,6 +3,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {closeSync,fsyncSync,fstatSync,lstatSync,mkdirSync,openSync,readSync,readdirSync,renameSync,rmSync,rmdirSync,writeFileSync} from 'node:fs';
 import {join,isAbsolute} from 'node:path';
+import {classifyLiveProviderError,sanitizeProviderError} from './alec-live-provider-error.mjs';
 const ID=/^[a-z][a-z0-9_]{0,47}$/u,HASH=/^[a-f0-9]{64}$/u;
 const sha=v=>createHash('sha256').update(v).digest('hex');
 const fail=code=>{throw Error(code);};
@@ -73,7 +74,8 @@ export function readJavaScriptContracts(file){
 // checkpoints without ever passing goals, paths, tools or user documents to
 // generated code. The host's independent reference checks each actual result.
 export const BUILTIN_MISSION_HEALTH='mission_health', BUILTIN_COGNITIVE_HEALTH='cognitive_health', BUILTIN_SKILL_HEALTH='skill_health';
-const BUILTIN_IDS=new Set([BUILTIN_MISSION_HEALTH,BUILTIN_COGNITIVE_HEALTH,BUILTIN_SKILL_HEALTH]);
+export const BUILTIN_PROVIDER_ERROR_POLICY='provider_error_policy';
+const BUILTIN_IDS=new Set([BUILTIN_MISSION_HEALTH,BUILTIN_COGNITIVE_HEALTH,BUILTIN_SKILL_HEALTH,BUILTIN_PROVIDER_ERROR_POLICY]);
 export const isBuildOwnedJavaScript=id=>BUILTIN_IDS.has(id);
 const missionStates=['ready','running','paused','failed','completed','cancelled'];
 const stepStates=['pending','running','verified','failed','uncertain'];
@@ -127,8 +129,19 @@ function skillContract(){
   gate:[skillHealthCase(rows('active','disabled')),skillHealthCase(rows('disabled','disabled','draft'))],
   trial:[skillHealthCase(rows('active','active')),skillHealthCase(rows('draft','active','disabled','draft'))]};
 }
+function providerPolicyCase(error){
+ const clean=sanitizeProviderError(error);
+ return sample(clean,{kind:classifyLiveProviderError(clean)});
+}
+function providerPolicyContract(){
+ return {id:BUILTIN_PROVIDER_ERROR_POLICY,allowModelRepair:false,
+ source:'e => {const s=e.status,c=e.code;let kind="provider_rejected_request";if(s==="RESOURCE_EXHAUSTED"||c===429||c===8)kind="policy_or_quota";else if(s==="UNAUTHENTICATED"||s==="PERMISSION_DENIED"||[401,403,7,16].includes(c))kind="provider_authorization";else if(s==="NOT_FOUND"||c===404||c===5)kind="provider_model_unavailable";else if(s==="UNAVAILABLE"||s==="INTERNAL"||[500,502,503,504,13,14].includes(c))kind="provider_overloaded";return {kind};}',
+ training:[sample({status:null,code:429},{kind:'policy_or_quota'}),sample({status:'UNAUTHENTICATED',code:null},{kind:'provider_authorization'})],
+ gate:[sample({status:'NOT_FOUND',code:null},{kind:'provider_model_unavailable'}),sample({status:null,code:503},{kind:'provider_overloaded'}),sample({status:null,code:null},{kind:'provider_rejected_request'})],
+ trial:[sample({status:'PERMISSION_DENIED',code:429},{kind:'policy_or_quota'}),sample({status:'NOT_FOUND',code:401},{kind:'provider_authorization'}),sample({status:'INTERNAL',code:404},{kind:'provider_model_unavailable'})]};
+}
 export function provisionJavaScriptContracts(file){
- const builtin=[builtinContract(),cognitiveContract(),skillContract()];
+ const builtin=[builtinContract(),cognitiveContract(),skillContract(),providerPolicyContract()];
  if(file===undefined)return {contracts:contracts(builtin),externalState:'not_configured'};
  // External configuration cannot override or remove the build-owned module.
  try{
@@ -152,6 +165,7 @@ const builtinCase=(id,items)=>{
  if(id===BUILTIN_MISSION_HEALTH)return missionHealthCase(items);
  if(id===BUILTIN_COGNITIVE_HEALTH)return cognitiveHealthCase(items);
  if(id===BUILTIN_SKILL_HEALTH)return skillHealthCase(items);
+ if(id===BUILTIN_PROVIDER_ERROR_POLICY)return providerPolicyCase(items);
  fail('js_repair_contract_not_approved');
 };
 async function readBuiltinHealth(store,id,items,signal){
@@ -170,6 +184,11 @@ async function readBuiltinHealth(store,id,items,signal){
 export const readMissionHealth=(store,items,signal)=>readBuiltinHealth(store,BUILTIN_MISSION_HEALTH,items,signal);
 export const readCognitiveHealth=(store,items,signal)=>readBuiltinHealth(store,BUILTIN_COGNITIVE_HEALTH,items,signal);
 export const readSkillHealth=(store,items,signal)=>readBuiltinHealth(store,BUILTIN_SKILL_HEALTH,items,signal);
+export async function readProviderErrorPolicy(store,error,signal){
+ const receipt=await readBuiltinHealth(store,BUILTIN_PROVIDER_ERROR_POLICY,sanitizeProviderError(error),signal);
+ const {counts,...evidence}=receipt;
+ return {...evidence,kind:counts.kind};
+}
 // Candidate generation is deliberately bounded and uses only training to
 // choose a single patch; independent gate/trial are never search feedback.
 // Bind a surgical repair to the exact reproduced source. Never use fuzzy
