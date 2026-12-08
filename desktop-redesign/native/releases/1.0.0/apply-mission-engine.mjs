@@ -31,7 +31,7 @@ writeFileSync(agentTest,replaceOnce(agentTestSource,
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +
-  "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus, localCognitiveStatusRequest, localCognitiveStatus, localAutoHealStatusRequest, localAutoHealStatus } from './alec-unified-intelligence.mjs';\n" +
+  "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus, localCognitiveStatusRequest, localCognitiveStatus, localAutoHealStatusRequest, localAutoHealStatus, adaptNormalToolResults } from './alec-unified-intelligence.mjs';\n" +
   "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
   "import { createMcpGateway } from './alec-mcp-gateway.mjs';\n" +
@@ -54,6 +54,9 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createIntentContext } from './alec-intent-context.mjs';\n" +
   "import { createMissionSkills } from './alec-mission-skills.mjs';\n" +
   "import { createMissionOperations } from './alec-mission-operations.mjs';\n" + source;
+// Adapt only the tools supplied to the conversation engine. Keep the shared
+// registry and direct Live, mission and MCP callers on their native receipts.
+source = replaceOnce(source, 'tools: textChat ? [] : alecSharedTools(),', 'tools: textChat ? [] : adaptNormalToolResults(alecSharedTools()),');
 const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...alecAuditInherited(tools),...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...alecAuditInherited(tools),...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';

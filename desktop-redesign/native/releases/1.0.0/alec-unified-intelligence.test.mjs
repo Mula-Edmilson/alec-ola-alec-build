@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createTurnEvidence,planProviderHandoff,resolveProviderHandoff,localMissionStatusRequest,localMissionStatus,localCognitiveStatusRequest,localCognitiveStatus,localAutoHealStatusRequest,localAutoHealStatus} from './alec-unified-intelligence.mjs';
+import {createTurnEvidence,planProviderHandoff,resolveProviderHandoff,localMissionStatusRequest,localMissionStatus,localCognitiveStatusRequest,localCognitiveStatus,localAutoHealStatusRequest,localAutoHealStatus,adaptNormalToolResults} from './alec-unified-intelligence.mjs';
 import {createMissionEngine} from './alec-mission-engine.mjs';
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -77,4 +77,27 @@ test('local status accepts the integrated runtime shape without claiming inactiv
  assert.throws(()=>localAutoHealStatus({...ready,javascriptModules:{...ready.javascriptModules,active:2}}),/unavailable/);
  assert.equal(localAutoHealStatusRequest('Apresenta o estado real do Auto-Heal.'),true);
  assert.equal(localAutoHealStatusRequest('Apresenta o estado real do Auto-Heal e altera o código'),false);
+});
+
+
+test('Normal conversation tool envelope preserves structured receipts, errors and original blocks',async()=>{
+ const receipt={status:'observed',module:'cognitive_health',counts:{verified:2},digest:'a'.repeat(64)};
+ const pending={status:'pending',reason:'js_repair_not_active'};
+ const image={content:[{type:'text',text:'screenshot'},{type:'image',mediaType:'image/jpeg',data:'abc'}]};
+ const args={action:'status'},ctx={signal:new AbortController().signal,toolCallId:'normal'};
+ let calls=0;
+ const original={name:'alec_js_repair',parameters:{},execute:async(a,c)=>{calls++;assert.equal(a,args);assert.equal(c,ctx);return receipt;}};
+ const [tool]=adaptNormalToolResults([original]);
+ const result=await tool.execute(args,ctx);
+ assert.equal(calls,1);assert.equal(tool.name,original.name);assert.equal(tool.parameters,original.parameters);
+ assert.deepEqual(JSON.parse(result.content.map(b=>b.text).join('')),receipt);
+ assert.equal(await original.execute(args,ctx),receipt);
+ const run=async value=>adaptNormalToolResults([{execute:async()=>value}])[0].execute();
+ assert.deepEqual(JSON.parse((await run(pending)).content[0].text),pending);
+ assert.equal(await run(image),image);
+ assert.equal(await run('plain'), 'plain');
+ assert.equal((await run({success:false,reason:'blocked'})).isError,true);
+ await assert.rejects(run(undefined),/normal_tool_result_invalid/);
+ await assert.rejects(run({content:undefined}),/normal_tool_result_invalid/);
+ await assert.rejects(adaptNormalToolResults([{execute:async()=>{throw Error('permission_revoked');}}])[0].execute(),/permission_revoked/);
 });

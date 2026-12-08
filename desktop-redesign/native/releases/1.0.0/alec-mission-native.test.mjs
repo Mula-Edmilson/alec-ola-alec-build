@@ -17,7 +17,7 @@ import { createMissionSkills } from '../alec-mission-skills.mjs';
 import { createTransformSkills, readTransformContracts } from '../alec-transform-skills.mjs';
 import { createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, isBuildOwnedJavaScript, BUILTIN_MISSION_HEALTH } from '../alec-js-repair.mjs';
 import { transformMaintenanceEnabled } from '../alec-transform-repair.mjs';
-import { localAutoHealStatus } from '../alec-unified-intelligence.mjs';
+import { localAutoHealStatus, adaptNormalToolResults } from '../alec-unified-intelligence.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createScopedApproval, mediateCognitiveTools } from '../alec-evolution-boundary.mjs';
 import { createSecurityJournal } from '../alec-security-journal.mjs';
@@ -38,6 +38,7 @@ test('same mission verifies a real local file through the Normal and Live native
     const begin = generated.indexOf('let alecMissionStore, alecCognitiveTools, alecMissionSkillStore, alecIntentStore;');
     const end = generated.indexOf('async function alecExtensionPermission', begin);
     assert.ok(begin >= 0 && end > begin);
+    assert.ok(generated.includes('tools: textChat ? [] : adaptNormalToolResults(alecSharedTools()),'));
     const { tools } = createTools({ allowActions: () => true, skipAllow: () => true,
       workdir: root, userName: 'fixture', ui: () => {}, ask: async () => 'Allow', openUrl: () => {},
       onCommitments: () => {}, showList: () => {}, fmtWhen: () => '', commitmentsText: () => '' });
@@ -200,6 +201,21 @@ test('same mission verifies a real local file through the Normal and Live native
       assert.match(localAutoHealStatus(activeStatus.autoHeal),/3 activos/);
       assert.match(localAutoHealStatus(activeStatus.autoHeal),/cognitive_health: activo/);
       assert.ok(activeStatus.autoHeal.javascriptModules.modules.every(v=>v.state==='active'&&/^[a-f0-9]{64}$/.test(v.digest)));
+      // Actual native results must cross the Normal model tool protocol, not
+      // only the internal registry or the direct Live test transport.
+      const adapted=adaptNormalToolResults(wrapped.tools());
+      for(const action of ['mission_health','cognitive_health','skill_health','status']){
+        const tool=adapted.find(t=>t.name===(action==='status'?'alec_transform_skill':'alec_js_repair'));
+        const envelope=await tool.execute({action},{signal:new AbortController().signal,toolCallId:'normal-envelope-'+action});
+        assert.equal(envelope.isError,undefined);
+        const decoded=JSON.parse(envelope.content.map(b=>b.text).join(''));
+        assert.equal(decoded.status,'observed');
+        if(action==='status')assert.equal(decoded.autoHeal.javascriptModules.active,3);
+        else {
+          const fresh=await jsTool.execute({action},{signal:new AbortController().signal,toolCallId:'native-envelope-reference-'+action});
+          assert.deepEqual(decoded,fresh);
+        }
+      }
       live.beginObjective();
       const replay = alecMissionSkills().replay(recipe.id);
       await alecMissions().start(replay.id).finished;

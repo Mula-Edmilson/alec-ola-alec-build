@@ -102,3 +102,25 @@ export function localAutoHealStatus(s){
  (integrated?detail:Number.isSafeInteger(s.javascriptModules?.configured)&&Number.isSafeInteger(s.javascriptModules?.active)?' Módulos JavaScript autorizados: '+s.javascriptModules.configured+' configurados, '+s.javascriptModules.active+' activos. Estado: '+(Object.hasOwn(states,s.javascriptModules.state)?states[s.javascriptModules.state]:'indisponível')+'.'+(s.javascriptModules.externalState==='rejected'?' Configuração externa rejeitada; mantêm-se apenas os módulos integrados.':'')+(Number.isSafeInteger(s.javascriptModules.monitor?.pendingFaults)?' Falhas prioritárias pendentes: '+s.javascriptModules.monitor.pendingFaults+'.':''):'')+
  ' A reparação automática está limitada a módulos evolutivos autorizados; a reparação geral do código do ALEC não está implementada integralmente.';
 }
+
+
+// The shared native registry returns structured receipts; gg-agent's tool
+// protocol accepts strings or a content-block envelope. Adapt only at the
+// conversation-engine boundary, after the original authorization and audit.
+export function adaptNormalToolResults(tools){
+ if(!Array.isArray(tools))throw Error('normal_tool_registry_unavailable');
+ return tools.map(tool=>({...tool,execute:async(...args)=>{
+  const result=await tool.execute(...args);
+  if(typeof result==='string')return result;
+  if(!result||typeof result!=='object'||Array.isArray(result))throw Error('normal_tool_result_invalid');
+  if(Object.hasOwn(result,'content')){
+   if(!Array.isArray(result.content))throw Error('normal_tool_result_invalid');
+   return result;
+  }
+  const proto=Object.getPrototypeOf(result);
+  if(proto!==Object.prototype&&proto!==null)throw Error('normal_tool_result_invalid');
+  const text=JSON.stringify(result);
+  if(typeof text!=='string')throw Error('normal_tool_result_invalid');
+  return {content:[{type:'text',text}],...(result.isError===true||result.ok===false||result.success===false||result.error?{isError:true}:{})};
+ }}));
+}
