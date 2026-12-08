@@ -72,7 +72,7 @@ const localAccessPath=resolve(root,'alec-folder-access.mjs');
 writeFileSync(localAccessPath,applyLocalWritePolicy(readFileSync(localAccessPath,'utf8')));
 const nativePermission = 'async function alecExtensionPermission(label,args,signal){';
 source = "import { setLiveProviderErrorObserver } from './alec-live-provider-error.mjs';\n" + source;
-source = replaceOnce(source, nativePermission, glue + 'setLiveProviderErrorObserver(alecObserveProviderError);\nasync function alecExtensionPermission(label,args,signal,reserved=false){');
+source = replaceOnce(source, nativePermission, 'setLiveProviderErrorObserver(alecObserveProviderError);\n' + glue + 'async function alecExtensionPermission(label,args,signal,reserved=false){');
 source = replaceOnce(source,"if(!config.skipAllow&&!isYes(await ask({placeholder:label+", "if((reserved||!config.skipAllow)&&!isYes(await ask({placeholder:label+");
 // The pinned upstream retry handler previously referenced use.tools from
 // outside its try-block scope. Track effects independently, before dispatch.
