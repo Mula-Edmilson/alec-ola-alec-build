@@ -15,9 +15,9 @@ const receipt=(source,inputs)=>({digest:createHash('sha256').update(source).dige
 })});
 function fixture(t,contract=spec){
  const root=mkdtempSync(join(tmpdir(),'alec-js-repair-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
- let allowed=true,behavior=async(s,i)=>receipt(s,i);const calls=[],events=[];
- const config={root,getContracts:()=>[contract],authorize:()=>allowed,audit:e=>events.push(e),sandbox:{verifyCode:async(s,i)=>{calls.push({source:s,inputs:i});return behavior(s,i);}}};
- return {root,open:()=>createJavaScriptRepair(config),calls,events,allow:v=>allowed=v,behavior:v=>behavior=v};
+ let allowed=true,behavior=async(s,i)=>receipt(s,i);const calls=[],events=[],faults=[];
+ const config={root,getContracts:()=>[contract],authorize:()=>allowed,audit:e=>events.push(e),notifyFault:(id,reason)=>faults.push({id,reason}),sandbox:{verifyCode:async(s,i)=>{calls.push({source:s,inputs:i});return behavior(s,i);}}};
+ return {root,open:()=>createJavaScriptRepair(config),calls,events,faults,allow:v=>allowed=v,behavior:v=>behavior=v};
 }
 test('local correction reproduces a JavaScript logic defect, proves replacement and persists verified source',async t=>{
  // The failure must be independently reproducible, not just a training mismatch.
@@ -144,4 +144,31 @@ test('ambiguous or stale patch anchors and training-only patches are rejected wi
  const f=fixture(t,{...spec,source:'n => false'}),store=f.open(),ticket=await store.prepare('threshold');
  await assert.rejects(store.submitPatch('threshold',ticket.ticket,{target:'false',replacement:'true',line:1}),/patch_rejected/);
  assert.equal(store.inspect('threshold').active,null);
+});
+
+test('observed real mission mismatch triggers priority repair and is independently reproduced before rollback',async t=>{
+ const builtin=provisionJavaScriptContracts().contracts[0],f=fixture(t,builtin),store=f.open();
+ const first=await store.maintain(BUILTIN_MISSION_HEALTH);
+ // This defect is intentionally outside the fixed acceptance examples.
+ const bad=builtin.source.replace('return result;','if(items.length===3)result.uncertain=0;return result;');
+ const update=await store.replace(BUILTIN_MISSION_HEALTH,bad);
+ const actual=Array.from({length:3},()=>({state:'paused',steps:[{state:'uncertain'}]}));
+ await assert.rejects(readMissionHealth(store,actual),/mission_result_unverified/);
+ assert.deepEqual(f.faults.at(-1),{id:BUILTIN_MISSION_HEALTH,reason:'observed_output_mismatch'});
+ assert.equal(store.inspect(BUILTIN_MISSION_HEALTH).active,update.digest);
+ const diagnosis=await store.diagnose(BUILTIN_MISSION_HEALTH);
+ assert.equal(diagnosis.state,'fault_reproduced');assert.equal(diagnosis.reason,'output_mismatch');
+ const fixed=await store.maintain(BUILTIN_MISSION_HEALTH);
+ assert.equal(fixed.rolledBack,true);assert.equal(fixed.digest,first.digest);
+ assert.equal((await readMissionHealth(store,actual)).counts.uncertain,3);
+});
+test('damaged source notifies the monitor without running or repeating the user request',async t=>{
+ const f=fixture(t,{...spec,source:'n => n >= 10'}),store=f.open();
+ const first=await store.maintain('threshold');
+ writeFileSync(join(f.root,'threshold',first.digest+'.js-source'),'damaged');
+ const calls=f.calls.length;
+ await assert.rejects(store.run('threshold','10'),/version_corrupt/);
+ assert.equal(f.calls.length,calls);
+ assert.deepEqual(f.faults.at(-1),{id:'threshold',reason:'source_integrity'});
+ assert.equal((await store.maintain('threshold')).status,'restored');
 });

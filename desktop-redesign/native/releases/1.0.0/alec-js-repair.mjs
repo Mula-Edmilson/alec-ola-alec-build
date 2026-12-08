@@ -99,7 +99,7 @@ export function provisionJavaScriptContracts(file){
   return {contracts:contracts([builtin,...readJavaScriptContracts(file)]),externalState:'loaded'};
  }catch{return {contracts:contracts([builtin]),externalState:'rejected'};}
 }
-export async function readMissionHealth(store,items,signal){
+function missionHealthCase(items){
  if(!Array.isArray(items)||items.length>12)fail('js_repair_mission_input_invalid');
  const clean=items.map(m=>{
   if(!m||!missionStates.includes(m.state)||!Array.isArray(m.steps)||m.steps.length>16)fail('js_repair_mission_input_invalid');
@@ -109,9 +109,22 @@ export async function readMissionHealth(store,items,signal){
   })};
  });
  const expected=Object.fromEntries([['total',clean.length],...missionStates.map(state=>[state,clean.filter(m=>m.state===state).length]),['uncertain',clean.reduce((n,m)=>n+m.steps.filter(s=>s.state==='uncertain').length,0)]]);
- const receipt=await store.run(BUILTIN_MISSION_HEALTH,JSON.stringify(clean),signal);
- if(receipt?.id!==BUILTIN_MISSION_HEALTH||!HASH.test(receipt?.digest??'')||receipt.isolation!=='windows_appcontainer'||json(receipt.output)!==json(JSON.stringify(expected)))fail('js_repair_mission_result_unverified');
- return {module:receipt.id,digest:receipt.digest,counts:expected,isolation:receipt.isolation};
+ return {input:JSON.stringify(clean),expected:JSON.stringify(expected)};
+}
+export async function readMissionHealth(store,items,signal){
+ const fixture=missionHealthCase(items);
+ let receipt;
+ try{receipt=await store.run(BUILTIN_MISSION_HEALTH,fixture.input,signal);}
+ catch(error){
+  if(error.message==='js_repair_execution_failed'&&typeof store.observeMissionFault==='function')store.observeMissionFault(items);
+  throw error;
+ }
+ if(receipt?.id!==BUILTIN_MISSION_HEALTH||!HASH.test(receipt?.digest??'')||receipt.isolation!=='windows_appcontainer')fail('js_repair_mission_result_unverified');
+ if(json(receipt.output)!==json(fixture.expected)){
+  if(typeof store.observeMissionFault==='function')store.observeMissionFault(items,receipt.digest);
+  fail('js_repair_mission_result_unverified');
+ }
+ return {module:receipt.id,digest:receipt.digest,counts:JSON.parse(fixture.expected),isolation:receipt.isolation};
 }
 // Candidate generation is deliberately bounded and uses only training to
 // choose a single patch; independent gate/trial are never search feedback.
@@ -136,9 +149,11 @@ function* patches(source){
   if(validSource(next))yield {source:next,line:source.slice(0,match.index).split('\n').length};
  }
 }
-export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audit=()=>{},clock=Date.now}){
- if(typeof root!=='string'||!root||typeof getContracts!=='function'||typeof authorize!=='function'||typeof sandbox?.verifyCode!=='function')fail('js_repair_host_required');
- const tickets=new Map(),cooldown=new Map();
+export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audit=()=>{},clock=Date.now,notifyFault=()=>{}}){
+ if(typeof root!=='string'||!root||typeof getContracts!=='function'||typeof authorize!=='function'||typeof sandbox?.verifyCode!=='function'||typeof notifyFault!=='function')fail('js_repair_host_required');
+ const tickets=new Map(),cooldown=new Map(),observations=new Map();
+ // Observations contain only the latest independently computed, sanitized
+ // mission checkpoint case. Never persist user data or expose it to models.
  const get=id=>{const c=contracts(getContracts()).find(c=>c.id===id);if(!c)fail('js_repair_contract_not_approved');return c;};
  function permit(id,action){if(typeof id!=='string'||!ID.test(id)||authorize(id,action)!==true)fail('js_repair_not_authorized');}
  function access(id,action){
@@ -227,6 +242,26 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
   check(ctx,id,action,state,signal,guard);
   return {passed:reasons.every(x=>x===null),reasons};
  }
+ function observeMissionFault(items,digest){
+  const id=BUILTIN_MISSION_HEALTH,ctx=access(id,'inspect'),state=ctx.load();
+  if(state.disabled||!state.active||digest!==undefined&&digest!==state.active)return false;
+  const fixture=missionHealthCase(items);
+  observations.set(id,{digest:state.active,fixture});
+  notifyFault(id,'observed_output_mismatch');
+  return true;
+ }
+ function activeObservation(id,state){
+  const observed=observations.get(id);
+  return observed?.digest===state.active?observed:null;
+ }
+ async function regression(ctx,id,action,state,source,signal,guard,observation=activeObservation(id,state)){
+  const baseline=await proof(ctx,id,action,state,source,fixtures(ctx),signal,guard);
+  if(!observation)return baseline;
+  // The live counterexample is a separate gate, never a training example.
+  const extra=await proof(ctx,id,action,state,source,[observation.fixture],signal,guard);
+  if(activeObservation(id,state)!==observation)fail('js_repair_stale_state');
+  return {passed:baseline.passed&&extra.passed,reasons:[...baseline.reasons,...extra.reasons]};
+ }
  function current(ctx,state){return state.active?ctx.version(state.active):ctx.spec.source;}
  async function reproduce(ctx,id,action,state,signal,guard){
   let source;
@@ -236,9 +271,10 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    if(state.active){try{source=ctx.backup(state.active);}catch(e){if(!['ENOENT','js_repair_file_invalid','js_repair_backup_corrupt'].includes(e.code??e.message))throw e;}}
    return {source,passed:false,reason:'source_integrity',reproduced:true};
   }
-  const first=await proof(ctx,id,action,state,source,fixtures(ctx),signal,guard);
+  const observation=activeObservation(id,state);
+  const first=await regression(ctx,id,action,state,source,signal,guard,observation);
   if(first.passed)return {source,passed:true,reason:null,reproduced:false};
-  const second=await proof(ctx,id,action,state,source,fixtures(ctx),signal,guard);
+  const second=await regression(ctx,id,action,state,source,signal,guard,observation);
   if(JSON.stringify(first.reasons)!==JSON.stringify(second.reasons))fail('js_repair_unstable_failure');
   return {source,passed:false,reason:first.reasons.find(Boolean),reproduced:true};
  }
@@ -257,7 +293,7 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
   const saved=ctx.save(baseline,{active:digest,previous:previous===digest?null:previous,disabled:false});
   audit({id:'js:'+id,action:'maintain',outcome:'completed',before:state.active,after:digest});
   check(ctx,id,action,saved,signal,guard);
-  tickets.delete(id);
+  tickets.delete(id);observations.delete(id);
   return {id,digest,isolation:'windows_appcontainer'};
  }
  async function maintain(id,signal,guard=()=>true){
@@ -267,12 +303,13 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    const defect=await reproduce(ctx,id,'maintain',state,signal,guard);
    if(defect.passed){
     if(!state.active)return {...activate(ctx,id,'maintain',state,defect.source,signal,guard,null),status:'healthy'};
+    observations.delete(id);
     return {id,status:'healthy',digest:state.active,isolation:'windows_appcontainer'};
    }
    audit({id:'js:'+id,action:'recovery_detected',before:state.active,outcome:'recorded'});
    if(state.previous){
     let previous;try{previous=ctx.version(state.previous);}catch(error){if(!['ENOENT','js_repair_file_invalid','js_repair_version_corrupt'].includes(error.code??error.message))throw error;}
-    if(previous&& (await proof(ctx,id,'maintain',state,previous,fixtures(ctx),signal,guard)).passed){
+    if(previous&& (await regression(ctx,id,'maintain',state,previous,signal,guard)).passed){
      const restored=activate(ctx,id,'maintain',state,previous,signal,guard,null);
      audit({id:'js:'+id,action:'rollback',before:state.active,after:restored.digest});
      check(ctx,id,'maintain',ctx.load(),signal,guard);
@@ -282,13 +319,13 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    let candidate=null,patchLine=null;
    // A corrupt active file may be replaced by the original approved source
    // if it remains healthy. No corrupted bytes are sent to the evaluator.
-   if(defect.reason==='source_integrity'&&(await proof(ctx,id,'maintain',state,defect.source,fixtures(ctx),signal,guard)).passed)candidate=defect.source;
+   if(defect.reason==='source_integrity'&&(await regression(ctx,id,'maintain',state,defect.source,signal,guard)).passed)candidate=defect.source;
    if(candidate===null){
     for(const next of patches(defect.source)){
      if((await proof(ctx,id,'maintain',state,next.source,ctx.spec.training,signal,guard)).passed){candidate=next.source;patchLine=next.line;break;}
     }
    }
-   if(!candidate||!(await proof(ctx,id,'maintain',state,candidate,fixtures(ctx),signal,guard)).passed)fail('js_repair_no_verified_patch');
+   if(!candidate||!(await regression(ctx,id,'maintain',state,candidate,signal,guard)).passed)fail('js_repair_no_verified_patch');
    if(state.active===sha(candidate)){
     check(ctx,id,'maintain',state,signal,guard);
     audit({id:'js:'+id,action:'maintain',outcome:'started',before:state.active,after:state.active});
@@ -296,6 +333,7 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
     ctx.restoreExact(state.active,candidate);
     audit({id:'js:'+id,action:'maintain',outcome:'completed',before:state.active,after:state.active});
     check(ctx,id,'maintain',state,signal,guard);
+    observations.delete(id);
     return {id,status:'restored',digest:state.active,reason:defect.reason,isolation:'windows_appcontainer'};
    }
    return {...activate(ctx,id,'maintain',state,candidate,signal,guard,null),status:'restored',generated:true,reason:defect.reason,...(patchLine===null?{}:{patchLine})};
@@ -331,7 +369,7 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    if(patch!==null){const applied=applyExactRepair(record.source,patch);source=applied.source;patchLine=applied.line;}
    if(!validSource(source)||sha(source)===record.sourceDigest)fail('js_repair_ticket_invalid');
    if(!(await proof(ctx,id,'activate',state,source,ctx.spec.training,signal)).passed||
-      !(await proof(ctx,id,'activate',state,source,fixtures(ctx),signal)).passed)fail('js_repair_patch_rejected');
+      !(await regression(ctx,id,'activate',state,source,signal)).passed)fail('js_repair_patch_rejected');
    const result=activate(ctx,id,'activate',state,source,signal,()=>true,null);
    audit({id:'js:'+id,action:'model_forge_accepted',digest:result.digest});
    check(ctx,id,'activate',ctx.load(),signal);
@@ -346,14 +384,18 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    const baseline=await reproduce(ctx,id,'activate',state,signal);
    if(!baseline.passed)fail('js_repair_update_requires_healthy_baseline');
    if(!(await proof(ctx,id,'activate',state,source,ctx.spec.training,signal)).passed||
-      !(await proof(ctx,id,'activate',state,source,fixtures(ctx),signal)).passed)fail('js_repair_patch_rejected');
+      !(await regression(ctx,id,'activate',state,source,signal)).passed)fail('js_repair_patch_rejected');
    return activate(ctx,id,'activate',state,source,signal,()=>true,state.active);
   });
  }
  async function run(id,input,signal){
   return locked(id,'run',async ctx=>{
    const state=ctx.load();if(state.disabled||!state.active)fail('js_repair_not_active');
-   json(input);const source=ctx.version(state.active);
+   json(input);let source;
+   try{source=ctx.version(state.active);}catch(error){
+    if(['ENOENT','js_repair_file_invalid','js_repair_version_corrupt'].includes(error.code??error.message))notifyFault(id,'source_integrity');
+    throw error;
+   }
    check(ctx,id,'run',state,signal);audit({id:'js:'+id,action:'run',outcome:'started',before:state.active});
    check(ctx,id,'run',state,signal);
    try{
@@ -365,16 +407,17 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
     return {id,digest:state.active,output:receipt.outputs[0].value,isolation:'windows_appcontainer'};
    }catch(error){
     audit({id:'js:'+id,action:'run',outcome:'failed_or_uncertain',before:state.active});
+    if(error.message==='js_repair_execution_failed')notifyFault(id,'execution_failed');
     throw error;
    }
   });
  }
  function disable(id){return locked(id,'disable',ctx=>{
-  const state=ctx.load();tickets.delete(id);audit({id:'js:'+id,action:'disable',outcome:'started',before:state.active});permit(id,'disable');
+  const state=ctx.load();tickets.delete(id);observations.delete(id);audit({id:'js:'+id,action:'disable',outcome:'started',before:state.active});permit(id,'disable');
   ctx.save(state,{disabled:true,active:null,previous:null});audit({id:'js:'+id,action:'disable',outcome:'completed'});permit(id,'disable');
   return {id,disabled:true};
  });}
  function inspect(id){const state=access(id,'inspect').load();return {id,active:state.active,previous:state.previous,disabled:state.disabled,revision:state.revision};}
  function list(){return contracts(getContracts()).filter(c=>authorize(c.id,'inspect')===true).map(c=>c.id);}
- return Object.freeze({list,inspect,diagnose,maintain,prepare,submit,submitPatch:(id,ticket,patch,signal)=>submit(id,ticket,null,signal,patch),replace,run,disable});
+ return Object.freeze({list,inspect,diagnose,maintain,observeMissionFault,prepare,submit,submitPatch:(id,ticket,patch,signal)=>submit(id,ticket,null,signal,patch),replace,run,disable});
 }

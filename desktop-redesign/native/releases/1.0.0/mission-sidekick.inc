@@ -97,7 +97,12 @@ function alecJsAuthorized(id,action){
   return ['inspect','run'].includes(action);
 }
 function alecJsRepair(){
-  return alecJsRepairStore??=createJavaScriptRepair({root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-js-repair-v1'),getContracts:()=>alecJsContractsAtStartup,authorize:alecJsAuthorized,sandbox:alecSandboxBoundary().sandbox,audit:e=>alecRecordSecurity(e)});
+  return alecJsRepairStore??=createJavaScriptRepair({root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-js-repair-v1'),getContracts:()=>alecJsContractsAtStartup,authorize:alecJsAuthorized,sandbox:alecSandboxBoundary().sandbox,audit:e=>alecRecordSecurity(e),notifyFault:(id,reason)=>{
+    // Fault notification is a scheduling hint, not permission or success.
+    logLine('alec_js_runtime_fault',{id,reason});
+    if(!alecMissionAuthorized()||!alecSecurityAvailable()||!alecMissions().dispatchStatus().enabled)return;
+    alecMaybeStartJsMaintenance();alecJsMaintenance?.request(id);
+  }});
 }
 function alecMaybeStartJsMaintenance(){
   if(alecJsMaintenance||!alecJsContractsAtStartup.length||!transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE)||!alecMissionAuthorized())return;
@@ -105,7 +110,7 @@ function alecMaybeStartJsMaintenance(){
     canRun:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecSandboxBoundary().check()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active&&!alecTransformMaintenance?.status().busy,
     intervalMs:90000,budgetFile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-js-maintenance-budget-v1.json'),auditAttempt:e=>alecSecurityJournal().append(e),
     audit:e=>{logLine('alec_js_maintenance',e);if(e.status==='restored')panelNote('Módulo JavaScript autorizado recuperado e verificado.');}});
-  alecJsMaintenance.start();
+  if(alecJsMaintenance.start())alecJsMaintenance.request(alecJsContractsAtStartup[0].id);
 }
 let alecEvolutionBoundary,alecReservedApprovals,alecSecurityJournalStore;
 function alecSecurityJournal(){

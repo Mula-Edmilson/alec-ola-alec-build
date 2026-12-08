@@ -64,6 +64,23 @@ assert.equal((await builtMonitor.tick()).status,'restored');
 assert.equal((await readMissionHealth(builtOpen(),sampleMissions)).counts.uncertain,1);
 assert.equal(readFileSync(builtFile+'.damaged','utf8'),'damaged mission health module');
 console.log('PASS: default build-owned mission-health module provisioned without external configuration, executed through AppContainer, recovered and reused.');
+// Real production counterexample outside the fixed training/gate/trial set.
+// The independent host rejects the wrong answer, and the repair must prove
+// the additional live case before reverting to the previous version.
+const runtimeFaults=[];
+const runtimeOpen=()=>createJavaScriptRepair({root:join(root,'runtime-js-skills'),getContracts:()=>built.contracts,authorize:()=>allowed,sandbox,notifyFault:(id,reason)=>runtimeFaults.push({id,reason})});
+const runtimeStore=runtimeOpen(),runtimeInitial=await runtimeStore.maintain(BUILTIN_MISSION_HEALTH);
+const wrong=built.contracts[0].source.replace('return result;','if(items.length===3)result.uncertain=0;return result;');
+await runtimeStore.replace(BUILTIN_MISSION_HEALTH,wrong);
+const observedMissions=Array.from({length:3},()=>({state:'paused',steps:[{state:'uncertain'}]}));
+await assert.rejects(readMissionHealth(runtimeStore,observedMissions),/mission_result_unverified/);
+assert.equal(runtimeFaults.at(-1).reason,'observed_output_mismatch');
+const runtimeMonitor=createTransformMaintenance({store:runtimeStore,enabled:()=>true,canRun:()=>allowed,budgetFile:join(root,'runtime-js-budget.json')});
+runtimeMonitor.request(BUILTIN_MISSION_HEALTH);
+const runtimeRestored=await runtimeMonitor.tick();
+assert.equal(runtimeRestored.rolledBack,true);assert.equal(runtimeRestored.digest,runtimeInitial.digest);
+assert.equal((await readMissionHealth(runtimeStore,observedMissions)).counts.uncertain,3);
+console.log('PASS: live mission counterexample beyond fixed tests triggered verified JavaScript rollback in real AppContainer.');
 // Model-supplied surgical patch protocol: real OS proof, no live model
 // credentials claimed. The candidate must pass all independent fixtures.
 const surgicalContract={...jsContract,id:'surgical',source:'n => false'};

@@ -250,3 +250,27 @@ test('maintenance classifies confirmed failure without exposing arbitrary except
  assert.equal((await other.tick()).reason,'unclassified_failure');
  assert.ok(!JSON.stringify(other.status()).includes('secret'));
 });
+
+test('fault notification prioritizes an approved ID but cannot bypass cooldown or revocation',async()=>{
+ let now=1000,allowed=true,attempts=0;const order=[];
+ const monitor=createTransformMaintenance({enabled:()=>true,canRun:()=>allowed,clock:()=>now,store:{
+  list:()=>['first','second'],maintain:id=>{order.push(id);if(id==='second'&&attempts++===0)throw Error('js_repair_no_verified_patch');return {id,status:'healthy'};}
+ }});
+ assert.equal(monitor.request('../escape'),false);
+ assert.equal(monitor.request('second'),true);assert.equal(monitor.request('second'),true);
+ assert.equal(monitor.status().pendingFaults,1);
+ assert.equal((await monitor.tick()).status,'blocked');
+ monitor.request('second');
+ assert.equal((await monitor.tick()).id,'first');
+ allowed=false;now+=60000;assert.equal(monitor.tick().status,'disabled_or_busy');
+ allowed=true;assert.equal((await monitor.tick()).id,'second');
+ assert.deepEqual(order,['second','first','second']);
+});
+test('running monitor wakes on fault without waiting for its normal interval',async()=>{
+ let resolve;const called=new Promise(r=>{resolve=r;});
+ const monitor=createTransformMaintenance({enabled:()=>true,canRun:()=>true,intervalMs:60000,store:{list:()=>['second'],maintain:id=>{resolve(id);return {id,status:'healthy'};}}});
+ let timeout;try{
+  monitor.start();monitor.request('second');
+  assert.equal(await Promise.race([called,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('wake missing')),2000);})]),'second');
+ }finally{clearTimeout(timeout);monitor.stop();}
+});

@@ -113,7 +113,8 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
   if (!store || typeof enabled !== 'function' || typeof canRun !== 'function' || typeof auditAttempt!=='function'||
       (budgetFile!==null&&(typeof budgetFile!=='string'||!budgetFile))||
       typeof clock!=='function'||!Number.isSafeInteger(intervalMs) || intervalMs < 20 || intervalMs > 3600000) throw Error('transform_maintenance_host_required');
-  let index = 0, timer = null, busy = false, current = null, budgetBlocked=false;
+  let index = 0, timer = null, wake = null, busy = false, current = null, budgetBlocked=false;
+  const priority=new Set();
   let last=null,lastFailure=null;
   const memory=new Map(),disk=budgetFile?createMaintenanceBudget(budgetFile):null;
   function runTick() {
@@ -198,7 +199,9 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
       if(!Array.isArray(ids)||ids.length>16||ids.some(id=>typeof id!=='string'||!MAINTENANCE_ID.test(id))||new Set(ids).size!==ids.length)throw Error('transform_maintenance_catalog_limit');
       if(failures.delete(CATALOG_KEY))persist();
       if(!ids.length)return {status:'inactive'};
-      for(let i=0;i<ids.length;i++){const next=ids[index++%ids.length];if(eligible(next)){id=next;break;}}
+      // Prioritize faults without resetting a persisted retry budget.
+      for(const key of priority){if(!ids.includes(key))priority.delete(key);else if(id===null&&eligible(key)){id=key;priority.delete(key);}}
+      if(id===null)for(let i=0;i<ids.length;i++){const next=ids[index++%ids.length];if(eligible(next)){id=next;break;}}
       if(id===null)return {status:'cooldown_or_suspended'};
       if(!guard())return {status:'disabled_or_busy'};
       reserved=reserve(id);
@@ -220,7 +223,7 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     return result&&typeof result.then==='function'?result.then(observe):observe(result);
   }
   function status(){
-    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked,last:last?{...last}:null,lastFailure:lastFailure?{...lastFailure}:null};
+    return {enabled:enabled()===true,running:timer!==null,busy,budgetBlocked,pendingFaults:priority.size,last:last?{...last}:null,lastFailure:lastFailure?{...lastFailure}:null};
   }
   function start() {
     if (timer || enabled() !== true) return false;
@@ -228,6 +231,15 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
     timer.unref?.();
     return true;
   }
-  function stop() { if (timer) clearInterval(timer); timer = null; current?.abort(); }
-  return Object.freeze({tick,start,stop,status});
+  function request(id){
+    if(typeof id!=='string'||!MAINTENANCE_ID.test(id)||enabled()!==true||(!priority.has(id)&&priority.size>=16))return false;
+    priority.add(id);
+    if(timer&&!busy&&wake===null){
+      wake=setTimeout(()=>{wake=null;if(!timer)return;try{Promise.resolve(tick()).catch(()=>{});}catch{}},0);
+      wake.unref?.();
+    }
+    return true;
+  }
+  function stop() { if (timer) clearInterval(timer); if(wake!==null)clearTimeout(wake);wake=null;timer=null;priority.clear();current?.abort(); }
+  return Object.freeze({tick,start,stop,status,request});
 }
