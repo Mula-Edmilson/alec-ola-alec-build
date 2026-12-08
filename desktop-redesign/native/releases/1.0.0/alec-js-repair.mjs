@@ -200,8 +200,18 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    let damaged;
    try{damaged=read(target,8192);}catch(e){if(e.code!=='ENOENT')throw e;}
    if(damaged!==undefined){
-    try{if(read(evidence,8192)!==damaged)fail('js_repair_evidence_conflict');}
-    catch(e){if(e.code!=='ENOENT')throw e;atomic(evidence,damaged);}
+    // Preserve the original incident and each distinct later incident.
+    // Repeated corruption of the same approved version must not block recovery.
+    let archive=evidence;
+    try{if(read(evidence,8192)!==damaged)archive=evidence+'.'+sha(damaged);}
+    catch(e){if(e.code!=='ENOENT')throw e;}
+    try{if(read(archive,8192)!==damaged)fail('js_repair_evidence_conflict');}
+    catch(e){
+     if(e.code!=='ENOENT')throw e;
+     const prefix=digest+'.js-source.damaged';
+     if(readdirSync(folder).filter(n=>n===prefix||n.startsWith(prefix+'.')).length>=16)fail('js_repair_evidence_limit');
+     atomic(archive,damaged);
+    }
    }
    atomic(target,source);
    if(version(digest)!==source)fail('js_repair_version_corrupt');
