@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {Script} from 'node:vm';
-import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
+import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,readCognitiveHealth,readSkillHealth,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
 const ex=(input,expected)=>({input:JSON.stringify(input),expected:JSON.stringify(expected)});
 const spec={id:'threshold',source:'n => n > 10',training:[ex(10,true),ex(9,false)],gate:[ex(8,false),ex(11,true)],trial:[ex(-1,false),ex(12,true)],allowModelRepair:true};
 // Test double only. Real OS proof is in alec-transform-sandbox-acceptance.
@@ -105,10 +105,10 @@ test('external invalid or duplicate contract cannot replace build-owned mission 
  const f=fixture(t),file=join(f.root,'contracts.json'),builtin=provisionJavaScriptContracts().contracts[0];
  writeFileSync(file,JSON.stringify({version:1,contracts:[{...builtin,source:'()=>null'}]}));
  const bad=provisionJavaScriptContracts(file);
- assert.equal(bad.externalState,'rejected');assert.deepEqual(bad.contracts,[builtin]);
+ assert.equal(bad.externalState,'rejected');assert.deepEqual(bad.contracts,provisionJavaScriptContracts().contracts);
  writeFileSync(file,JSON.stringify({version:1,contracts:[spec]}));
  const good=provisionJavaScriptContracts(file);
- assert.equal(good.externalState,'loaded');assert.deepEqual(good.contracts.map(c=>c.id),[BUILTIN_MISSION_HEALTH,'threshold']);
+ assert.equal(good.externalState,'loaded');assert.deepEqual(good.contracts.map(c=>c.id),[BUILTIN_MISSION_HEALTH,'cognitive_health','skill_health','threshold']);
 });
 test('actual mission health result must agree with the independent host reference',async()=>{
  const store={run:async()=>({id:BUILTIN_MISSION_HEALTH,digest:'a'.repeat(64),isolation:'windows_appcontainer',output:'{"total":42}'})};
@@ -227,4 +227,25 @@ for(const damage of ['missing','corrupt'])test('build-owned logic repair restore
  assert.equal((await readMissionHealth(f.open(),input)).counts.uncertain,3);
  assert.notEqual(update.digest,result.digest);
  if(damage==='corrupt')assert.equal(readFileSync(original+'.damaged','utf8'),'damaged baseline primary');
+});
+
+for(const [id,read,input,expected] of [
+ ['cognitive_health',readCognitiveHealth,Array.from({length:3},()=>({verified:2,failed:1,uncertain:1,operation:'PRIVATE'})),{verified:6,failed:3,uncertain:3}],
+ ['skill_health',readSkillHealth,Array.from({length:5},()=>({status:'active',name:'PRIVATE'})),{total:5,draft:0,active:5,disabled:0}]
+])test(id+' independently rejects live divergence and restores approved baseline from damaged copies',async t=>{
+ const spec=provisionJavaScriptContracts().contracts.find(c=>c.id===id),f=fixture(t,spec),store=f.open();
+ const initial=await store.maintain(id);
+ const bad=spec.source.replace('return result;',id==='cognitive_health'?'if(items.length===3)result.uncertain=0;return result;':'if(items.length===5)result.active=0;return result;');
+ await store.replace(id,bad);
+ await assert.rejects(read(store,input),/result_unverified/);
+ assert.ok(!JSON.stringify(f.calls.at(-1)).includes('PRIVATE'));
+ const original=join(f.root,id,initial.digest+'.js-source');
+ writeFileSync(original,'damaged primary');
+ writeFileSync(original+'.recovery','damaged recovery');
+ const recovered=await store.maintain(id);
+ assert.equal(recovered.restoredBaseline,true);
+ assert.equal(recovered.digest,initial.digest);
+ assert.equal(readFileSync(original+'.damaged','utf8'),'damaged primary');
+ assert.equal(readFileSync(original+'.recovery.damaged','utf8'),'damaged recovery');
+ assert.deepEqual((await read(f.open(),input)).counts,expected);
 });

@@ -12,7 +12,7 @@ import {compileTransform,verifyTransform} from './alec-transform-runtime.mjs';
 import {createTransformMaintenance} from './alec-transform-repair.mjs';
 import {createTransformSkills} from './alec-transform-skills.mjs';
 import {createWindowsTransformSandbox} from './alec-transform-sandbox.mjs';
-import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
+import {createJavaScriptRepair,provisionJavaScriptContracts,readMissionHealth,readCognitiveHealth,readSkillHealth,BUILTIN_MISSION_HEALTH} from './alec-js-repair.mjs';
 const root=resolve(process.argv[2]);
 const helper=join(dirname(fileURLToPath(import.meta.url)),'..','sandbox-runtime','alec-sandbox-host.exe');
 const example=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
@@ -60,6 +60,7 @@ const health=await readMissionHealth(builtOpen(),sampleMissions);
 assert.equal(health.counts.paused,1);assert.equal(health.counts.uncertain,1);
 const builtFile=join(builtRoot,BUILTIN_MISSION_HEALTH,health.digest+'.js-source');
 writeFileSync(builtFile,'damaged mission health module');
+builtMonitor.request(BUILTIN_MISSION_HEALTH);
 assert.equal((await builtMonitor.tick()).status,'restored');
 assert.equal((await readMissionHealth(builtOpen(),sampleMissions)).counts.uncertain,1);
 assert.equal(readFileSync(builtFile+'.damaged','utf8'),'damaged mission health module');
@@ -96,6 +97,25 @@ console.log('PASS: live mission counterexample beyond fixed tests triggered veri
  assert.equal((await readMissionHealth(runtimeOpen(),observedMissions)).counts.uncertain,3);
  console.log('PASS: build-owned baseline independently verified and restored with a damaged previous primary in real AppContainer.');
 
+// Exercise both additional production modules in the actual Windows sandbox.
+for(const [id,read,input,expected] of [
+ ['cognitive_health',readCognitiveHealth,Array.from({length:3},()=>({verified:2,failed:1,uncertain:1})),{verified:6,failed:3,uncertain:3}],
+ ['skill_health',readSkillHealth,Array.from({length:5},()=>({status:'active'})),{total:5,draft:0,active:5,disabled:0}]
+]){
+ const contract=built.contracts.find(c=>c.id===id);
+ const initial=await runtimeStore.maintain(id);
+ const bad=contract.source.replace('return result;',id==='cognitive_health'?'if(items.length===3)result.uncertain=0;return result;':'if(items.length===5)result.active=0;return result;');
+ await runtimeStore.replace(id,bad);
+ await assert.rejects(read(runtimeStore,input),/result_unverified/);
+ const file=join(root,'runtime-js-skills',id,initial.digest+'.js-source');
+ writeFileSync(file,'damaged primary');writeFileSync(file+'.recovery','damaged recovery');
+ const result=await runtimeStore.maintain(id);
+ assert.equal(result.restoredBaseline,true);assert.equal(result.digest,initial.digest);
+ assert.equal(readFileSync(file+'.damaged','utf8'),'damaged primary');
+ assert.equal(readFileSync(file+'.recovery.damaged','utf8'),'damaged recovery');
+ assert.deepEqual((await read(runtimeOpen(),input)).counts,expected);
+ console.log('PASS: '+id+' live divergence rejected, approved baseline and recovery copy restored in real AppContainer.');
+}
 // Model-supplied surgical patch protocol: real OS proof, no live model
 // credentials claimed. The candidate must pass all independent fixtures.
 const surgicalContract={...jsContract,id:'surgical',source:'n => false'};

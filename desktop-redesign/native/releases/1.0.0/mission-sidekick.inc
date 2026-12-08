@@ -110,7 +110,7 @@ function alecMaybeStartJsMaintenance(){
     canRun:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecSandboxBoundary().check()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active&&!alecTransformMaintenance?.status().busy,
     intervalMs:90000,budgetFile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-js-maintenance-budget-v1.json'),auditAttempt:e=>alecSecurityJournal().append(e),
     audit:e=>{logLine('alec_js_maintenance',e);if(e.status==='restored')panelNote('Módulo JavaScript autorizado recuperado e verificado.');}});
-  if(alecJsMaintenance.start())alecJsMaintenance.request(alecJsContractsAtStartup[0].id);
+  if(alecJsMaintenance.start())for(const contract of alecJsContractsAtStartup)alecJsMaintenance.request(contract.id);
 }
 let alecEvolutionBoundary,alecReservedApprovals,alecSecurityJournalStore;
 function alecSecurityJournal(){
@@ -552,15 +552,24 @@ function alecCognitiveToolList() {
   });
   if(alecJsContractsAtStartup.length)candidateTools.push({
     name:'alec_js_repair',
-    description:'For a verified local mission-health summary use mission_health without arguments; it aggregates current stored checkpoints through the default isolated evolvable module. Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then prefer submit_patch with one exact unique target, replacement and original 1-based line; submit can provide the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
-    parameters:z.object({action:z.enum(['list','inspect','diagnose','prepare','submit','submit_patch','replace','repair','run','disable','mission_health']),id:z.string().max(48).optional(),ticket:z.string().max(36).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional(),target:z.string().max(2048).optional(),replacement:z.string().max(2048).optional(),line:z.number().int().min(1).optional()}).strict(),
+    description:'For verified local summaries use mission_health, cognitive_health or skill_health without arguments; they aggregate authoritative stored mission checkpoints, cognitive lesson counts or learned skill inventory through build-owned isolated evolvable modules. Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then prefer submit_patch with one exact unique target, replacement and original 1-based line; submit can provide the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
+    parameters:z.object({action:z.enum(['list','inspect','diagnose','prepare','submit','submit_patch','replace','repair','run','disable','mission_health','cognitive_health','skill_health']),id:z.string().max(48).optional(),ticket:z.string().max(36).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional(),target:z.string().max(2048).optional(),replacement:z.string().max(2048).optional(),line:z.number().int().min(1).optional()}).strict(),
     execute:async({action,id,ticket,source,input,target,replacement,line},ctx)=>{
       if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||ctx?.signal?.aborted)throw Error('native_actions_disabled');
       if(action!=='submit_patch'&&[target,replacement,line].some(v=>v!==undefined))throw Error('js_repair_unexpected_arguments');
       const store=alecJsRepair(),signal=ctx?.signal;
-      if(action==='mission_health'){
+      if(['mission_health','cognitive_health','skill_health'].includes(action)){
         if([id,ticket,source,input].some(v=>v!==undefined))throw Error('js_repair_unexpected_arguments');
-        const result=await readMissionHealth(store,alecMissions().list(),signal);
+        let result;
+        if(action==='mission_health')result=await readMissionHealth(store,alecMissions().list(),signal);
+        else if(action==='skill_health')result=await readSkillHealth(store,alecMissionSkills().list(),signal);
+        else{
+          const snapshot=alecCognitiveProfile().snapshot();
+          if(snapshot.available!==true||snapshot.sourceAvailability?.missions!==true)throw Error('cognitive_profile_unavailable');
+          result=await readCognitiveHealth(store,snapshot.lessons,signal);
+          const latest=alecCognitiveProfile().snapshot();
+          if(latest.available!==true||latest.sourceAvailability?.missions!==true||JSON.stringify(latest.lessons)!==JSON.stringify(snapshot.lessons)||latest.policy.learn!==snapshot.policy.learn)throw Error('js_repair_stale_state');
+        }
         if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||!alecSecurityAvailable())throw Error('native_actions_disabled');
         return {status:'observed',...result};
       }
@@ -576,6 +585,7 @@ function alecCognitiveToolList() {
       }
       if(action==='replace')return alecReserved().run('activate','js:'+id,'Autorizar actualização de módulo JavaScript saudável',{id},signal,async()=>({status:'observed',...await store.replace(id,source,signal)}));
       if(action==='disable')return alecReserved().run('disable','js:'+id,'Revogar módulo JavaScript',{id},signal,()=>({status:'observed',...store.disable(id)}));
+      if(isBuildOwnedJavaScript(id))throw Error('js_repair_use_verified_health_action');
       return {status:'observed',...await store.run(id,input,signal)};
     },
   });

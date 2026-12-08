@@ -15,7 +15,7 @@ import { createDemonstrationRecorder } from '../alec-demonstration.mjs';
 import { createIntentContext } from '../alec-intent-context.mjs';
 import { createMissionSkills } from '../alec-mission-skills.mjs';
 import { createTransformSkills, readTransformContracts } from '../alec-transform-skills.mjs';
-import { createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, BUILTIN_MISSION_HEALTH } from '../alec-js-repair.mjs';
+import { createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, isBuildOwnedJavaScript, BUILTIN_MISSION_HEALTH } from '../alec-js-repair.mjs';
 import { transformMaintenanceEnabled } from '../alec-transform-repair.mjs';
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createScopedApproval, mediateCognitiveTools } from '../alec-evolution-boundary.mjs';
@@ -56,7 +56,7 @@ test('same mission verifies a real local file through the Normal and Live native
     const fixture=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
     const contractsFile=path.join(root,'transform-contracts.json');
     await writeFile(contractsFile,JSON.stringify({version:1,contracts:[{id:'clean',training:[fixture(' Ana ','ANA'),fixture(' b ','B')],gate:[fixture(' c ','C'),fixture('d ','D')],trial:[fixture(' é ','É'),fixture(' f ','F')]}]}));
-    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createSecurityJournal, createInstalledSandbox, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox, sandboxReference, alecTrust, alecLocalOrigin, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, transformMaintenanceEnabled, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
+    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createSecurityJournal, createInstalledSandbox, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox, sandboxReference, alecTrust, alecLocalOrigin, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, isBuildOwnedJavaScript, transformMaintenanceEnabled, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile }; }');
     const reservedConfirmations=[],missionDiagnostics=[];
     let denyReserved=false;
@@ -69,7 +69,7 @@ test('same mission verifies a real local file through the Normal and Live native
       alecTrust:createTrust(),alecLocalOrigin:{kind:'desktop',id:'local',verified:true},
       createPersistentCognitiveProfile, alecMemory:()=>({snapshot:()=>({cloud:true,entries:[]})}),
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
-      createTransformSkills, readTransformContracts, createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, transformMaintenanceEnabled, logLine:(kind,entry)=>{if(kind==='mission_diagnostic')missionDiagnostics.push(entry);}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async (label,args,signal,reserved) => {if(reserved){reservedConfirmations.push({label,args});if(denyReserved)throw Error('fixture_reserved_denied');}},
+      createTransformSkills, readTransformContracts, createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, isBuildOwnedJavaScript, transformMaintenanceEnabled, logLine:(kind,entry)=>{if(kind==='mission_diagnostic')missionDiagnostics.push(entry);}, panel: () => {}, panelNote: () => {}, alecExtensionPermission: async (label,args,signal,reserved) => {if(reserved){reservedConfirmations.push({label,args});if(denyReserved)throw Error('fixture_reserved_denied');}},
       alecSharedTools: () => wrapped.tools() };
     const { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile } = expose(scope);
     alecCognitiveProfile().setPolicy({learn:true,share:true});
@@ -165,6 +165,13 @@ test('same mission verifies a real local file through the Normal and Live native
       assert.equal(liveContext.status,'native_result');
       assert.deepEqual(JSON.parse(liveContext.result.output),localContext);
       assert.ok(!JSON.stringify(localContext).includes(file));
+      live.beginObjective();
+      await jsTool.execute({action:'repair',id:'cognitive_health'},{...ctx,toolCallId:'normal-cognitive-repair'});
+      const cognitiveHealth=await jsTool.execute({action:'cognitive_health'},{...ctx,toolCallId:'normal-cognitive-health'});
+      assert.equal(cognitiveHealth.counts.verified,2);
+      const liveCognitiveHealth=await live.call({id:'live-cognitive-health',name:'alec_js_repair',args:{action:'cognitive_health'}});
+      assert.equal(liveCognitiveHealth.status,'native_result');
+      assert.deepEqual(JSON.parse(liveCognitiveHealth.result.output),cognitiveHealth);
       alecCognitiveProfile().setPolicy({learn:false,share:false});
       live.beginObjective();
       const recipe = alecMissionSkills().learn('Verified local document', mission.id);
@@ -172,6 +179,14 @@ test('same mission verifies a real local file through the Normal and Live native
       await alecMissions().start(lab.id).finished;
       assert.equal((await complete(lab.id)).steps[0].state, 'verified');
       alecMissionSkills().activate(recipe.id);
+      live.beginObjective();
+      await jsTool.execute({action:'repair',id:'skill_health'},{...ctx,toolCallId:'normal-skill-repair'});
+      const skillHealth=await jsTool.execute({action:'skill_health'},{...ctx,toolCallId:'normal-skill-health'});
+      assert.deepEqual(skillHealth.counts,{total:1,draft:0,active:1,disabled:0});
+      const liveSkillHealth=await live.call({id:'live-skill-health',name:'alec_js_repair',args:{action:'skill_health'}});
+      assert.equal(liveSkillHealth.status,'native_result');
+      assert.deepEqual(JSON.parse(liveSkillHealth.result.output),skillHealth);
+      live.beginObjective();
       const replay = alecMissionSkills().replay(recipe.id);
       await alecMissions().start(replay.id).finished;
       assert.equal((await complete(replay.id)).steps[0].state, 'verified');

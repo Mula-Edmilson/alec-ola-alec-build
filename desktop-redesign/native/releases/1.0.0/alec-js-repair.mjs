@@ -72,7 +72,9 @@ export function readJavaScriptContracts(file){
 // An engineering-approved, useful production module: aggregate mission
 // checkpoints without ever passing goals, paths, tools or user documents to
 // generated code. The host's independent reference checks each actual result.
-export const BUILTIN_MISSION_HEALTH='mission_health';
+export const BUILTIN_MISSION_HEALTH='mission_health', BUILTIN_COGNITIVE_HEALTH='cognitive_health', BUILTIN_SKILL_HEALTH='skill_health';
+const BUILTIN_IDS=new Set([BUILTIN_MISSION_HEALTH,BUILTIN_COGNITIVE_HEALTH,BUILTIN_SKILL_HEALTH]);
+export const isBuildOwnedJavaScript=id=>BUILTIN_IDS.has(id);
 const missionStates=['ready','running','paused','failed','completed','cancelled'];
 const stepStates=['pending','running','verified','failed','uncertain'];
 const sample=(input,expected)=>({input:JSON.stringify(input),expected:JSON.stringify(expected)});
@@ -90,14 +92,49 @@ function builtinContract(){
    sample([{state:'completed',steps:[{state:'verified'}]},{state:'completed',steps:[{state:'verified'},{state:'verified'}]}],{total:2,ready:0,running:0,paused:0,failed:0,completed:2,cancelled:0,uncertain:0})]
  };
 }
+const cognitiveFields=['verified','failed','uncertain'];
+const skillStates=['draft','active','disabled'];
+function cognitiveHealthCase(items){
+ if(!Array.isArray(items)||items.length>8)fail('js_repair_cognitive_input_invalid');
+ const clean=items.map(item=>Object.fromEntries(cognitiveFields.map(key=>{
+  const count=item?.[key];if(!Number.isSafeInteger(count)||count<0||count>128)fail('js_repair_cognitive_input_invalid');
+  return [key,count];
+ })));
+ const expected=Object.fromEntries(cognitiveFields.map(key=>[key,clean.reduce((sum,item)=>sum+item[key],0)]));
+ return sample(clean,expected);
+}
+function skillHealthCase(items){
+ if(!Array.isArray(items)||items.length>32)fail('js_repair_skill_input_invalid');
+ const clean=items.map(item=>{
+  if(!skillStates.includes(item?.status))fail('js_repair_skill_input_invalid');
+  return {status:item.status};
+ });
+ return sample(clean,Object.fromEntries([['total',clean.length],...skillStates.map(status=>[status,clean.filter(item=>item.status===status).length])]));
+}
+function cognitiveContract(){
+ const row=(verified,failed,uncertain)=>({verified,failed,uncertain});
+ return {id:BUILTIN_COGNITIVE_HEALTH,allowModelRepair:false,
+  source:'items => {const result={verified:0,failed:0,uncertain:0};for(const item of items){result.verified+=item.verified;result.failed+=item.failed;result.uncertain+=item.uncertain;}return result;}',
+  training:[cognitiveHealthCase([]),cognitiveHealthCase([row(1,0,0)])],
+  gate:[cognitiveHealthCase([row(0,2,1)]),cognitiveHealthCase([row(3,1,0),row(0,4,5)])],
+  trial:[cognitiveHealthCase([row(128,0,128)]),cognitiveHealthCase([row(1,1,1),row(2,2,2)])]};
+}
+function skillContract(){
+ const rows=(...states)=>states.map(status=>({status}));
+ return {id:BUILTIN_SKILL_HEALTH,allowModelRepair:false,
+  source:'items => {const result={total:items.length,draft:0,active:0,disabled:0};for(const item of items)result[item.status]++;return result;}',
+  training:[skillHealthCase([]),skillHealthCase(rows('draft'))],
+  gate:[skillHealthCase(rows('active','disabled')),skillHealthCase(rows('disabled','disabled','draft'))],
+  trial:[skillHealthCase(rows('active','active')),skillHealthCase(rows('draft','active','disabled','draft'))]};
+}
 export function provisionJavaScriptContracts(file){
- const builtin=builtinContract();
- if(file===undefined)return {contracts:contracts([builtin]),externalState:'not_configured'};
+ const builtin=[builtinContract(),cognitiveContract(),skillContract()];
+ if(file===undefined)return {contracts:contracts(builtin),externalState:'not_configured'};
  // External configuration cannot override or remove the build-owned module.
  try{
   if(typeof file!=='string'||!file||!isAbsolute(file))fail('js_repair_contract_path_invalid');
-  return {contracts:contracts([builtin,...readJavaScriptContracts(file)]),externalState:'loaded'};
- }catch{return {contracts:contracts([builtin]),externalState:'rejected'};}
+  return {contracts:contracts([...builtin,...readJavaScriptContracts(file)]),externalState:'loaded'};
+ }catch{return {contracts:contracts(builtin),externalState:'rejected'};}
 }
 function missionHealthCase(items){
  if(!Array.isArray(items)||items.length>12)fail('js_repair_mission_input_invalid');
@@ -111,21 +148,28 @@ function missionHealthCase(items){
  const expected=Object.fromEntries([['total',clean.length],...missionStates.map(state=>[state,clean.filter(m=>m.state===state).length]),['uncertain',clean.reduce((n,m)=>n+m.steps.filter(s=>s.state==='uncertain').length,0)]]);
  return {input:JSON.stringify(clean),expected:JSON.stringify(expected)};
 }
-export async function readMissionHealth(store,items,signal){
- const fixture=missionHealthCase(items);
+const builtinCase=(id,items)=>{
+ if(id===BUILTIN_MISSION_HEALTH)return missionHealthCase(items);
+ if(id===BUILTIN_COGNITIVE_HEALTH)return cognitiveHealthCase(items);
+ if(id===BUILTIN_SKILL_HEALTH)return skillHealthCase(items);
+ fail('js_repair_contract_not_approved');
+};
+async function readBuiltinHealth(store,id,items,signal){
+ const fixture=builtinCase(id,items),errorCode='js_repair_'+id.replace('_health','')+'_result_unverified';
+ const observe=digest=>{
+  if(typeof store.observeBuiltinFault==='function')store.observeBuiltinFault(id,items,digest);
+  else if(id===BUILTIN_MISSION_HEALTH&&typeof store.observeMissionFault==='function')store.observeMissionFault(items,digest);
+ };
  let receipt;
- try{receipt=await store.run(BUILTIN_MISSION_HEALTH,fixture.input,signal);}
- catch(error){
-  if(error.message==='js_repair_execution_failed'&&typeof store.observeMissionFault==='function')store.observeMissionFault(items);
-  throw error;
- }
- if(receipt?.id!==BUILTIN_MISSION_HEALTH||!HASH.test(receipt?.digest??'')||receipt.isolation!=='windows_appcontainer')fail('js_repair_mission_result_unverified');
- if(json(receipt.output)!==json(fixture.expected)){
-  if(typeof store.observeMissionFault==='function')store.observeMissionFault(items,receipt.digest);
-  fail('js_repair_mission_result_unverified');
- }
+ try{receipt=await store.run(id,fixture.input,signal);}
+ catch(error){if(error.message==='js_repair_execution_failed')observe();throw error;}
+ if(receipt?.id!==id||!HASH.test(receipt?.digest??'')||receipt.isolation!=='windows_appcontainer')fail(errorCode);
+ if(json(receipt.output)!==json(fixture.expected)){observe(receipt.digest);fail(errorCode);}
  return {module:receipt.id,digest:receipt.digest,counts:JSON.parse(fixture.expected),isolation:receipt.isolation};
 }
+export const readMissionHealth=(store,items,signal)=>readBuiltinHealth(store,BUILTIN_MISSION_HEALTH,items,signal);
+export const readCognitiveHealth=(store,items,signal)=>readBuiltinHealth(store,BUILTIN_COGNITIVE_HEALTH,items,signal);
+export const readSkillHealth=(store,items,signal)=>readBuiltinHealth(store,BUILTIN_SKILL_HEALTH,items,signal);
 // Candidate generation is deliberately bounded and uses only training to
 // choose a single patch; independent gate/trial are never search feedback.
 // Bind a surgical repair to the exact reproduced source. Never use fuzzy
@@ -194,9 +238,9 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    const source=read(join(folder,digest+'.js-source.recovery'),8192);
    if(!validSource(source)||sha(source)!==digest)fail('js_repair_backup_corrupt');return source;
   }
-  function restoreExact(digest,source){
+  function restoreCopy(digest,source,suffix=''){
    if(sha(source)!==digest)fail('js_repair_digest_invalid');
-   const target=join(folder,digest+'.js-source'),evidence=target+'.damaged';
+   const target=join(folder,digest+'.js-source'+suffix),evidence=target+'.damaged';
    let damaged;
    try{damaged=read(target,8192);}catch(e){if(e.code!=='ENOENT')throw e;}
    if(damaged!==undefined){
@@ -208,16 +252,24 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
     try{if(read(archive,8192)!==damaged)fail('js_repair_evidence_conflict');}
     catch(e){
      if(e.code!=='ENOENT')throw e;
-     const prefix=digest+'.js-source.damaged';
+     const prefix=digest+'.js-source'+suffix+'.damaged';
      if(readdirSync(folder).filter(n=>n===prefix||n.startsWith(prefix+'.')).length>=16)fail('js_repair_evidence_limit');
      atomic(archive,damaged);
     }
    }
    atomic(target,source);
-   if(version(digest)!==source)fail('js_repair_version_corrupt');
+   if(read(target,8192)!==source)fail('js_repair_version_corrupt');
+  }
+  function restoreExact(digest,source){restoreCopy(digest,source);}
+  function restoreApprovedBackup(digest,source){
+   if(!isBuildOwnedJavaScript(id)||source!==spec.source)fail('js_repair_contract_not_approved');
+   try{if(backup(digest)===source)return false;}catch(error){
+    if(!['ENOENT','js_repair_file_invalid','js_repair_backup_corrupt'].includes(error.code??error.message))throw error;
+   }
+   restoreCopy(digest,source,'.recovery');return true;
   }
   function save(state,changes){const next={...state,...changes,revision:state.revision+1};atomic(file,JSON.stringify({state:next,checksum:sha(JSON.stringify(next))}));return next;}
-  return {spec,folder,file,fingerprint,load,version,stage,backup,restoreExact,save};
+  return {spec,folder,file,fingerprint,load,version,stage,backup,restoreExact,restoreApprovedBackup,save};
  }
  function check(ctx,id,action,state,signal,guard=()=>true){
   signal?.throwIfAborted();permit(id,action);
@@ -252,10 +304,9 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
   check(ctx,id,action,state,signal,guard);
   return {passed:reasons.every(x=>x===null),reasons};
  }
- function observeMissionFault(items,digest){
-  const id=BUILTIN_MISSION_HEALTH,ctx=access(id,'inspect'),state=ctx.load();
+ function observeBuiltinFault(id,items,digest){
+  const fixture=builtinCase(id,items),ctx=access(id,'inspect'),state=ctx.load();
   if(state.disabled||!state.active||digest!==undefined&&digest!==state.active)return false;
-  const fixture=missionHealthCase(items);
   observations.set(id,{digest:state.active,fixture});
   notifyFault(id,'observed_output_mismatch');
   return true;
@@ -325,6 +376,7 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    if(state.previous){
     let previous;try{previous=ctx.version(state.previous);}catch(error){if(!['ENOENT','js_repair_file_invalid','js_repair_version_corrupt'].includes(error.code??error.message))throw error;}
     if(previous&& (await regression(ctx,id,'maintain',state,previous,signal,guard)).passed){
+     if(isBuildOwnedJavaScript(id)&&previous===ctx.spec.source){check(ctx,id,'maintain',state,signal,guard);ctx.restoreApprovedBackup(state.previous,previous);}
      const restored=activate(ctx,id,'maintain',state,previous,signal,guard,null);
      audit({id:'js:'+id,action:'rollback',before:state.active,after:restored.digest});
      check(ctx,id,'maintain',ctx.load(),signal,guard);
@@ -337,7 +389,7 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
    if(defect.reason==='source_integrity'&&(await regression(ctx,id,'maintain',state,defect.source,signal,guard)).passed)candidate=defect.source;
    // When no previous version is usable, restore the build-owned original
    // only if it passes independent regression and any live counterexample.
-   if(candidate===null&&state.active&&id===BUILTIN_MISSION_HEALTH&&
+   if(candidate===null&&state.active&&isBuildOwnedJavaScript(id)&&
       sha(ctx.spec.source)!==state.active&&
       (await regression(ctx,id,'maintain',state,ctx.spec.source,signal,guard)).passed)candidate=ctx.spec.source;
    if(candidate===null){
@@ -351,12 +403,13 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
     audit({id:'js:'+id,action:'maintain',outcome:'started',before:state.active,after:state.active});
     check(ctx,id,'maintain',state,signal,guard);
     ctx.restoreExact(state.active,candidate);
+    if(isBuildOwnedJavaScript(id)&&candidate===ctx.spec.source){check(ctx,id,'maintain',state,signal,guard);ctx.restoreApprovedBackup(state.active,candidate);}
     audit({id:'js:'+id,action:'maintain',outcome:'completed',before:state.active,after:state.active});
     check(ctx,id,'maintain',state,signal,guard);
     observations.delete(id);
     return {id,status:'restored',digest:state.active,reason:defect.reason,isolation:'windows_appcontainer'};
    }
-   const approvedBaseline=id===BUILTIN_MISSION_HEALTH&&candidate===ctx.spec.source;
+   const approvedBaseline=isBuildOwnedJavaScript(id)&&candidate===ctx.spec.source;
    if(approvedBaseline){
     const baselineDigest=sha(candidate);
     // The previous primary may itself be damaged. Restore only independently
@@ -369,6 +422,8 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
       check(ctx,id,'maintain',state,signal,guard);
      }
     }
+    check(ctx,id,'maintain',state,signal,guard);
+    ctx.restoreApprovedBackup(baselineDigest,candidate);
    }
    return {...activate(ctx,id,'maintain',state,candidate,signal,guard,null),status:'restored',generated:!approvedBaseline,reason:defect.reason,...(approvedBaseline?{restoredBaseline:true}:{}),...(patchLine===null?{}:{patchLine})};
   });
@@ -453,5 +508,5 @@ export function createJavaScriptRepair({root,getContracts,authorize,sandbox,audi
  });}
  function inspect(id){const state=access(id,'inspect').load();return {id,active:state.active,previous:state.previous,disabled:state.disabled,revision:state.revision};}
  function list(){return contracts(getContracts()).filter(c=>authorize(c.id,'inspect')===true).map(c=>c.id);}
- return Object.freeze({list,inspect,diagnose,maintain,observeMissionFault,prepare,submit,submitPatch:(id,ticket,patch,signal)=>submit(id,ticket,null,signal,patch),replace,run,disable});
+ return Object.freeze({list,inspect,diagnose,maintain,observeBuiltinFault,observeMissionFault:(items,digest)=>observeBuiltinFault(BUILTIN_MISSION_HEALTH,items,digest),prepare,submit,submitPatch:(id,ticket,patch,signal)=>submit(id,ticket,null,signal,patch),replace,run,disable});
 }
