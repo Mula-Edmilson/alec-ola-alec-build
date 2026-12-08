@@ -4,17 +4,20 @@ import {promisify} from 'node:util';
 import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {isAbsolute,join} from 'node:path';
 import {compileTransform} from './alec-transform-runtime.mjs';
+import {createHash} from 'node:crypto';
 const execute=promisify(execFile);
 export function createWindowsTransformSandbox({helper,root,diagnostic=()=>{}}){
   if(!isAbsolute(helper)||!isAbsolute(root))throw Error('transform_sandbox_host_paths_required');
   let busy=false;
-  return Object.freeze({async verify(source,inputs,signal){
+  async function invoke(source,inputs,signal,code=false){
     if(process.platform!=='win32')throw Error('transform_sandbox_windows_required');
     if(busy)throw Error('transform_sandbox_busy');
     if(!Array.isArray(inputs)||inputs.length<1||inputs.length>8)throw Error('transform_sandbox_input_count');
     signal?.throwIfAborted();
-    const program=compileTransform(source), expected=inputs.map(input=>program.run(input));
-    const request=JSON.stringify({source,inputs});
+    if(code&&(typeof source!=='string'||!source.trim()||Buffer.byteLength(source)>8192||inputs.some(x=>typeof x!=='string'||Buffer.byteLength(x)>65536)))throw Error('transform_sandbox_code_limit');
+    const program=code?null:compileTransform(source),expected=code?null:inputs.map(input=>program.run(input));
+    const digest=code?createHash('sha256').update(source,'utf8').digest('hex'):program.digest;
+    const request=JSON.stringify(code?{mode:'js',source,inputs}:{source,inputs});
     if(Buffer.byteLength(request)>1200000)throw Error('transform_sandbox_request_limit');
     busy=true;let folder;
     try{
@@ -29,8 +32,14 @@ export function createWindowsTransformSandbox({helper,root,diagnostic=()=>{}}){
       const results=lines.filter(line=>line.startsWith(prefix));
       if(results.length!==1||!lines.some(line=>line.startsWith('PASS: real zero-capability AppContainer token')))throw Error('transform_sandbox_receipt_missing');
       const result=JSON.parse(results[0].slice(prefix.length));
-      if(!result||Object.keys(result).length!==2||result.digest!==program.digest||!Array.isArray(result.outputs)||
-         result.outputs.length!==expected.length||result.outputs.some((output,i)=>output!==expected[i]))throw Error('transform_sandbox_result_mismatch');
+      const codeOutput=output=>{
+        if(!output||Object.keys(output).length!==2||typeof output.ok!=='boolean')return false;
+        if(!output.ok)return ['syntax_error','execution_timeout','execution_failed','invalid_result'].includes(output.reason);
+        if(typeof output.value!=='string'||Buffer.byteLength(output.value)>65536)return false;
+        try{JSON.parse(output.value);return true;}catch{return false;}
+      };
+      if(!result||Object.keys(result).length!==2||result.digest!==digest||!Array.isArray(result.outputs)||
+         result.outputs.length!==inputs.length||result.outputs.some((output,i)=>code?!codeOutput(output):output!==expected[i]))throw Error('transform_sandbox_result_mismatch');
       return Object.freeze({digest:result.digest,outputs:result.outputs});
     }catch(error){
       if(signal?.aborted)throw Error('transform_sandbox_cancelled');
@@ -48,5 +57,6 @@ export function createWindowsTransformSandbox({helper,root,diagnostic=()=>{}}){
       if(/^transform_sandbox_[a-z_]+$/u.test(error?.message??''))throw error;
       throw Error('transform_sandbox_unavailable_or_failed');
     }finally{try{if(folder)await rm(folder,{recursive:true,force:true,maxRetries:3,retryDelay:100});}catch{throw Error('transform_sandbox_cleanup_failed');}finally{busy=false;}}
-  }});
+  }
+  return Object.freeze({verify:(source,inputs,signal)=>invoke(source,inputs,signal),verifyCode:(source,inputs,signal)=>invoke(source,inputs,signal,true)});
 }

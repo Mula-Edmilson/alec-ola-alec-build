@@ -38,12 +38,14 @@ export function createInstalledSandbox({execPath,reference,root,factory,audit=()
   }
   function requireIntegrity(){if(!check())throw Error('trust_sandbox_integrity_blocked');}
   // A failed integrity check remains latched until process restart. No local fallback.
-  const sandbox=Object.freeze({async verify(source,inputs,signal){
+  async function invoke(method,source,inputs,signal){
     signal?.throwIfAborted();requireIntegrity();
     adapter??=factory({helper:join(folder,SANDBOX_FILES[0]),root});
-    const result=await adapter.verify(source,inputs,signal);
+    if(typeof adapter[method]!=='function')throw Error('trust_sandbox_method_unavailable');
+    const result=await adapter[method](source,inputs,signal);
     signal?.throwIfAborted();requireIntegrity();return result;
-  }});
+  }
+  const sandbox=Object.freeze({verify:(source,inputs,signal)=>invoke('verify',source,inputs,signal),verifyCode:(source,inputs,signal)=>invoke('verifyCode',source,inputs,signal)});
   return Object.freeze({check,sandbox});
 }
 const capabilities=Object.freeze({activate:'evolution.propose',disable:'skill.run',github_propose:'evolution.propose',github_pr:'evolution.propose',recipe_activate:'skill.learn',recipe_disable:'skill.run',mission_forget:'files.write',quarantine_discard:'evolution.propose'});
@@ -104,6 +106,7 @@ const cognitivePolicy=Object.freeze({
  alec_mission_skill:Object.freeze(['list','learn','rehearse','activate','disable','restore','replay']),
  alec_capability_review:Object.freeze(['inspect','list','quarantine','discard']),
  alec_transform_skill:Object.freeze(['status','list','inspect','forge','forge_model_prepare','forge_model_submit','activate','repair','disable','run']),
+ alec_js_repair:Object.freeze(['list','inspect','diagnose','prepare','submit','replace','repair','run','disable']),
  alec_mcp_catalog:null,alec_mcp_read_receipt:null,alec_playwright_mcp_observe:null,alec_github_mcp_file:null,
  alec_github_inspect:Object.freeze(['repository','branch','workflow','diagnose']),
  alec_github_work:Object.freeze(['list','read','propose','inspect','diagnose','draft_pr']),

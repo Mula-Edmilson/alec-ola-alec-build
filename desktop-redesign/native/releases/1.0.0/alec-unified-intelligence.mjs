@@ -72,8 +72,9 @@ export function localAutoHealStatus(s){
  const outcomes={healthy:'competência saudável',restored:'competência recuperada',inactive:'competência inactiva',blocked:'recuperação bloqueada',disabled_or_busy:'indisponível ou ocupado',cooldown_or_suspended:'em espera ou suspenso',budget_unavailable:'orçamento indisponível',budget_exhausted:'orçamento esgotado',audit_unavailable:'auditoria indisponível'};
  const reasons={no_verified_recovery:'não existe recuperação verificada',sandbox_unavailable:'sandbox indisponível',sandbox_busy:'sandbox ocupado',concurrent_change:'estado alterado durante a prova',authorization_revoked:'autorização revogada',verification_failed:'verificação falhou',recovery_evidence_conflict:'conflito com evidência anterior',ledger_integrity_failed:'integridade do registo falhou',version_limit:'limite de versões',copy_integrity_failed:'cópia corrompida',audit_event_rejected:'evento de auditoria rejeitado',unclassified_failure:'falha sem causa confirmada'};
  const last=s.monitor?.last?.status,lastFailure=s.monitor?.lastFailure?.reason;
- return 'Auto-Heal local: '+states[s.state]+'. '+s.configured+' contratos autorizados; '+s.active+' competências activas; '+s.unavailable+' indisponíveis.'+
+ return 'Auto-Heal de competências JSON: '+states[s.state]+'. '+s.configured+' contratos autorizados; '+s.active+' competências activas; '+s.unavailable+' indisponíveis.'+
  (Object.hasOwn(outcomes,last)?' Último ciclo: '+outcomes[last]+'.':' Ainda não existe resultado de manutenção consultável.')+
  (Object.hasOwn(reasons,lastFailure)?' Última falha registada: '+reasons[lastFailure]+'.':'')+
- ' A reparação automática está limitada a competências autorizadas; a reparação geral do código do ALEC não está implementada integralmente.';
+ (Number.isSafeInteger(s.javascriptModules?.configured)&&Number.isSafeInteger(s.javascriptModules?.active)?' Módulos JavaScript autorizados: '+s.javascriptModules.configured+' configurados, '+s.javascriptModules.active+' activos. Estado: '+(Object.hasOwn(states,s.javascriptModules.state)?states[s.javascriptModules.state]:'indisponível')+'.':'')+
+ ' A reparação automática está limitada a módulos evolutivos autorizados; a reparação geral do código do ALEC não está implementada integralmente.';
 }

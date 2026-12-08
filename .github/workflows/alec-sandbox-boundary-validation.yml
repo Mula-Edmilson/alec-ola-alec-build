@@ -5,6 +5,7 @@ on:
     paths:
       - 'desktop-redesign/native/sandbox-validation/**'
       - 'desktop-redesign/native/releases/1.0.0/alec-transform-*.mjs'
+      - 'desktop-redesign/native/releases/1.0.0/alec-js-repair*.mjs'
       - 'desktop-redesign/native/releases/1.0.0/alec-evolution-activation-state.mjs'
       - '.github/workflows/alec-sandbox-boundary-validation.yml'
   workflow_dispatch:
@@ -72,7 +73,7 @@ jobs:
             foreach ($file in @('alec-transform-worker.mjs','alec-transform-runtime.mjs')) {
               Copy-Item -LiteralPath (Join-Path $src $file) -Destination $runtime
             }
-            foreach ($file in @('alec-transform-sandbox-acceptance.mjs','alec-transform-sandbox.mjs','alec-transform-skills.mjs','alec-transform-runtime.mjs','alec-transform-forge.mjs','alec-transform-repair.mjs','alec-evolution-activation-state.mjs','alec-cognitive-profile.mjs','alec-mission-engine.mjs','alec-unified-intelligence.mjs')) {
+            foreach ($file in @('alec-transform-sandbox-acceptance.mjs','alec-js-repair.mjs','alec-transform-sandbox.mjs','alec-transform-skills.mjs','alec-transform-runtime.mjs','alec-transform-forge.mjs','alec-transform-repair.mjs','alec-evolution-activation-state.mjs','alec-cognitive-profile.mjs','alec-mission-engine.mjs','alec-unified-intelligence.mjs')) {
               Copy-Item -LiteralPath (Join-Path $src $file) -Destination $acceptance
             }
             & icacls.exe $publicRoot /grant ('*' + $user.SID.Value + ':(OI)(CI)RX') | Out-Null
@@ -94,10 +95,11 @@ jobs:
             $proc = $null
             $script = Join-Path $acceptance 'alec-transform-sandbox-acceptance.mjs'
             $proc = Start-Process -FilePath (Join-Path $publicRoot 'roamies-node.exe') -Credential $credential -LoadUserProfile -ArgumentList @(('"'+$script+'"'),('"'+$fixtureRoot+'"')) -WorkingDirectory $publicRoot -RedirectStandardOutput (Join-Path $publicRoot 'skill-stdout.txt') -RedirectStandardError (Join-Path $publicRoot 'skill-stderr.txt') -PassThru
-            if (!$proc.WaitForExit(180000)) { throw 'Isolated skill integration timed out' }
+            if (!$proc.WaitForExit(240000)) { throw 'Isolated skill integration timed out' }
             Get-Content -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -ErrorAction SilentlyContinue
             Get-Content -LiteralPath (Join-Path $publicRoot 'skill-stderr.txt') -ErrorAction SilentlyContinue
             if ($proc.ExitCode -ne 0) { throw "Isolated skill integration failed ($($proc.ExitCode))" }
+            if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: JavaScript logic fault reproduced' -Quiet)) { throw 'Missing real JavaScript repair/rollback receipt' }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: actual generated skill validated' -Quiet)) { throw 'Missing end-to-end skill receipt' }
             if (!(Select-String -LiteralPath (Join-Path $publicRoot 'skill-stdout.txt') -Pattern '^PASS: cross-phase cognitive identity' -Quiet)) { throw 'Missing cross-phase cognitive/evolution/recovery receipt' }
           } finally {

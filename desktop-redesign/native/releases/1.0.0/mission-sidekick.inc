@@ -85,6 +85,31 @@ const alecTransformContractsAtStartup = (() => {
   if(!file||!alecPath.isAbsolute(file))return [];
   try{return readTransformContracts(file);}catch{return [];}
 })();
+const alecJsContractsAtStartup=(()=>{
+  const file=process.env.ALEC_JS_REPAIR_CONTRACTS_FILE;
+  if(!file||!alecPath.isAbsolute(file))return [];
+  try{return readJavaScriptContracts(file);}catch{return [];}
+})();
+let alecJsRepairStore,alecJsMaintenance;
+function alecJsAuthorized(id,action){
+  if(!alecMissionAuthorized()||!alecSecurityAvailable()||!alecMissions().dispatchStatus().enabled||!alecJsContractsAtStartup.some(c=>c.id===id))return false;
+  if(action==='disable')return alecReserved().authorize('disable','js:'+id);
+  if(!alecSandboxBoundary().check())return false;
+  if(action==='activate')return alecReserved().authorize('activate','js:'+id);
+  if(action==='maintain')return transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE);
+  return ['inspect','run'].includes(action);
+}
+function alecJsRepair(){
+  return alecJsRepairStore??=createJavaScriptRepair({root:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-js-repair-v1'),getContracts:()=>alecJsContractsAtStartup,authorize:alecJsAuthorized,sandbox:alecSandboxBoundary().sandbox,audit:e=>alecRecordSecurity(e)});
+}
+function alecMaybeStartJsMaintenance(){
+  if(alecJsMaintenance||!alecJsContractsAtStartup.length||!transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE)||!alecMissionAuthorized())return;
+  alecJsMaintenance=createTransformMaintenance({store:alecJsRepair(),enabled:()=>transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE),
+    canRun:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecSandboxBoundary().check()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active&&!alecTransformMaintenance?.status().busy,
+    intervalMs:90000,budgetFile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-js-maintenance-budget-v1.json'),auditAttempt:e=>alecSecurityJournal().append(e),
+    audit:e=>{logLine('alec_js_maintenance',e);if(e.status==='restored')panelNote('Módulo JavaScript autorizado recuperado e verificado.');}});
+  alecJsMaintenance.start();
+}
 let alecEvolutionBoundary,alecReservedApprovals,alecSecurityJournalStore;
 function alecSecurityJournal(){
   if(process.env.ALEC_GUARDIAN_REQUIRED==='1'&&!process.env.ALEC_GUARDIAN_CONFIG)throw Error('guardian_required_configuration_missing');
@@ -306,7 +331,7 @@ function alecMaybeStartTransformMaintenance() {
   alecTransformMaintenance=createTransformMaintenance({
     store:alecTransformSkills(),
     enabled:()=>transformMaintenanceEnabled(process.env.ALEC_TRANSFORM_MAINTENANCE),
-    canRun:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active,
+    canRun:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecMissions().dispatchStatus().enabled===true&&!alecMissions().active&&!alecJsMaintenance?.status().busy,
     budgetFile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-transform-maintenance-budget-v1.json'),
     auditAttempt:event=>alecSecurityJournal().append(event),
     audit:event=>{logLine('alec_transform_maintenance',event);if(event.status==='restored')panelNote('Competência restrita recuperada e verificada.');},
@@ -328,7 +353,13 @@ function alecAutoHealStatus(){
       try{if(store.inspect(contract.id).active)active++;}catch{unavailable++;}
     }
   }
-  return {scope:'approved_restricted_data_programs',generalCodeRepair:false,enabled,configured,active,unavailable,authorized,auditAvailable,sandboxIntegrity,dispatchEnabled:dispatch.enabled,monitor,
+  let jsActive=0,jsUnavailable=0;
+  if(authorized&&auditAvailable&&sandboxIntegrity&&dispatch.enabled){
+    for(const contract of alecJsContractsAtStartup){try{if(alecJsRepair().inspect(contract.id).active)jsActive++;}catch{jsUnavailable++;}}
+  }
+  const jsMonitor=alecJsMaintenance?.status()??null;
+  const javascriptModules={configured:alecJsContractsAtStartup.length,active:jsActive,unavailable:jsUnavailable,monitor:jsMonitor,state:!enabled?'disabled':!alecJsContractsAtStartup.length?'no_approved_contracts':!authorized||!auditAvailable||!sandboxIntegrity||!dispatch.enabled?'blocked':jsMonitor?.budgetBlocked?'budget_unavailable':jsMonitor?.running?'monitoring':'not_started'};
+  return {scope:'approved_restricted_data_programs',generalCodeRepair:false,javascriptModules,enabled,configured,active,unavailable,authorized,auditAvailable,sandboxIntegrity,dispatchEnabled:dispatch.enabled,monitor,
     state:!enabled?'disabled':!configured?'no_approved_contracts':!authorized||!auditAvailable||!sandboxIntegrity||!dispatch.enabled?'blocked':!active?'no_active_skills':monitor?.budgetBlocked?'budget_unavailable':monitor?.running?'monitoring':'not_started'};
 }
 function alecMissionPanelData() {
@@ -336,7 +367,7 @@ function alecMissionPanelData() {
   const securityAudit=alecSecurityJournal().status();
   const sandboxIntegrity=alecSandboxBoundary().check();
   alecMaybeStartNativeMcp();
-  if(sandboxIntegrity&&securityAudit.available)alecMaybeStartTransformMaintenance();
+  if(sandboxIntegrity&&securityAudit.available){alecMaybeStartTransformMaintenance();alecMaybeStartJsMaintenance();}
   let items;
   try { items = alecMissions().list(); }
   catch { return { items: [], unavailable: true }; }
@@ -515,6 +546,24 @@ function alecCognitiveToolList() {
         return alecReserved().run('activate',id,'Autorizar activação da competência restrita',{id,source},ctx?.signal,async()=>({status:'observed',...await (action==='repair'?store.repair(id,source,ctx?.signal):store.activate(id,source,ctx?.signal))}));
       }
       return {status:'observed',...await store.run(id,input,ctx?.signal)};
+    },
+  });
+  if(alecJsContractsAtStartup.length)candidateTools.push({
+    name:'alec_js_repair',
+    description:'Repair only host-approved pure JavaScript functions in the independent Windows AppContainer. List exact IDs; inspect or diagnose reproduces failures using private host fixtures. repair performs bounded local patch generation, testing and rollback; prepare obtains a one-use ticket, approved source and training ONLY after explicit local approval and reproduced failure, then submit the complete corrected function expression with its ticket. Never request private acceptance tests. run accepts JSON input and returns isolated output. No core binaries, Trust Kernel, OS effects, network or arbitrary imports. Never call a proposed patch a successful repair until verified.',
+    parameters:z.object({action:z.enum(['list','inspect','diagnose','prepare','submit','replace','repair','run','disable']),id:z.string().max(48).optional(),ticket:z.string().max(36).optional(),source:z.string().max(8192).optional(),input:z.string().max(65536).optional()}).strict(),
+    execute:async({action,id,ticket,source,input},ctx)=>{
+      if(!alecMissionAuthorized()||!alecMissions().dispatchStatus().enabled||ctx?.signal?.aborted)throw Error('native_actions_disabled');
+      const store=alecJsRepair(),signal=ctx?.signal;
+      if(action==='list')return {status:'observed',contracts:store.list()};
+      if(action==='inspect')return {status:'observed',module:store.inspect(id)};
+      if(action==='diagnose')return {status:'observed',diagnosis:await store.diagnose(id,signal)};
+      if(action==='repair')return {status:'observed',repair:await store.maintain(id,signal)};
+      if(action==='prepare')return alecReserved().run('activate','js:'+id,'Autorizar partilha do código e exemplos aprovados do módulo',{id},signal,async()=>({status:'observed',...await store.prepare(id,signal)}));
+      if(action==='submit')return alecReserved().run('activate','js:'+id,'Autorizar validação e activação da correcção JavaScript',{id},signal,async()=>({status:'observed',...await store.submit(id,ticket,source,signal)}));
+      if(action==='replace')return alecReserved().run('activate','js:'+id,'Autorizar actualização de módulo JavaScript saudável',{id},signal,async()=>({status:'observed',...await store.replace(id,source,signal)}));
+      if(action==='disable')return alecReserved().run('disable','js:'+id,'Revogar módulo JavaScript',{id},signal,()=>({status:'observed',...store.disable(id)}));
+      return {status:'observed',...await store.run(id,input,signal)};
     },
   });
   if (alecPlaywrightProfileAtStartup.page) candidateTools.push({

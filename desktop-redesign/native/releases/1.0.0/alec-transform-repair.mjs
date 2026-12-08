@@ -166,7 +166,15 @@ export function createTransformMaintenance({ store, enabled, canRun, audit = () 
         evolution_state_integrity_failed:'ledger_integrity_failed',
         transform_version_limit:'version_limit',
         transform_recovery_copy_invalid:'copy_integrity_failed',
-        security_audit_invalid_event:'audit_event_rejected'
+        security_audit_invalid_event:'audit_event_rejected',
+        js_repair_no_verified_patch:'no_verified_recovery',
+        js_repair_stale_state:'concurrent_change',
+        js_repair_not_authorized:'authorization_revoked',
+        js_repair_invalid_proof:'verification_failed',
+        js_repair_state_invalid:'ledger_integrity_failed',
+        js_repair_version_limit:'version_limit',
+        js_repair_evidence_conflict:'recovery_evidence_conflict',
+        js_repair_backup_corrupt:'copy_integrity_failed'
       };
       const reason=Object.hasOwn(codes,error?.message)?codes[error.message]:'unclassified_failure';
       lastFailure={id,reason,at:clock()};
