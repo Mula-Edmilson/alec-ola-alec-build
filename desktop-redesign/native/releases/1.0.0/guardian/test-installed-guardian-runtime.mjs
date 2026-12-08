@@ -36,7 +36,10 @@ for await(const line of createInterface({input:process.stdin})){
 }
 `);
 const connector={id:'installed-fixture',transport:'stdio',command:join(dirname(desktop),'roamies-node.exe'),args:[fixture],readTools:['read_count'],resources:['fixture://counter'],prompts:['counter_help']};
-const app=spawn(desktop,['--panel'],{env:{...process.env,ROAMIES_DATA_DIR:profile,ALEC_NATIVE_MCP_PORT:String(port),ALEC_NATIVE_MCP_SESSION_SECRET:secret,ALEC_NATIVE_MCP_TOOLS:'runtime_state,connector_catalog,connector_receipt',ALEC_NATIVE_MCP_CONNECTOR_IDS:connector.id,ALEC_APPROVED_MCP_PROFILE:JSON.stringify(connector),ALEC_GUARDIAN_CONFIG:'C:\\untrusted\\fake-guardian.json',ALEC_GUARDIAN_REQUIRED:'0'},stdio:'ignore',windowsHide:false});
+// This probe owns the exact Guardian receipt-count assertions below. Disable only
+// the independent maintenance scheduler in this disposable child; the product
+// default remains enabled and the Auto-Heal AppContainer acceptance covers it.
+const app=spawn(desktop,['--panel'],{env:{...process.env,ROAMIES_DATA_DIR:profile,ALEC_TRANSFORM_MAINTENANCE:'0',ALEC_NATIVE_MCP_PORT:String(port),ALEC_NATIVE_MCP_SESSION_SECRET:secret,ALEC_NATIVE_MCP_TOOLS:'runtime_state,connector_catalog,connector_receipt',ALEC_NATIVE_MCP_CONNECTOR_IDS:connector.id,ALEC_APPROVED_MCP_PROFILE:JSON.stringify(connector),ALEC_GUARDIAN_CONFIG:'C:\\untrusted\\fake-guardian.json',ALEC_GUARDIAN_REQUIRED:'0'},stdio:'ignore',windowsHide:false});
 const client=new Client({name:'installed-guardian-ci',version:'1.0.0'});
 try{
  let ready=false;

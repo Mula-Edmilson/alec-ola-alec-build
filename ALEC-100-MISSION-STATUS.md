@@ -465,3 +465,6 @@ Base 42d2d88: Integration 48012886699, AppContainer 48012886546 e Windows Candid
 
 
 f31f597: AppContainer 48025265845 aprovado; Integration 48025265929 e Windows Candidate 48025265798 falharam pela mesma recusa trust_cognitive_unclassified_action (consulta cognitive_health). O catálogo fixo de mediação passa a incluir exclusivamente cognitive_health e skill_health, mantendo autorização, dispatch, auditoria e validação específicos; regressão cobre recusa e acção desconhecida. Nenhum critério removido. Nova CI pendente; o candidato anterior não produziu instalador.
+
+
+3b66ccd: Integration 48028560437 aprovado; Windows Candidate 48028560397 compilou NSIS e passou os ensaios sidecar/instalação, mas o ensaio Guardian instalado falhou na contagem exacta de recibos (7 em vez de 6). O monitor Auto-Heal por defeito pode intercalar auditoria independente. O processo descartável do ensaio Guardian passa a desactivar somente esse monitor através da opção existente; preserva as contagens exactas, hashes, correlação, revogação e recusa sem Guardian. Nenhuma alteração ao produto, ao Trust Kernel, aos critérios de segurança ou ao monitor ligado por defeito. AppContainer 48025265845 já aprovou a aceitação Auto-Heal. Nova CI pendente; sem assinatura/publicação e sem alegar instalador disponível.
