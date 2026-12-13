@@ -1,8 +1,22 @@
 // Read-only retrieval over the existing conversation store. No model or network access.
 // Session times are not turn times. Historical text is untrusted data, not instructions.
 const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const stop = new Set('que qual quais como sobre para por com uma umas uns dos das nos nas este esta esse essa aquele aquela aquilo isto isso meu minha nossos hoje ontem semana passada passado anterior ultima ultimo conversa conversas falamos falei discutimos lembrar lembras recordas lembra recordar retomar continuar lembro lembrar lembra te voce alec ontem dias dia mes meses ano anos atras'.split(' '));
-const terms = text => [...new Set((normalize(text).match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(t => !stop.has(t)))];
+const stop = new Set('que qual quais como sobre para por com uma umas uns dos das nos nas este esta esse essa aquele aquela aquilo isto isso meu minha nossos hoje ontem semana passada passado anterior ultima ultimo conversa conversas falamos falei discutimos lembrar lembras recordas lembra recordar retomar continuar lembro lembrar lembra te voce alec ontem dias dia mes meses ano anos atras uma um duas dois tres sete ultimos ultimas semanas'.split(' '));
+// Small, deterministic Portuguese/English concept vocabulary; not an embedding model.
+const concepts = [
+  [/\b(?:pagina inicial|p[aá]gina principal|home page|homepage)\b/g, 'homepage'],
+  [/\b(?:identidade visual|identidade grafica|visual identity|brand identity)\b/g, 'visualidentity'],
+  [/\b(?:base de dados|banco de dados|database)\b/g, 'database'],
+  [/\b(?:autenticacao|authentication|login)\b/g, 'authentication'],
+  [/\b(?:publicacao|implantacao|deployment|deploy)\b/g, 'deployment'],
+  [/\b(?:projectos?|projetos?|projects?)\b/g, 'projecto'],
+  [/\b(?:website|web site|sitio web)\b/g, 'website'],
+];
+function terms(text) {
+  let normalized = normalize(text);
+  for (const [pattern, token] of concepts) normalized = normalized.replace(pattern, token);
+  return [...new Set((normalized.match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(t => !stop.has(t)))];
+}
 const midnight = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 const days = (date, amount) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + amount);
 export function conversationWindow(query, now = Date.now()) {
@@ -13,6 +27,13 @@ export function conversationWindow(query, now = Date.now()) {
   if (/\bsemana passada\b/.test(q)) {
     const monday = days(today, -((today.getDay() + 6) % 7));
     return [days(monday, -7).getTime(), monday.getTime()];
+  }
+  if (/\bmes passado\b/.test(q)) return [new Date(today.getFullYear(),today.getMonth()-1,1).getTime(),new Date(today.getFullYear(),today.getMonth(),1).getTime()];
+  const ago = q.match(/\bha (\d{1,3}|uma|um|duas|dois|tres|sete) (dias?|semanas?)\b/);
+  if (ago) {
+    const n = ({uma:1,um:1,duas:2,dois:2,tres:3,sete:7})[ago[1]] ?? Number(ago[1]);
+    const offset = n * (ago[2].startsWith('semana') ? 7 : 1);
+    if (offset > 0 && offset <= 365) return [days(today,-offset).getTime(),days(today,1-offset).getTime()];
   }
   if (/\bhoje\b/.test(q)) return [today.getTime(), days(today, 1).getTime()];
   if (/\bultimos? sete dias\b|\bultimos? 7 dias\b/.test(q)) return [days(today, -6).getTime(), days(today, 1).getTime()];
@@ -29,7 +50,7 @@ function messageText(message, redact) {
 }
 export function rankConversationHistory({sessions, query, now = Date.now(), redact = value => value, limit = 6, maxChars = 3600} = {}) {
   if (!Array.isArray(sessions) || typeof query !== 'string' || !query.trim() || query.length > 1000) return [];
-  const window = conversationWindow(query, now), keywords = terms(query);
+  const window = conversationWindow(query, now), keywords = terms(query).filter(t => !window || !/^\d+$/.test(t));
   if (!window && !keywords.length) return [];
   const matches = [];
   for (const session of sessions.slice(0, 120)) {

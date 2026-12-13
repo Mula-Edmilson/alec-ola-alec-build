@@ -503,3 +503,7 @@ Auto-Heal / E20 físico: logs do Latitude de 8 Dezembro confirmam TypeError read
 ## Persistent Memory Engine — conversation recall, 13 December 2026
 
 Base f6711c9: bounded Portuguese lexical and relative-date recall. Added read-only lookup of existing session JSON files, bounded by file count and byte budget, with separate audited opt-in for sharing excerpts in Live, existing cloud-consent gate, cancellation/revocation checks, no duplicated store, no release. Ten Node tests passed locally on Linux using actual temporary session files (not the installed Windows profile). Generated-source and Windows CI, Gemini acoustic acceptance, Normal-mode automatic retrieval, per-turn timestamps, folded archives, semantic/associative retrieval and consolidation remain pending. No change to original acceptance criteria. The feature does not claim to remember every conversation or bypass cloud consent.
+
+### Persistent Memory Engine — shared recall and expanded lexical concepts
+
+Base 8442b09: 14/14 directed Node tests passed on Linux (four files matched uploaded Git blob hashes). Added deterministic Portuguese/English concept aliases and additional relative dates, plus a bounded Normal context adapter with separately audited opt-in. Runtime integration is source-only pending generation, Windows CI and installed-provider acceptance. Existing Live permission does not authorize Normal. Full semantic embeddings, associative memory, automatic durable learning, folded archives and per-turn temporal provenance are pending. No release, no change to the installed profile.
