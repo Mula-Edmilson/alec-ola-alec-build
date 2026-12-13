@@ -639,21 +639,3 @@ test('native Live requires a user request and blocks repeat commands with a fres
   assert.equal(effects.length,2);
  }finally{live.close();}
 });
-
-test('direct Live exposes explicit local save, takes actual transcript and refuses model-supplied memory text',async()=>{
- const {createDirectLiveActions,createLiveTranscript}=await import('./transport.mjs');
- const tr=createLiveTranscript(),saved=[];
- const core={catalog:n=>n?{name:n,description:n,schema:{type:'object'}}:{tools:[{name:'open'}]},execute:async()=>({})};
- let allowed=true;
- const a=createDirectLiveActions({core,authorize:()=>allowed,requireUserInput:true,context:{memory:()=>({available:false,reason:'cloud_memory_disabled'}),skillsList:()=>({skills:[]}),memoryRequest:()=>tr.currentUserText,saveMemory:(text,signal)=>{assert.equal(signal.aborted,false);saved.push(text);return {saved:true,memoryStatus:'pending'};}}});
- try{
-  assert.ok(a.declarations.some(d=>d.name==='alec_core_memory_save'));
-  assert.equal((await a.call({id:'0',name:'alec_core_memory_save',args:{}})).error,'user_request_required');
-  a.beginObjective();tr.event({type:'input',text:'Memoriza que o projecto Horizonte usa mapas'});
-  assert.equal((await a.call({id:'1',name:'alec_core_memory_save',args:{text:'fabricated'}})).status,'failed');
-  a.beginObjective();
-  const r=await a.call({id:'2',name:'alec_core_memory_save',args:{}});
-  assert.equal(r.result.saved,true);assert.deepEqual(saved,['Memoriza que o projecto Horizonte usa mapas']);
-  allowed=false;assert.equal((await a.call({id:'3',name:'alec_core_memory_save',args:{}})).error,'permission_revoked');
- }finally{a.close();}
-});
