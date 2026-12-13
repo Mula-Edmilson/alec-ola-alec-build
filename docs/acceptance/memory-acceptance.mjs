@@ -20,7 +20,10 @@ for(const [query,relevant] of cases){
  const matches=await localEmbeddingMatches({query,records,model,port,allowed:()=>true});
  const elapsedMs=Math.round(performance.now()-started);
  report.push({query,top:matches[0]?.user??null,similarity:matches[0]?.association?.similarity??null,elapsedMs});
- assert.equal(matches[0]?.user,relevant,'real E5 must rank relevant evidence first above deployed threshold');
+ const passed=matches[0]?.user===relevant;
+ report.at(-1).passed=passed;
+ report.at(-1).candidates=matches.map(m=>({text:m.user,similarity:m.association?.similarity}));
+ console.log(JSON.stringify({semanticCase:report.at(-1)}));
 }
 const directory=await mkdtemp(join(tmpdir(),'alec-memory-acceptance-'));
 try{
@@ -37,3 +40,4 @@ try{
  assert.equal(JSON.parse(denied.stdout).conversations.length,0);
  console.log(JSON.stringify({model,report,processRestartRecall:'passed',revocation:'passed',limitations:'synthetic session; not installed Windows or Gemini Live'},null,2));
 }finally{await rm(directory,{recursive:true,force:true});}
+assert.ok(report.every(r=>r.passed),'real E5 must rank relevant evidence first above deployed threshold in every case');

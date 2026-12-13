@@ -523,3 +523,7 @@ Base 46bdcfb: exact repeated conversation evidence is consolidated at retrieval,
 ### Memory acceptance checkpoint
 
 Commit cfeb0e4: GitHub integration run 49092630513 and Windows x64 candidate run 49092630505 completed successfully; internal artifact 16668347108 (103504695 bytes). Added E5 prefix correction, real-model acceptance workflow (pinned multilingual-e5-small, synthetic Portuguese/English examples, real loopback adapter), and separate-process session recovery test. New workflow results not yet known. No personal data used; installed Windows/Gemini Live acceptance remains pending, no release published.
+
+### Real memory acceptance diagnostic
+
+Run 49095632812 downloaded the pinned E5 model and successfully completed four HTTP requests; three ranking cases passed, but the deployment question ranked an unrelated soup recipe first. Semantic acceptance failed; the previous fail-fast assertion prevented the independent fresh-process recall test from running. Preserve all original queries and threshold; report all candidate similarities and pass/fail results before asserting the semantic gate, so persistence can be tested independently. This diagnostic-only change does not modify runtime or the Windows installer. Integration 49095632679 passed; Windows 49095632709 still running at observation. No release.
