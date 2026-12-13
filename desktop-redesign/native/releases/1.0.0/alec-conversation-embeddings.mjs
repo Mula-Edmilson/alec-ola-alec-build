@@ -10,7 +10,8 @@ export async function localEmbeddingMatches({query,records,model,port=9931,allow
   signal?.addEventListener('abort',cancel,{once:true});
   const timer=setTimeout(cancel,3500);
   try{
-    const input=[query,...candidates.map(r=>(r.user+'\n'+r.assistant).slice(0,600))];
+    const e5=/(?:^|[\/_.-])(?:multilingual-)?e5(?:[\/_.-]|$)/i.test(model);
+    const input=[(e5?'query: ':'')+query,...candidates.map(r=>(e5?'passage: ':'')+(r.user+'\n'+r.assistant).slice(0,600))];
     if(!allowed()||signal?.aborted)return [];
     const response=await fetcher('http://127.0.0.1:'+port+'/v1/embeddings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,input}),signal:ac.signal,redirect:'error'});
     if(!response.ok||!allowed()||ac.signal.aborted)return [];

@@ -7,3 +7,11 @@ const response=data=>new Response(JSON.stringify({data}),{status:200});
 test('uses actual returned vectors, loopback only and no redirects',async()=>{const matches=await match({...options,fetcher:async(url,req)=>{assert.equal(url,'http://127.0.0.1:9931/v1/embeddings');assert.equal(req.redirect,'error');assert.equal(JSON.parse(req.body).input.length,3);return response([{index:0,embedding:[1,0]},{index:1,embedding:[.95,.05]},{index:2,embedding:[0,1]}]);}});assert.equal(matches.length,1);assert.equal(matches[0].association.kind,'embedding_similarity');});
 test('does not call the endpoint when denied, aborted, unconfigured or secret query',async()=>{let calls=0;const fetcher=async()=>{calls++;};for(const extra of [{allowed:()=>false},{signal:AbortSignal.abort()},{model:''},{query:'senha: xyz'}])assert.deepEqual(await match({...options,fetcher,...extra}),[]);assert.equal(calls,0);});
 test('falls back without records on malformed vectors or permission revocation',async()=>{assert.deepEqual(await match({...options,fetcher:async()=>response([{index:0,embedding:[1,0]},{index:0,embedding:[1,0]},{index:2,embedding:[0,1]}])}),[]);let allowed=true;assert.deepEqual(await match({...options,allowed:()=>allowed,fetcher:async()=>{allowed=false;return response([]);}}),[]);});
+test('E5 uses query and passage prefixes in a real loopback HTTP exchange',async()=>{
+  const {createServer}=await import('node:http');
+  let observed;
+  const server=createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;observed={url:req.url,body:JSON.parse(body)};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({data:[{index:0,embedding:[1,0]},{index:1,embedding:[.95,.05]},{index:2,embedding:[0,1]}]}));});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try{const matches=await match({...options,model:'multilingual-e5-small',port:server.address().port});assert.equal(observed.url,'/v1/embeddings');assert.deepEqual(observed.body.input,['query: conceber site','passage: criar website\npágina inicial','passage: receita\nsopa']);assert.equal(matches.length,1);}
+  finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
+});
