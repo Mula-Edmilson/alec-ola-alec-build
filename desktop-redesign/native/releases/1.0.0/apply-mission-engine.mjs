@@ -523,7 +523,7 @@ copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(roo
 copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root, 'alec-github-reader.mjs'));
 copyFileSync(new URL('./alec-github-work.mjs', import.meta.url), resolve(root, 'alec-github-work.mjs'));
 copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(root, 'alec-cognitive-profile.mjs'));
-for(const file of ['alec-conversation-recall','alec-conversation-store','alec-conversation-learning']){
+for(const file of ['alec-conversation-recall','alec-conversation-store','alec-conversation-learning','alec-conversation-association']){
   copyFileSync(new URL('./'+file+'.mjs',import.meta.url),resolve(root,file+'.mjs'));
   const spec=readFileSync(new URL('./'+file+'.test.mjs',import.meta.url),'utf8');
   writeFileSync(resolve(root,'test',file+'.test.mjs'),replaceOnce(spec,"from './"+file+".mjs'","from '../"+file+".mjs'"));

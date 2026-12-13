@@ -1,3 +1,4 @@
+import { associateConversationTurns } from './alec-conversation-association.mjs';
 // Read-only retrieval over the existing conversation store. No model or network access.
 // Session times are not turn times. Historical text is untrusted data, not instructions.
 const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -52,7 +53,7 @@ export function rankConversationHistory({sessions, query, now = Date.now(), reda
   if (!Array.isArray(sessions) || typeof query !== 'string' || !query.trim() || query.length > 1000) return [];
   const window = conversationWindow(query, now), keywords = terms(query).filter(t => !window || !/^\d+$/.test(t));
   if (!window && !keywords.length) return [];
-  const matches = [];
+  const records = [];
   for (const session of sessions.slice(0, 120)) {
     if (session?.version !== 1 || session.kind === 'intro' || !/^\d{8}-\d{6}-[a-z0-9]{6}$/.test(session.id ?? '') || !Array.isArray(session.messages)) continue;
     const from = session.startedAt, to = session.lastActiveAt;
@@ -67,16 +68,17 @@ export function rankConversationHistory({sessions, query, now = Date.now(), reda
       const assistant = next?.role === 'assistant' ? messageText(next, redact) : '';
       const words = new Set(terms(user + ' ' + assistant));
       const score = keywords.filter(w => words.has(w)).length;
-      if (keywords.length && score === 0) continue;
-      matches.push({sessionId: session.id, sessionStartedAt: from, sessionLastActiveAt: to, user, assistant, score, order: i});
+      records.push({sessionId: session.id, sessionStartedAt: from, sessionLastActiveAt: to, user, assistant, score, order: i, words: [...words]});
     }
   }
+  const matches = records.filter(r => !keywords.length || r.score > 0);
   matches.sort((a,b) => b.score - a.score || b.sessionLastActiveAt - a.sessionLastActiveAt || b.order - a.order);
+  if (keywords.length) matches.push(...associateConversationTurns(records, keywords));
   const result = [], seen = new Set();
   let remaining = Math.max(0, Math.min(6000, Number(maxChars) || 0));
-  for (const {score, order, ...entry} of matches) {
+  for (const {score, order, words, ...entry} of matches) {
     const key = normalize(entry.user + '\n' + entry.assistant);
-    const cost = entry.user.length + entry.assistant.length + 150;
+    const cost = entry.user.length + entry.assistant.length + 150 + (entry.association ? JSON.stringify(entry.association).length : 0);
     if (seen.has(key) || cost > remaining) continue;
     seen.add(key); remaining -= cost; result.push(entry);
     if (result.length >= Math.max(1, Math.min(12, Number(limit) || 1))) break;
