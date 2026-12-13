@@ -8,7 +8,7 @@ const CATEGORIES=['preference','project','identity','note'];
 const MAX=100, MAX_TEXT=240;
 const DAY_MS = 86_400_000;
 const RETENTION_DAYS = [0, 30, 90, 365];
-const MEMORY_SOURCES = ['panel', 'typed_request', 'voice_request'];
+const MEMORY_SOURCES = ['panel', 'typed_request', 'voice_request', 'conversation_typed', 'conversation_voice'];
 
 function validateProvenance(value) {
   if (value === undefined) return {};

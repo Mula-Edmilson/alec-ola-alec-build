@@ -246,6 +246,11 @@ function alecCognitiveProfile(){
     authorize:()=>alecMissionAuthorized(),
   });
 }
+function alecLearnConversation(messages,source){
+  const allowed=()=>config.alecConversationLearning===true&&!alecContext.getStore()&&!update.installing&&!alecUnifiedTask;
+  if(!allowed())return;
+  try{captureConversationMemory({messages,source,allowed,store:alecMemory()});}catch{}
+}
 function alecConversationCloudAllowed(){
   if(alecContext.getStore()||update.installing)return false;
   const memory=alecMemory().snapshot();
@@ -270,7 +275,7 @@ async function alecLiveRecall(context,query,authorized,signal){
 }
 function alecCognitivePanelData(){
   if(process.platform!=='win32'||alecContext.getStore())return null;
-  try{return {...alecCognitiveProfile().snapshot(),conversationRecall:config.alecConversationRecall===true,conversationRecallNormal:config.alecConversationRecallNormal===true,paths:{
+  try{return {...alecCognitiveProfile().snapshot(),conversationRecall:config.alecConversationRecall===true,conversationRecallNormal:config.alecConversationRecallNormal===true,conversationLearning:config.alecConversationLearning===true,paths:{
     profile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-cognitive-profile-v1.json'),
     semantic:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-adaptive-memory.json'),
     missions:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-missions-v1.json'),
