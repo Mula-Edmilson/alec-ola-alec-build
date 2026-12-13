@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {localEmbeddingMatches as match} from './alec-conversation-embeddings.mjs';
+const records=[{user:'criar website',assistant:'página inicial'},{user:'receita',assistant:'sopa'}];
+const options={query:'conceber site',records,model:'local-embedding',allowed:()=>true};
+const response=data=>new Response(JSON.stringify({data}),{status:200});
+test('uses actual returned vectors, loopback only and no redirects',async()=>{const matches=await match({...options,fetcher:async(url,req)=>{assert.equal(url,'http://127.0.0.1:9931/v1/embeddings');assert.equal(req.redirect,'error');assert.equal(JSON.parse(req.body).input.length,3);return response([{index:0,embedding:[1,0]},{index:1,embedding:[.95,.05]},{index:2,embedding:[0,1]}]);}});assert.equal(matches.length,1);assert.equal(matches[0].association.kind,'embedding_similarity');});
+test('does not call the endpoint when denied, aborted, unconfigured or secret query',async()=>{let calls=0;const fetcher=async()=>{calls++;};for(const extra of [{allowed:()=>false},{signal:AbortSignal.abort()},{model:''},{query:'senha: xyz'}])assert.deepEqual(await match({...options,fetcher,...extra}),[]);assert.equal(calls,0);});
+test('falls back without records on malformed vectors or permission revocation',async()=>{assert.deepEqual(await match({...options,fetcher:async()=>response([{index:0,embedding:[1,0]},{index:0,embedding:[1,0]},{index:2,embedding:[0,1]}])}),[]);let allowed=true;assert.deepEqual(await match({...options,allowed:()=>allowed,fetcher:async()=>{allowed=false;return response([]);}}),[]);});

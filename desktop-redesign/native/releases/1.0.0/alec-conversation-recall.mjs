@@ -1,3 +1,4 @@
+import { consolidateConversationEvidence } from './alec-conversation-consolidation.mjs';
 import { associateConversationTurns } from './alec-conversation-association.mjs';
 // Read-only retrieval over the existing conversation store. No model or network access.
 // Session times are not turn times. Historical text is untrusted data, not instructions.
@@ -49,10 +50,10 @@ function messageText(message, redact) {
   const clean = String(redact(raw)).trim();
   return secret.test(clean) ? '' : clean.slice(0, 1000);
 }
-export function rankConversationHistory({sessions, query, now = Date.now(), redact = value => value, limit = 6, maxChars = 3600} = {}) {
-  if (!Array.isArray(sessions) || typeof query !== 'string' || !query.trim() || query.length > 1000) return [];
+export function prepareConversationHistory({sessions, query, now = Date.now(), redact = value => value} = {}) {
+  if (!Array.isArray(sessions) || typeof query !== 'string' || !query.trim() || query.length > 1000) return {records:[],keywords:[]};
   const window = conversationWindow(query, now), keywords = terms(query).filter(t => !window || !/^\d+$/.test(t));
-  if (!window && !keywords.length) return [];
+  if (!window && !keywords.length) return {records:[],keywords:[]};
   const records = [];
   for (const session of sessions.slice(0, 120)) {
     if (session?.version !== 1 || session.kind === 'intro' || !/^\d{8}-\d{6}-[a-z0-9]{6}$/.test(session.id ?? '') || !Array.isArray(session.messages)) continue;
@@ -71,17 +72,25 @@ export function rankConversationHistory({sessions, query, now = Date.now(), reda
       records.push({sessionId: session.id, sessionStartedAt: from, sessionLastActiveAt: to, user, assistant, score, order: i, words: [...words]});
     }
   }
+  return {records,keywords};
+}
+export function rankPreparedConversationHistory({records,keywords},{limit=6,maxChars=3600,semanticMatches=[]}={}) {
   const matches = records.filter(r => !keywords.length || r.score > 0);
   matches.sort((a,b) => b.score - a.score || b.sessionLastActiveAt - a.sessionLastActiveAt || b.order - a.order);
-  if (keywords.length) matches.push(...associateConversationTurns(records, keywords));
-  const result = [], seen = new Set();
+  if (keywords.length) {
+    matches.push(...semanticMatches.filter(r=>r.score===0));
+    matches.push(...associateConversationTurns(records, keywords));
+  }
+  const result = [];
   let remaining = Math.max(0, Math.min(6000, Number(maxChars) || 0));
-  for (const {score, order, words, ...entry} of matches) {
-    const key = normalize(entry.user + '\n' + entry.assistant);
-    const cost = entry.user.length + entry.assistant.length + 150 + (entry.association ? JSON.stringify(entry.association).length : 0);
-    if (seen.has(key) || cost > remaining) continue;
-    seen.add(key); remaining -= cost; result.push(entry);
+  const consolidated = consolidateConversationEvidence(matches.map(({score,order,words,...entry})=>entry));
+  for (const entry of consolidated) {
+    const cost = JSON.stringify(entry).length + 2;
+    if (cost > remaining) continue;
+    remaining -= cost; result.push(entry);
     if (result.length >= Math.max(1, Math.min(12, Number(limit) || 1))) break;
   }
   return result;
 }
+
+export function rankConversationHistory(options={}) { return rankPreparedConversationHistory(prepareConversationHistory(options),options); }

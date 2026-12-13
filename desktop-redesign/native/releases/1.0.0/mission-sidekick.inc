@@ -256,19 +256,25 @@ function alecConversationCloudAllowed(){
   const memory=alecMemory().snapshot();
   return !memory.problem&&memory.cloud===true;
 }
+function alecConversationEmbeddingOptions(){
+  const model=process.env.ALEC_MEMORY_EMBEDDING_MODEL;
+  if(!model)return undefined;
+  const port=Number(process.env.ALEC_MEMORY_EMBEDDING_PORT??9931);
+  return {model,port};
+}
 async function alecNormalRecall(query,cc){
   if(cc||!query||alecUnifiedTask)return '';
   const provider=config.provider,model=config.model;
   const permitted=()=>!cc&&!alecUnifiedTask&&config.provider===provider&&config.model===model&&config.alecConversationRecallNormal===true&&alecConversationCloudAllowed();
   try{
-    const result=await normalConversationContext({directory:alecPath.join(STORE_DIR,'sessions'),query,allowed:permitted,redact:value=>redact(value)});
+    const result=await normalConversationContext({directory:alecPath.join(STORE_DIR,'sessions'),query,allowed:permitted,redact:value=>redact(value),embedding:alecConversationEmbeddingOptions()});
     return permitted()?result:'';
   }catch{return '';}
 }
 async function alecLiveRecall(context,query,authorized,signal){
   const permitted=()=>authorized()&&!signal?.aborted&&config.alecConversationRecall===true&&alecConversationCloudAllowed();
   if(!permitted())return {...context.memory(query),conversation_history:{available:false,reason:'conversation_recall_not_authorized',conversations:[]}};
-  const history=await recallSavedConversations({directory:alecPath.join(STORE_DIR,'sessions'),query,allowed:permitted,redact:value=>redact(value),signal});
+  const history=await recallSavedConversations({directory:alecPath.join(STORE_DIR,'sessions'),query,allowed:permitted,redact:value=>redact(value),signal,embedding:alecConversationEmbeddingOptions()});
   if(!permitted())return {available:false,reason:'conversation_recall_not_authorized',conversation_history:{available:false,conversations:[]}};
   const current=context.memory(query);
   return {...current,available:current.available||history.available,conversation_history:history};
