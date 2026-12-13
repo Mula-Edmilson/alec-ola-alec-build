@@ -1,0 +1,31 @@
+// Resolve only a real pending native permission from new local user input.
+const normalize=text=>typeof text==='string'?text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/[.!]+$/u,'').replace(/\s+/g,' '):'';
+export function approvalDecision(text){
+ const t=normalize(text).replace(/^alec[, ]+\s*/u,'');
+ if(!t||t.length>180)return null;
+ if(/^(?:nao|nao autorizo|nao concedo|nao avances?|nao prossigas?|cancela|cancelar|recuso|nego a permissao|deny|no)$/u.test(t))return false;
+ if(/^(?:sim|sim,? (?:avanca|podes avancar|autorizo|concedo|prossegue|pode continuar)|avanca|avance|podes avancar|pode avancar|prossegue|prossiga|continua|continue|podes continuar|pode continuar|autorizo|eu autorizo|autorizo-te|autorizo a operacao|(?:eu )?(?:te )?concedo(?:-te)?(?: (?:a|toda a|toda|todas as) permiss(?:ao|oes))?|(?:eu )?(?:te )?dou(?:-te)? (?:a|toda a|toda|todas as) permiss(?:ao|oes)|(?:eu )?(?:te )?dou(?:-te)? (?:toda a|toda) autonomia|tens (?:a|toda a|toda|todas as) permiss(?:ao|oes)|tens (?:toda a|toda) autonomia|permito|permito-te|podes fazer|yes|allow|go ahead)$/u.test(t))return true;
+ return null;
+}
+export function isPermissionChoices(choices){
+ return Array.isArray(choices)&&choices.length===2&&choices[0]==='Allow'&&/^Don['’]t allow$/u.test(choices[1]);
+}
+export function createConversationalApproval({clock=Date.now,ttlMs=90000}={}){
+ let pending=null;
+ function live(scope){return pending&&pending.scope===scope&&!pending.signal?.aborted&&clock()<pending.expiresAt;}
+ return Object.freeze({
+  open({id,choices,scope,turn=0,signal,settle}){
+   if(!isPermissionChoices(choices)||!scope||signal?.aborted||pending||typeof settle!=='function')return false;
+   pending={id,choices,scope,turn,signal,settle,expiresAt:clock()+ttlMs};return true;
+  },
+  has(scope){return !!live(scope);},
+  close(id){if(pending?.id===id)pending=null;},
+  clear(){pending=null;},
+  consume(text,{scope,source,turn=0,id}={}){
+   if(!live(scope)||!['local_voice','local_text','live_voice'].includes(source)||id!==undefined&&id!==pending.id)return false;
+   if(source==='live_voice'&&turn<=pending.turn)return false;
+   const decision=approvalDecision(text);if(decision===null)return false;
+   const p=pending;pending=null;p.settle(p.choices[decision?0:1],decision,source);return true;
+  }
+ });
+}
