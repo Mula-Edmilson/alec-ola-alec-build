@@ -238,7 +238,7 @@ shell = replaceOnce(shell, localMark, localMark + ' || t.starts_with("alec_bridg
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
 const direct = 'createDirectLiveActions({core,context,authorize:authorized,requireUserInput:true,';
-source = replaceOnce(source, direct, 'createDirectLiveActions({core,context:{...context,memory:(query,signal)=>alecLiveRecall(context,query,authorized,signal),memoryRequest:()=>alecLiveTranscript?.currentUserText??'',saveMemory:(request,signal)=>alecLiveSaveMemory(request,authorized,signal)},authorize:authorized,requireUserInput:true,resolveIntent:alecResolveIntent,');
+source = replaceOnce(source, direct, 'createDirectLiveActions({core,context:{...context,memory:(query,signal)=>alecLiveRecall(context,query,authorized,signal),memoryRequest:()=>alecLiveTranscript?.currentUserText??"",saveMemory:(request,signal)=>alecLiveSaveMemory(request,authorized,signal)},authorize:authorized,requireUserInput:true,resolveIntent:alecResolveIntent,');
 const liveTyped = 'function alecLiveTyped(text){';
 source = replaceOnce(source, liveTyped, [
   liveTyped,
