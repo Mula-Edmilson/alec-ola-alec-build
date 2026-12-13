@@ -15,3 +15,22 @@ test('E5 uses query and passage prefixes in a real loopback HTTP exchange',async
   try{const matches=await match({...options,model:'multilingual-e5-small',port:server.address().port});assert.equal(observed.url,'/v1/embeddings');assert.deepEqual(observed.body.input,['query: conceber site','passage: criar website\npágina inicial','passage: receita\nsopa']);assert.equal(matches.length,1);}
   finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
 });
+test('explicit software publication enriches both languages and rejects unrelated high vector scores',async()=>{
+  const records=[{user:'Receita de sopa',assistant:''},{user:'The deployment follows verification.',assistant:''}];
+  const query='Que decidimos sobre publicar a aplicação?';
+  const matches=await match({...options,query,records,model:'intfloat/multilingual-e5-small',fetcher:async(url,req)=>{
+    const input=JSON.parse(req.body).input;
+    assert.match(input[0],/software deployment/);assert.doesNotMatch(input[1],/software deployment/);assert.match(input[2],/software deployment/);
+    return response([{index:0,embedding:[1,0]},{index:1,embedding:[1,0]},{index:2,embedding:[.85,.5267826876]}]);
+  }});
+  assert.equal(matches.length,1);assert.equal(matches[0].user,records[1].user);assert.equal(matches[0].association.concept,'software_release');assert.equal(matches[0].association.similarity,.85);
+});
+test('no fabricated match when software release evidence is below threshold',async()=>{
+  const records=[{user:'Receita de sopa',assistant:''},{user:'Deployment after testing',assistant:''}];
+  assert.deepEqual(await match({...options,query:'Quando lançar a aplicação?',records,fetcher:async()=>response([{index:0,embedding:[1,0]},{index:1,embedding:[1,0]},{index:2,embedding:[.6,.8]}])}),[]);
+});
+test('book publication is not forced into the software release concept',async()=>{
+  const records=[{user:'O livro será publicado em Março.',assistant:''}];
+  const matches=await match({...options,query:'Quando publicar o livro?',records,fetcher:async(url,req)=>{assert.doesNotMatch(JSON.parse(req.body).input[0],/software deployment/);return response([{index:0,embedding:[1,0]},{index:1,embedding:[1,0]}]);}});
+  assert.equal(matches.length,1);assert.equal(matches[0].association.concept,undefined);
+});
