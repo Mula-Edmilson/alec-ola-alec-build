@@ -31,7 +31,7 @@ writeFileSync(agentTest,replaceOnce(agentTestSource,
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +
-  "import { recallSavedConversations, normalConversationContext } from './alec-conversation-store.mjs';\nimport { captureConversationMemory } from './alec-conversation-learning.mjs';\n" +
+  "import { recallSavedConversations, normalConversationContext } from './alec-conversation-store.mjs';\nimport { captureConversationMemory, saveExplicitConversationMemory } from './alec-conversation-learning.mjs';\n" +
   "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus, localCognitiveStatusRequest, localCognitiveStatus, localAutoHealStatusRequest, localAutoHealStatus, adaptNormalToolResults } from './alec-unified-intelligence.mjs';\n" +
   "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
@@ -156,10 +156,11 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||typeof m.enabled!=='boolean')return;",
   "    const enabled=m.enabled,key=m.type==='alec_conversation_recall_normal_policy'?'alecConversationRecallNormal':'alecConversationRecall';",
   "    void Promise.resolve().then(()=>alecPanelConfiguration(m,async()=>{",
-  "      if(enabled&&!alecConversationCloudAllowed())throw Error('conversation_cloud_consent_required');",
-  "      config[key]=enabled;agent=null;alecMemoryContext='';",
-  "      try{await saveConfig();}catch(e){if(enabled)config[key]=false;throw e;}",
-  "    },()=>!update.installing&&!busy&&!queued)).then(()=>panelNote('Política de recordação de conversas guardada.'),()=>{if(enabled)config[key]=false;agent=null;alecMemoryContext='';panelNote('Não foi possível confirmar a política de recordação.',true);}).finally(()=>panel());",
+  "      if(alecMemory().snapshot().problem&&enabled)throw Error('local_memory_unavailable');",
+  "      const consent=key==='alecConversationRecallNormal'?'alecConversationRecallNormalConsent':'alecConversationRecallLiveConsent';",
+  "      config[key]=enabled;config[consent]=enabled;agent=null;alecMemoryContext='';",
+  "      try{await saveConfig();}catch(e){config[key]=false;config[consent]=false;throw e;}",
+  "    },()=>!update.installing&&!busy&&!queued)).then(()=>panelNote('Política de recordação de conversas guardada.'),()=>{if(enabled){config[key]=false;config[key==='alecConversationRecallNormal'?'alecConversationRecallNormalConsent':'alecConversationRecallLiveConsent']=false;}agent=null;alecMemoryContext='';panelNote('Não foi possível confirmar a política de recordação.',true);}).finally(()=>panel());",
   "  } else if(m.type==='alec_cognitive_policy'){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||busy||queued)return;",
   "    try{alecPanelConfiguration(m,()=>alecCognitiveProfile().setPolicy({learn:m.learn,share:m.share}),()=>!update.installing&&!busy&&!queued);panelNote('Política cognitiva guardada.');}",
@@ -237,7 +238,7 @@ shell = replaceOnce(shell, localMark, localMark + ' || t.starts_with("alec_bridg
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
 const direct = 'createDirectLiveActions({core,context,authorize:authorized,requireUserInput:true,';
-source = replaceOnce(source, direct, 'createDirectLiveActions({core,context:{...context,memory:(query,signal)=>alecLiveRecall(context,query,authorized,signal)},authorize:authorized,requireUserInput:true,resolveIntent:alecResolveIntent,');
+source = replaceOnce(source, direct, 'createDirectLiveActions({core,context:{...context,memory:(query,signal)=>alecLiveRecall(context,query,authorized,signal),memoryRequest:()=>alecLiveTranscript?.currentUserText??'',saveMemory:(request,signal)=>alecLiveSaveMemory(request,authorized,signal)},authorize:authorized,requireUserInput:true,resolveIntent:alecResolveIntent,');
 const liveTyped = 'function alecLiveTyped(text){';
 source = replaceOnce(source, liveTyped, [
   liveTyped,
@@ -368,12 +369,12 @@ dashboard = replaceOnce(dashboard, renderer, [
   "      el('p',{textContent:'Detecta preferências e projectos declarados pelo utilizador e guarda propostas locais para revisão. Não exige partilha cloud.'}),",
   "      btn(d.conversationLearning?'Desactivar aprendizagem de conversas':'Activar aprendizagem de conversas',()=>alecConfirm(d.conversationLearning?'Suspender novas propostas automáticas?':'Detectar e guardar propostas de memória das novas conversas Normal e Live? As propostas ficam pendentes até revisão.',()=>send({type:'alec_conversation_learning_policy',enabled:!d.conversationLearning}))),",
   "      el('h3',{textContent:'Recordação de conversas Live'}),",
-  "      el('p',{textContent:'Pesquisa no histórico local existente. Apenas excertos relevantes podem ser enviados ao fornecedor Live se autorizar abaixo e activar a partilha na Memória.'}),",
-  "      btn(d.conversationRecall?'Desactivar recordação Live':'Autorizar recordação Live',()=>alecConfirm(d.conversationRecall?'Suspender o acesso a conversas antigas pelo Live?':'Autorizar o envio de excertos relevantes de conversas antigas ao fornecedor Live? O histórico permanece local; a pesquisa é limitada.',()=>send({type:'alec_conversation_recall_policy',enabled:!d.conversationRecall})),{disabled:!d.conversationRecall&&!cloud}),",
-  "      btn(d.conversationRecallNormal?'Desactivar recordação Normal':'Autorizar recordação Normal',()=>alecConfirm(d.conversationRecallNormal?'Suspender o acesso a conversas antigas no modo Normal?':'Autorizar o envio de excertos relevantes ao fornecedor activo no modo Normal? O histórico permanece local; a pesquisa é limitada.',()=>send({type:'alec_conversation_recall_normal_policy',enabled:!d.conversationRecallNormal})),{disabled:!d.conversationRecallNormal&&!cloud}),",
+  "      el('p',{textContent:'Histórico e memórias guardados localmente. A recordação Live tem autorização própria: apenas excertos relevantes seguem para o Gemini durante a resposta. Não activa a partilha geral de contexto cloud.'}),",
+  "      btn(d.conversationRecall?'Desactivar recordação Live':'Autorizar recordação Live',()=>alecConfirm(d.conversationRecall?'Suspender o acesso a conversas antigas pelo Live?':'Autorizar separadamente o envio de excertos relevantes do histórico e de memórias aprovadas ao Gemini Live durante a resposta? O histórico permanece local. A opção geral de contexto cloud não será activada.',()=>send({type:'alec_conversation_recall_policy',enabled:!d.conversationRecall})),{disabled:!!d.semantic?.problem}),",
+  "      btn(d.conversationRecallNormal?'Desactivar recordação Normal':'Autorizar recordação Normal',()=>alecConfirm(d.conversationRecallNormal?'Suspender o acesso a conversas antigas no modo Normal?':'Autorizar separadamente excertos relevantes do histórico e de memórias aprovadas ao fornecedor activo no modo Normal? O histórico permanece local e a opção geral de contexto cloud não será activada.',()=>send({type:'alec_conversation_recall_normal_policy',enabled:!d.conversationRecallNormal})),{disabled:!!d.semantic?.problem}),",
   "      btn(p.learn?'Desactivar e limpar experiências':'Activar aprendizagem operacional',()=>alecConfirm(p.learn?'Desactivar e eliminar o registo de experiências? As missões e memórias existentes são preservadas.':'Guardar apenas resultados operacionais das missões a partir de agora?',()=>policy(!p.learn,false))),",
   "      p.learn?btn(p.share?'Suspender partilha cognitiva':'Autorizar estatísticas ao modelo',()=>alecConfirm(p.share?'Suspender partilha de estatísticas?':'Enviar apenas contagens e resultados por tipo de operação ao modelo activo?',()=>policy(true,!p.share)),{disabled:!p.share&&!cloud}):null,",
-  "      !cloud?el('small',{textContent:'A partilha exige também autorização cloud na Memória.'}):null,",
+  "      !cloud?el('small',{textContent:'A partilha de estatísticas operacionais exige autorização geral cloud. A recordação de conversas tem autorização própria.'}):null,",
   "      ...d.lessons.map(x=>el('small',{textContent:x.operation+' · '+x.verified+' verificadas / '+x.failed+' falhas / '+x.uncertain+' por confirmar'})),",
   "      btn('Exportar índice local',exportIndex),",
   "      el('details',{},el('summary',{textContent:'Localização dos dados'}),...Object.entries(d.paths||{}).map(([k,v])=>el('p',{textContent:k+': '+v}))));",
