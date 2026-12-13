@@ -29,3 +29,28 @@ export function createConversationalApproval({clock=Date.now,ttlMs=90000}={}){
   }
  });
 }
+
+// Explicit local settings commands. Never infer a global grant from "go ahead".
+export function nativeActionSetting(text){
+ const t=normalize(text).replace(/^alec[, ]+\s*/u,'');
+ if(/^(?:ac?tiva|ac?tive|autoriza|autorize|autorizo|permite|permito|habilita) (?:as )?(?:ac?coes|operacoes) nativas(?: do alec)?$/u.test(t))return true;
+ if(/^(?:desac?tiva|desac?tive|revoga|revogue|revogo|bloqueia) (?:as )?(?:ac?coes|operacoes) nativas(?: do alec)?$/u.test(t))return false;
+ if(/^(?:autorizo|permito) (?:a )?(?:edicao|alteracao) de ficheiros e (?:a )?execucao de comandos$/u.test(t))return true;
+ return null;
+}
+export async function applyNativeActionSetting({enabled,allowed,config,apply,persist,audit}){
+ if(typeof enabled!=='boolean'||!allowed())return {ok:false,reason:'not_authorized'};
+ if((config.allowActions===true)===enabled)return {ok:true,enabled,changed:false};
+ try{audit('requested');if(!allowed())throw Error('revoked');audit('approved');}
+ catch{if(enabled)return {ok:false,reason:'audit_unavailable'};}
+ if(!allowed())return {ok:false,reason:'not_authorized'};
+ try{
+  apply(enabled);await persist();
+  if(config.allowActions!==enabled)throw Error('setting_not_verified');
+  audit('completed');return {ok:true,enabled,changed:true};
+ }catch{
+  try{apply(false);await persist();}catch{}
+  try{audit('failed_or_uncertain');}catch{}
+  return {ok:false,reason:'setting_not_verified'};
+ }
+}
