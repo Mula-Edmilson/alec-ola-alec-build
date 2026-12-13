@@ -247,9 +247,9 @@ function alecCognitiveProfile(){
   });
 }
 function alecLearnConversation(messages,source){
-  const allowed=()=>config.alecConversationLearning===true&&!alecContext.getStore()&&!update.installing&&!alecUnifiedTask;
+  const allowed=()=> (config.alecUnifiedMemory===true||(config.alecUnifiedMemory===undefined&&config.alecConversationLearning===true))&&!alecContext.getStore()&&!update.installing&&!alecUnifiedTask;
   if(!allowed())return;
-  try{captureConversationMemory({messages,source,allowed,store:alecMemory()});}catch{}
+  try{captureConversationMemory({messages,source,allowed,store:alecMemory(),automatic:config.alecUnifiedMemory===true});}catch{}
 }
 function alecConversationCloudAllowed(){
   if(alecContext.getStore()||update.installing)return false;
@@ -261,6 +261,7 @@ function alecConversationRecallAllowed(mode){
   if(alecContext.getStore()||update.installing)return false;
   const memory=alecMemory().snapshot();
   if(memory.problem)return false;
+  if(typeof config.alecUnifiedMemory==='boolean')return config.alecUnifiedMemory;
   const normal=mode==='normal';
   return config[normal?'alecConversationRecallNormal':'alecConversationRecall']===true&&
     (config[normal?'alecConversationRecallNormalConsent':'alecConversationRecallLiveConsent']===true||memory.cloud===true);
@@ -269,8 +270,8 @@ function alecScopedApprovedContext(query){
   return String(redact(alecMemory().context(query,{provider:'local',remote:false,cc:false}))).slice(0,1200);
 }
 function alecLiveSaveMemory(request,authorized,signal){
-  const allowed=()=>authorized()&&!signal?.aborted&&!alecContext.getStore()&&!update.installing&&!alecUnifiedTask;
-  const result=saveExplicitConversationMemory({request,allowed,store:alecMemory(),source:'voice_request'});
+  const allowed=()=>authorized()&&config.alecUnifiedMemory!==false&&!signal?.aborted&&!alecContext.getStore()&&!update.installing&&!alecUnifiedTask;
+  const result=saveExplicitConversationMemory({request,allowed,store:alecMemory(),source:'voice_request',automatic:config.alecUnifiedMemory===true});
   if(result.saved===true)panel();
   return result;
 }
@@ -300,7 +301,7 @@ async function alecLiveRecall(context,query,authorized,signal){
 }
 function alecCognitivePanelData(){
   if(process.platform!=='win32'||alecContext.getStore())return null;
-  try{return {...alecCognitiveProfile().snapshot(),conversationRecall:alecConversationRecallAllowed('live'),conversationRecallNormal:alecConversationRecallAllowed('normal'),conversationLearning:config.alecConversationLearning===true,paths:{
+  try{return {...alecCognitiveProfile().snapshot(),conversationRecall:alecConversationRecallAllowed('live'),conversationRecallNormal:alecConversationRecallAllowed('normal'),conversationLearning:config.alecUnifiedMemory===true||(config.alecUnifiedMemory===undefined&&config.alecConversationLearning===true),unifiedMemory:config.alecUnifiedMemory===true,paths:{
     profile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-cognitive-profile-v1.json'),
     semantic:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-adaptive-memory.json'),
     missions:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-missions-v1.json'),

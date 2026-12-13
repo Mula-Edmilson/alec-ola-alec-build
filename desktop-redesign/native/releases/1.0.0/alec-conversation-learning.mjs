@@ -9,7 +9,7 @@ export function conversationMemoryCandidate(value) {
   if (/^(?:o meu projecto|o meu projeto|meu projecto|meu projeto)\s+[^,]+$/iu.test(text)) return {category:'project',text};
   return null;
 }
-export function captureConversationMemory({messages, source, allowed=()=>false, store}) {
+export function captureConversationMemory({messages, source, allowed=()=>false, store, automatic=false}) {
   if (!['conversation_typed','conversation_voice'].includes(source) || !Array.isArray(messages) || !allowed()) return 0;
   let count = 0;
   for (const message of messages.slice(0,8)) {
@@ -21,10 +21,11 @@ export function captureConversationMemory({messages, source, allowed=()=>false, 
     try {
       const before = store.snapshot();
       if (before.problem || !allowed()) break;
-      const existing = before.entries.some(e=>e.category===candidate.category&&e.text.toLowerCase()===candidate.text.toLowerCase());
-      if (existing) continue;
-      const after = store.propose(candidate.category,candidate.text,source);
-      if (after.entries.some(e=>e.category===candidate.category&&e.text===candidate.text&&e.status==='pending')) count++;
+      const existing = before.entries.find(e=>e.category===candidate.category&&e.text.toLowerCase()===candidate.text.toLowerCase());
+      if (existing && (!automatic || existing.status!=='pending')) continue;
+      if (!allowed()) break;
+      const after = automatic ? store.learn(candidate.category,candidate.text,source) : store.propose(candidate.category,candidate.text,source);
+      if (!after.problem && after.entries.some(e=>e.category===candidate.category&&e.text.toLowerCase()===candidate.text.toLowerCase()&&e.status===(automatic?'approved':'pending'))) count++;
     } catch { break; }
   }
   return count;
@@ -43,20 +44,21 @@ export function explicitConversationCandidate(request){
   const category=/^(?:o meu projecto|meu projecto|o projecto|o projeto|projecto|projeto|project)\b/iu.test(text)?'project':/^(?:prefiro|gosto de|não gosto|não prefiro)\b/iu.test(text)?'preference':'note';
   return {category,text};
 }
-export function saveExplicitConversationMemory({request,source='voice_request',allowed=()=>false,store}={}){
+export function saveExplicitConversationMemory({request,source='voice_request',allowed=()=>false,store,automatic=false}={}){
   if(!allowed())return {saved:false,reason:'local_memory_not_authorized'};
   if(!['typed_request','voice_request'].includes(source))return {saved:false,reason:'invalid_source'};
-  const candidate=explicitConversationCandidate(request);
+  const candidate=explicitConversationCandidate(request)||(automatic?conversationMemoryCandidate(request):null);
   if(!candidate)return {saved:false,reason:'no_safe_explicit_request',note:'Use a single explicit request: memoriza que ...; never claim a write without a receipt.'};
   try{
     const before=store.snapshot();
     if(before.problem||!allowed())return {saved:false,reason:'local_memory_unavailable'};
     const same=e=>e.category===candidate.category&&e.text.toLowerCase()===candidate.text.toLowerCase();
     const existing=before.entries.find(same);
-    if(existing)return {saved:false,reason:'already_exists',memoryStatus:existing.status,note:'Existing entry was not changed or reactivated.'};
-    const after=store.propose(candidate.category,candidate.text,source);
-    if(after.problem||!after.entries.some(e=>same(e)&&e.status==='pending'))return {saved:false,reason:'write_unverified'};
+    if(existing&&(!automatic||existing.status!=='pending'))return {saved:false,reason:'already_exists',memoryStatus:existing.status,note:'Existing entry was not changed or reactivated.'};
+    if(!allowed())return {saved:false,reason:'local_memory_not_authorized'};
+    const after=automatic?store.learn(candidate.category,candidate.text,source):store.propose(candidate.category,candidate.text,source);
+    if(after.problem||!after.entries.some(e=>same(e)&&e.status===(automatic?'approved':'pending')))return {saved:false,reason:'write_unverified'};
     if(!allowed())return {saved:false,reason:'permission_revoked_after_write',note:'Check local panel before repeating; effect may exist.'};
-    return {saved:true,memoryStatus:'pending',storage:'local',note:'Saved locally for review. Approve it in the memory panel before using it as an approved fact. General cloud context was not changed.'};
+    return {saved:true,memoryStatus:automatic?'approved':'pending',storage:'local',note:automatic?'Saved and active under the persistent local memory policy. General cloud context was not changed.':'Saved locally for review. Approve it in the memory panel before using it as an approved fact. General cloud context was not changed.'};
   }catch{return {saved:false,reason:'write_unverified'};}
 }

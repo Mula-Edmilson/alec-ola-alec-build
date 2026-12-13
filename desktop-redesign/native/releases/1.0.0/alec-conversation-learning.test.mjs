@@ -24,3 +24,15 @@ test('explicit local save does not require cloud or automatic learning and keeps
  assert.equal(saveExplicitConversationMemory(args).memoryStatus,'disabled');
  assert.equal(store.snapshot().entries.length,1);
 });
+
+test('persistent automatic learning accepts natural statements in both channels, without per-memory approval',()=>{
+ const entries=[];
+ const store={snapshot:()=>({entries}),learn(category,text,source){entries.push({category,text,source,status:'approved'});return {entries};}};
+ const args={store,automatic:true,allowed:()=>true};
+ assert.equal(capture({...args,source:'conversation_voice',messages:[user('Gosto de designs minimalistas')]}),1);
+ assert.equal(capture({...args,source:'conversation_typed',messages:[user('Prefiro interfaces claras')]}),1);
+ assert.equal(capture({...args,source:'conversation_typed',messages:[user('Gosto de designs minimalistas')]}),0);
+ assert.equal(capture({...args,source:'conversation_typed',messages:[user('Prefiro a senha azul'),user('Talvez prefiro chá')]}),0);
+ assert.equal(capture({...args,allowed:()=>false,source:'conversation_voice',messages:[user('Prefiro mapas')]}),0);
+ assert.equal(entries.length,2);
+});

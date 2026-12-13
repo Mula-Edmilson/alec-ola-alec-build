@@ -68,6 +68,18 @@ test('actual generated Live recall uses scoped consent with cloud off and actual
    config.alecConversationRecallLiveConsent=true;remote=true;assert.deepEqual((await recall()).conversation_history.conversations,[]);
    remote=false;authorized=false;assert.deepEqual((await recall()).conversation_history.conversations,[]);
    assert.equal(store.snapshot().cloud,false);
+   authorized=true;config.alecUnifiedMemory=true;
+   config.alecConversationRecallLiveConsent=false;config.alecConversationRecallNormalConsent=false;
+   const auto=runtime.alecLiveSaveMemory('Gosto de designs minimalistas',()=>authorized,signal);
+   assert.equal(auto.saved,true);assert.equal(auto.memoryStatus,'approved');
+   store=createMemory(file);
+   assert.match(await runtime.alecNormalRecall('designs minimalistas',false),/designs minimalistas/);
+   assert.match((await runtime.alecLiveRecall(context,'designs minimalistas',()=>authorized,signal)).context,/designs minimalistas/);
+   config.alecUnifiedMemory=false;
+   assert.equal(await runtime.alecNormalRecall('designs minimalistas',false),'');
+   assert.equal((await recall()).conversation_history.available,false);
+   assert.equal(runtime.alecLiveSaveMemory('Prefiro interfaces claras',()=>authorized,signal).saved,false);
+   assert.equal(store.snapshot().cloud,false);
   }finally{actions.close();}
  }finally{fs.rmSync(directory,{recursive:true,force:true});}
 });

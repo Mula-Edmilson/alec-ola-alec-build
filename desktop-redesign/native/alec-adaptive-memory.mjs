@@ -113,6 +113,21 @@ export function createMemory(file, { clock = Date.now } = {}) {
     ...(source ? { provenance: { source, createdAt: now } } : {}),
    }] });
   },
+  // Called only by the local conversation host after a persistent opt-in.
+  // One atomic transaction: never reactivate a disabled record.
+  learn(category, text, source) {
+   if (!CATEGORIES.includes(category) || !['typed_request','voice_request','conversation_typed','conversation_voice'].includes(source)) throw Error('Origem de aprendizagem inválida.');
+   text = safeText(text);
+   const entries = expireEntries();
+   const existing = entries.find(entry => entry.category === category && entry.text.toLowerCase() === text.toLowerCase());
+   if (existing?.status === 'disabled' || existing?.status === 'approved') return snapshot();
+   if (!existing && entries.length >= MAX) throw Error('Limite de 100 memórias; elimina uma antes de acrescentar.');
+   const now = clock();
+   const candidate = {id:existing?.id??randomUUID(), category, text, status:'approved', expiresAt:now+state.retentionDays*DAY_MS,
+    provenance:{source,createdAt:existing?.provenance?.createdAt??now}};
+   const replaced = new Set(opposingPreferences(entries,candidate).map(entry=>entry.id));
+   return commit({...state,entries:[...entries.filter(entry=>entry.id!==candidate.id).map(entry=>replaced.has(entry.id)?{...entry,status:'disabled'}:entry),candidate]});
+  },
   correct(id, text) {
    const entries = expireEntries();
    const old = entries.find(entry => entry.id === id);
