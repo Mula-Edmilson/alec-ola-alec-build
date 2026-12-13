@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { recallSavedConversations } from './alec-conversation-store.mjs';
+const now = new Date(2026,11,13,11).getTime();
+const record = (day,text) => {const id='202612'+String(day).padStart(2,'0')+'-100000-abcdef';const time=new Date(2026,11,day,10).getTime();return {version:1,id,startedAt:time,lastActiveAt:time,messages:[{role:'user',content:'Projecto Resolve'},{role:'assistant',content:text}]};};
+async function lab(fn){const directory=await mkdtemp(join(tmpdir(),'alec-recall-'));try{await fn(directory);}finally{await rm(directory,{recursive:true,force:true});}}
+async function save(directory,session){await writeFile(join(directory,session.id+'.json'),JSON.stringify(session));}
+test('reopens actual saved session files after independent invocations',()=>lab(async directory=>{await save(directory,record(4,'Hero branco'));await save(directory,record(12,'Hero azul'));const args={directory,allowed:()=>true,now};assert.equal((await recallSavedConversations({...args,query:'semana passada'})).conversations[0].assistant,'Hero branco');assert.equal((await recallSavedConversations({...args,query:'ontem'})).conversations[0].assistant,'Hero azul');}));
+test('denial or revocation does not expose saved conversation text',()=>lab(async directory=>{await save(directory,record(4,'PRIVATE'));let checks=0;for(const allowed of [()=>false,()=>++checks<3]){const result=await recallSavedConversations({directory,query:'Resolve',now,allowed});assert.equal(result.reason,'conversation_recall_not_authorized');assert.deepEqual(result.conversations,[]);}}));
+test('ignores malformed, oversized and mismatched records',()=>lab(async directory=>{await save(directory,record(4,'Hero branco'));await writeFile(join(directory,'20261205-100000-abcdef.json'),'{broken');await writeFile(join(directory,'20261206-100000-abcdef.json'),'x'.repeat(600000));await writeFile(join(directory,'20261207-100000-abcdef.json'),JSON.stringify(record(8,'PRIVATE')));const result=await recallSavedConversations({directory,query:'Resolve',now,allowed:()=>true});assert.equal(result.limited,true);assert.equal(result.conversations.length,1);assert.equal(result.conversations[0].assistant,'Hero branco');}));
+test('redaction applied to stored text, no unrelated results',()=>lab(async directory=>{await save(directory,record(4,'Hero branco PRIVATE'));const args={directory,now,allowed:()=>true,redact:t=>t.replace('PRIVATE','[redacted]')};assert.doesNotMatch(JSON.stringify(await recallSavedConversations({...args,query:'Resolve'})),/PRIVATE/);assert.equal((await recallSavedConversations({...args,query:'Vulcão'})).available,false);}));

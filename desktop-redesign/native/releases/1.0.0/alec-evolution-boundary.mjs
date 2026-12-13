@@ -214,13 +214,13 @@ export function mediatePanelMission({message,local,authorized,audit,operation}){
 
 // Configuration IPC is separate from model tools. Only the host may attest
 // local panel origin. Never persist message fields, including credentials.
-const panelConfigActions=new Set(['alec_demo_start','alec_demo_manual','alec_demo_stop','alec_demo_cancel','alec_intent_learn','alec_intent_forget','alec_cognitive_policy','alec_github_write_credential','alec_mcp_save','alec_mcp_enable','alec_mcp_diagnose','alec_mcp_credential']);
+const panelConfigActions=new Set(['alec_demo_start','alec_demo_manual','alec_demo_stop','alec_demo_cancel','alec_intent_learn','alec_intent_forget','alec_cognitive_policy','alec_conversation_recall_policy','alec_github_write_credential','alec_mcp_save','alec_mcp_enable','alec_mcp_diagnose','alec_mcp_credential']);
 export function mediatePanelConfiguration({message,local,authorized,audit,operation}){
  const type=message?.type;
  if(!panelConfigActions.has(type)||local!==true||typeof operation!=='function')throw Error('trust_panel_not_authorized');
  // Only strictly restrictive commands may bypass audit availability.
  const revoke=type==='alec_demo_cancel'||type==='alec_mcp_enable'&&message.enabled===false||
-  type==='alec_cognitive_policy'&&message.learn===false&&message.share===false;
+  type==='alec_cognitive_policy'&&message.learn===false&&message.share===false||type==='alec_conversation_recall_policy'&&message.enabled===false;
  const correlation=randomUUID(),record=outcome=>audit({action:'panel_configuration',resource:type,correlation,outcome});
  if(!revoke&&authorized()!==true){try{record('denied');}catch{}throw Error('trust_panel_not_authorized');}
  if(revoke){try{record('started');}catch{}}else record('started');

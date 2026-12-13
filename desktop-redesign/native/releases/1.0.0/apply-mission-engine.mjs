@@ -31,6 +31,7 @@ writeFileSync(agentTest,replaceOnce(agentTestSource,
 const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'utf8');
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +
+  "import { recallSavedConversations } from './alec-conversation-store.mjs';\n" +
   "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus, localCognitiveStatusRequest, localCognitiveStatus, localAutoHealStatusRequest, localAutoHealStatus, adaptNormalToolResults } from './alec-unified-intelligence.mjs';\n" +
   "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
   "import { readApprovedMcpProfile } from './alec-mcp-client.mjs';\n" +
@@ -140,6 +141,14 @@ source = replaceOnce(source, ipc, [
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||!alecMissionAuthorized())return;",
   "    try{alecPanelConfiguration(m,()=>{if(m.type==='alec_intent_learn')alecIntentContext().learn(m.name);else alecIntentContext().remove(m.name);});panel();}",
   "    catch{panelNote('Não foi possível guardar a expressão.',true);}",
+  "  } else if(m.type==='alec_conversation_recall_policy'){",
+  "    if(m.alecLocalPanel!==true||alecContext.getStore()||typeof m.enabled!=='boolean')return;",
+  "    const enabled=m.enabled;",
+  "    void Promise.resolve().then(()=>alecPanelConfiguration(m,async()=>{",
+  "      if(enabled&&!alecConversationCloudAllowed())throw Error('conversation_cloud_consent_required');",
+  "      config.alecConversationRecall=enabled;",
+  "      try{await saveConfig();}catch(e){if(enabled)config.alecConversationRecall=false;throw e;}",
+  "    },()=>!update.installing&&!busy&&!queued)).then(()=>panelNote('Política de recordação de conversas guardada.'),()=>{if(enabled)config.alecConversationRecall=false;panelNote('Não foi possível confirmar a política de recordação.',true);}).finally(()=>panel());",
   "  } else if(m.type==='alec_cognitive_policy'){",
   "    if(m.alecLocalPanel!==true||alecContext.getStore()||busy||queued)return;",
   "    try{alecPanelConfiguration(m,()=>alecCognitiveProfile().setPolicy({learn:m.learn,share:m.share}),()=>!update.installing&&!busy&&!queued);panelNote('Política cognitiva guardada.');}",
@@ -212,12 +221,12 @@ source = replaceOnce(source, "  if(typeof m.type==='string'&&m.type.startsWith('
   "  if(typeof m.type==='string'&&m.type.startsWith('alec_folder_')){",
 ].join('\n'));
 const localMark = 't.starts_with("alec_adaptive_")';
-shell = replaceOnce(shell, localMark, localMark + ' || t.starts_with("alec_bridge_") || t == "alec_remote_access" || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_github_write_credential" || t == "alec_cognitive_policy" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
+shell = replaceOnce(shell, localMark, localMark + ' || t.starts_with("alec_bridge_") || t == "alec_remote_access" || t == "alec_mcp_save" || t == "alec_mcp_enable" || t == "alec_mcp_diagnose" || t == "alec_mcp_credential" || t == "alec_github_write_credential" || t == "alec_cognitive_policy" || t == "alec_conversation_recall_policy" || t == "alec_mission_dispatch" || t == "alec_mission_prepare_document" || t == "alec_mission_start" || t == "alec_mission_cancel" || t == "alec_mission_pause" || t == "alec_mission_resume" || t == "alec_intent_learn" || t == "alec_intent_forget" || t == "alec_demo_start" || t == "alec_demo_manual" || t == "alec_demo_stop" || t == "alec_demo_cancel"');
 
 source = replaceOnce(source, 'const intent = localIntent(turnWords);', 'const intent = await alecResolveIntentAsync(turnWords);');
 source = replaceOnce(source, "logLine('alec_local_intent',", "if(result.state==='COMPLETED')alecRecordVerifiedIntent(intent);\n        logLine('alec_local_intent',");
 const direct = 'createDirectLiveActions({core,context,authorize:authorized,requireUserInput:true,';
-source = replaceOnce(source, direct, direct + 'resolveIntent:alecResolveIntent,');
+source = replaceOnce(source, direct, 'createDirectLiveActions({core,context:{...context,memory:(query,signal)=>alecLiveRecall(context,query,authorized,signal)},authorize:authorized,requireUserInput:true,resolveIntent:alecResolveIntent,');
 const liveTyped = 'function alecLiveTyped(text){';
 source = replaceOnce(source, liveTyped, [
   liveTyped,
@@ -344,6 +353,9 @@ dashboard = replaceOnce(dashboard, renderer, [
   "      el('p',{textContent:'Identidade ALEC · '+d.identity.id.slice(0,8)}),",
   "      el('small',{textContent:'Memórias aprovadas: '+(d.semantic?.approved??'indisponível')+' · Competências activas: '+(d.procedural.recipes??'—')+' / '+(d.procedural.transforms??'—')+' · Experiências: '+d.episodes.length}),",
   "      el('p',{textContent:'Aprendizagem operacional local, sem conversas, nomes de documentos ou segredos. Retenção: 30 dias.'}),",
+  "      el('h3',{textContent:'Recordação de conversas Live'}),",
+  "      el('p',{textContent:'Pesquisa no histórico local existente. Apenas excertos relevantes podem ser enviados ao fornecedor Live se autorizar abaixo e activar a partilha na Memória.'}),",
+  "      btn(d.conversationRecall?'Desactivar recordação Live':'Autorizar recordação Live',()=>alecConfirm(d.conversationRecall?'Suspender o acesso a conversas antigas pelo Live?':'Autorizar o envio de excertos relevantes de conversas antigas ao fornecedor Live? O histórico permanece local; a pesquisa é limitada.',()=>send({type:'alec_conversation_recall_policy',enabled:!d.conversationRecall})),{disabled:!d.conversationRecall&&!cloud}),",
   "      btn(p.learn?'Desactivar e limpar experiências':'Activar aprendizagem operacional',()=>alecConfirm(p.learn?'Desactivar e eliminar o registo de experiências? As missões e memórias existentes são preservadas.':'Guardar apenas resultados operacionais das missões a partir de agora?',()=>policy(!p.learn,false))),",
   "      p.learn?btn(p.share?'Suspender partilha cognitiva':'Autorizar estatísticas ao modelo',()=>alecConfirm(p.share?'Suspender partilha de estatísticas?':'Enviar apenas contagens e resultados por tipo de operação ao modelo activo?',()=>policy(true,!p.share)),{disabled:!p.share&&!cloud}):null,",
   "      !cloud?el('small',{textContent:'A partilha exige também autorização cloud na Memória.'}):null,",
@@ -383,6 +395,8 @@ transport = replaceOnce(transport, '  if(m.setupComplete!==undefined', [
   "  if(m.setupComplete!==undefined",
 ].join('\n'));
 transport = "import { observeLiveProviderError, discoverCompatibleLiveModel } from './alec-live-provider-error.mjs';\n" + transport;
+transport = replaceOnce(transport, 'result=await context.memory(args.query);', 'result=await context.memory(args.query,signal);');
+transport = replaceOnce(transport, 'Consulta alec_core_memory para perguntas pessoais e alec_core_skills quando necessário.', 'Consulta alec_core_memory também para referências a conversas anteriores, decisões, projectos e datas relativas, antes de responder. Distingue ausência de resultados, cobertura limitada e acesso não autorizado; nunca inventes recordações. Consulta alec_core_skills quando necessário.');
 // Preserve structured native write evidence in the shared Normal registry.
 transport = replaceOnce(transport, "  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool))throw Error('permission_revoked');};", "  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool)||(tool==='write_file'&&!allowed()))throw Error('permission_revoked');};");
 transport = replaceOnce(transport, "   return verified?'Escrita verificada por leitura independente do conteúdo exacto.':'Escrita solicitada; leitura independente não confirmou o conteúdo. '+evidenceNote;", [
@@ -494,6 +508,11 @@ copyFileSync(new URL('./alec-mcp-client.test.mjs', import.meta.url), resolve(roo
 copyFileSync(new URL('./alec-github-reader.mjs', import.meta.url), resolve(root, 'alec-github-reader.mjs'));
 copyFileSync(new URL('./alec-github-work.mjs', import.meta.url), resolve(root, 'alec-github-work.mjs'));
 copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(root, 'alec-cognitive-profile.mjs'));
+for(const file of ['alec-conversation-recall','alec-conversation-store']){
+  copyFileSync(new URL('./'+file+'.mjs',import.meta.url),resolve(root,file+'.mjs'));
+  const spec=readFileSync(new URL('./'+file+'.test.mjs',import.meta.url),'utf8');
+  writeFileSync(resolve(root,'test',file+'.test.mjs'),replaceOnce(spec,"from './"+file+".mjs'","from '../"+file+".mjs'"));
+}
 copyFileSync(new URL('./alec-unified-intelligence.mjs', import.meta.url), resolve(root, 'alec-unified-intelligence.mjs'));
 copyFileSync(new URL('./alec-evolution-boundary.mjs', import.meta.url), resolve(root, 'alec-evolution-boundary.mjs'));
 copyFileSync(new URL('./alec-security-journal.mjs', import.meta.url), resolve(root, 'alec-security-journal.mjs'));
