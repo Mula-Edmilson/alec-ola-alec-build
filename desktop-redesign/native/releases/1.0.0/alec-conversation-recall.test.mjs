@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {conversationWindow, rankConversationHistory} from './alec-conversation-recall.mjs';
+const now = new Date(2026,11,13,11).getTime();
+const day = d => new Date(2026,11,d,10).getTime();
+const session = (d, user, assistant, more = {}) => ({version:1,id:'202612'+String(d).padStart(2,'0')+'-100000-abcdef',startedAt:day(d),lastActiveAt:day(d),messages:[{role:'user',content:user},{role:'assistant',content:[{type:'text',text:assistant}]}],...more});
+const recall = (query, sessions, extra={}) => rankConversationHistory({query,sessions,now,...extra});
+test('Portuguese relative dates use local calendar boundaries',()=>{assert.deepEqual(conversationWindow('ontem',now),[new Date(2026,11,12).getTime(),new Date(2026,11,13).getTime()]);assert.deepEqual(conversationWindow('na semana passada',now),[new Date(2026,10,30).getTime(),new Date(2026,11,7).getTime()]);});
+test('recalls an older matching session, not just the newest',()=>{const results=recall('Lembras do projecto Resolve?', [session(12,'Compras','Feitas'),session(4,'Projecto Resolve','Hero branco')]);assert.equal(results[0].assistant,'Hero branco');assert.equal(results.length,1);});
+test('yesterday and last week exclude other sessions',()=>{const sessions=[session(12,'Reunião','A'),session(4,'Reunião','B'),session(13,'Reunião','C')];assert.equal(recall('ontem',sessions)[0].assistant,'A');assert.equal(recall('semana passada',sessions)[0].assistant,'B');});
+test('does not return tool text, images, intro or apparent secrets',()=>{const bad=session(12,'projecto','senha: abc');bad.messages.push({role:'tool',content:'PRIVATE'}, {role:'user',content:[{type:'image',data:'PRIVATE'},{type:'text',text:'projecto'}]});const rows=recall('projecto',[bad,session(12,'projecto','INTRO',{kind:'intro'})]);assert.ok(rows.length);assert.doesNotMatch(JSON.stringify(rows),/PRIVATE|INTRO|senha/);});
+test('deduplicates matches and enforces output budget',()=>{const s=session(12,'projecto','decisão');assert.equal(recall('projecto',[s,s]).length,1);assert.equal(recall('projecto',[s],{maxChars:10}).length,0);});
+test('empty or vague non-temporal requests do not expose arbitrary history',()=>{assert.deepEqual(recall('lembras?', [session(12,'projecto','decisão')]),[]);assert.deepEqual(recall('outra', [session(12,'projecto','decisão')]),[]);});
