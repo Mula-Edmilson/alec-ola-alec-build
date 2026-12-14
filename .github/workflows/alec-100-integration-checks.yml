@@ -94,6 +94,10 @@ jobs:
         run: npm ci
       - name: Verify local Live memory consent and real persistence with cloud disabled
         run: node --test upstream/showcase/tauri/sidecar/test/alec-memory-live-local.test.mjs upstream/showcase/tauri/sidecar/test/alec-conversation-learning.test.mjs
+      - name: Exercise administrative executor on the real Windows CI host
+        env:
+          ALEC_ADMIN_WINDOWS_ACCEPTANCE: '1'
+        run: node --test desktop-redesign/native/releases/1.0.0/alec-administrative-executor.test.mjs
       - name: Verify conversational authorization and pre-dispatch resumption
         run: node --test upstream/showcase/tauri/sidecar/test/alec-conversational-approval.test.mjs
       - name: Verify shared operational precision

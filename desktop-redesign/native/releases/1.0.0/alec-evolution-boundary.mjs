@@ -111,6 +111,7 @@ const cognitivePolicy=Object.freeze({
  alec_github_inspect:Object.freeze(['repository','branch','workflow','diagnose']),
  alec_github_work:Object.freeze(['list','read','propose','inspect','diagnose','draft_pr']),
  alec_cognitive_context:null,
+ alec_administrative_operation:Object.freeze(['status','flush_dns_cache','resync_system_clock']),
 });
 const recoveryActions=new Set(['status','list','pause','cancel']);
 export function mediateCognitiveTools({tools,authorized,dispatchEnabled,audit}){

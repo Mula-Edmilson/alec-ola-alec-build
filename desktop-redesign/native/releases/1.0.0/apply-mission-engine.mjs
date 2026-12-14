@@ -47,6 +47,7 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { createTransformMaintenance, transformMaintenanceEnabled } from './alec-transform-repair.mjs';\n" +
   "import { createWindowsTransformSandbox } from './alec-transform-sandbox.mjs';\n" +
   "import { createInstalledSandbox, createScopedApproval, mediateCognitiveTools, mediateInheritedTools, mediatePanelMission, mediatePanelConfiguration, authorizeBridgeControl, runAuditedBridgeStart, authorizeInheritedPanelControl } from './alec-evolution-boundary.mjs';\n" +
+  "import { createAdministrativeExecutor } from './alec-administrative-executor.mjs';\n" +
   "import { createSecurityJournal } from './alec-security-journal.mjs';\n" +
   "import { readGuardianClient } from './alec-guardian-transport.mjs';\n" +
   "import { sandboxReference } from './alec-sandbox-reference.mjs';\n" +
@@ -61,7 +62,7 @@ source = replaceOnce(source, 'tools: textChat ? [] : alecSharedTools(),', 'tools
 const raw = ' const raw=()=>tools.filter(';
 source = replaceOnce(source, raw, ' const raw=()=>[...alecAuditInherited(tools),...alecCognitiveToolList()].filter(');
 const lite = 'const raw=()=>[...alecAuditInherited(tools),...alecCognitiveToolList()].filter(t=>(!config.lite||LITE_TOOLS.has(t.name)';
-source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_js_repair'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'||t.name==='alec_github_work'||t.name==='alec_cognitive_context'");
+source = replaceOnce(source, lite, lite + "||t.name==='alec_mission'||t.name==='alec_local_reflex'||t.name==='alec_mission_skill'||t.name==='alec_capability_review'||t.name==='alec_transform_skill'||t.name==='alec_js_repair'||t.name==='alec_mcp_catalog'||t.name==='alec_mcp_read_receipt'||t.name==='alec_github_mcp_file'||t.name==='alec_playwright_mcp_observe'||t.name==='alec_github_inspect'||t.name==='alec_github_work'||t.name==='alec_cognitive_context'||t.name==='alec_administrative_operation'");
 const liteWindows = "['open','read_file','list_files','search_files','write_file','run_command','act_in_app'].includes(t.name)";
 source = replaceOnce(source, liteWindows, "['open','read_file','list_files','search_files','write_file','run_command','act_in_app','list_windows','window_control'].includes(t.name)");
 // Desktop full-path access does not override the explicit native-action switch.
@@ -541,6 +542,7 @@ for(const file of ['alec-conversation-recall','alec-conversation-store','alec-co
 }
 copyFileSync(new URL('./alec-unified-intelligence.mjs', import.meta.url), resolve(root, 'alec-unified-intelligence.mjs'));
 copyFileSync(new URL('./alec-evolution-boundary.mjs', import.meta.url), resolve(root, 'alec-evolution-boundary.mjs'));
+copyFileSync(new URL('./alec-administrative-executor.mjs', import.meta.url), resolve(root, 'alec-administrative-executor.mjs'));
 copyFileSync(new URL('./alec-security-journal.mjs', import.meta.url), resolve(root, 'alec-security-journal.mjs'));
 for(const file of ['alec-guardian-anchor.mjs','alec-guardian-transport.mjs'])copyFileSync(new URL('./'+file,import.meta.url),resolve(root,file));
 writeFileSync(resolve(root,'alec-sandbox-reference.mjs'),'export const sandboxReference=null;\n');

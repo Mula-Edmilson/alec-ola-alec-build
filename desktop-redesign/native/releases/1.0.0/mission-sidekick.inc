@@ -775,6 +775,17 @@ function alecCognitiveToolList() {
     parameters:z.object({}).strict(),
     execute:async(_,ctx)=>({status:'observed',...alecCognitiveProfile().modelContext(ctx?.signal)}),
   });
+  const administrative=createAdministrativeExecutor({
+    allowed:()=>alecMissionAuthorized()&&alecSecurityAvailable()&&alecMissions().dispatchStatus().enabled===true,
+    confirm:async(label,signal)=>{await alecExtensionPermission(label,{elevation:'Windows UAC, quando necessário'},signal,true);return true;},
+    audit:event=>alecSecurityJournal().append(event),
+  });
+  candidateTools.push({
+    name:'alec_administrative_operation',
+    description:'Inspect the current Windows administrative token or perform a fixed Windows maintenance operation explicitly requested by the user. Supported: status, flush_dns_cache, resync_system_clock. Each operation needs local approval; Windows UAC may ask independently. No arbitrary command or path. Never claim success without the actual receipt and never retry an uncertain effect.',
+    parameters:z.object({action:z.enum(['status','flush_dns_cache','resync_system_clock'])}).strict(),
+    execute:async({action},ctx)=>administrative.execute(action,ctx?.signal),
+  });
   alecCognitiveTools=mediateCognitiveTools({tools:candidateTools,authorized:alecMissionAuthorized,dispatchEnabled:()=>alecMissions().dispatchStatus().enabled,audit:event=>alecSecurityJournal().append(event)});
   return alecCognitiveTools;
 }
