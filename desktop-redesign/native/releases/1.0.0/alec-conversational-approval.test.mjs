@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {approvalDecision,createConversationalApproval,isPermissionChoices,nativeActionSetting,applyNativeActionSetting} from '../alec-conversational-approval.mjs';
+import {approvalDecision,createConversationalApproval,isPermissionChoices,nativeActionSetting,applyNativeActionSetting,requestNativeActionSetting} from '../alec-conversational-approval.mjs';
 const choices=['Allow',"Don't allow"];
 test('Portuguese approvals and denials must be explicit complete utterances',()=>{
  for(const p of ['Avança','Sim, podes avançar','Eu te concedo toda a permissão','Dou-te toda autonomia','Tens todas as permissões','ALEC, autorizo-te.'])assert.equal(approvalDecision(p),true,p);
@@ -22,7 +22,7 @@ test('only the actual pending permission is resolved once, in its own scope',()=
  assert.equal(open('a3'),true);now=121;assert.equal(b.consume('avança',{scope:'live:7',source:'local_text'}),false);b.close('a3');
  const ctl=new AbortController();assert.equal(open('a4',ctl.signal),true);ctl.abort();assert.equal(b.consume('avança',{scope:'live:7',source:'local_text'}),false);b.close('a4');
  assert.equal(open('a5'),true);assert.equal(b.consume('Não autorizo',{scope:'live:7',source:'local_text'}),true);
- assert.equal(events[1][0],"Don't allow");assert.equal(isPermissionChoices(['Install',"Don't install"]),false);
+ assert.deepEqual(events.slice(1,3),[[null,null,'expired'],[null,null,'cancelled']]);assert.equal(events[3][0],"Don't allow");assert.equal(isPermissionChoices(['Install',"Don't install"]),false);
  assert.equal(open('a6'),true);b.clear();assert.equal(b.consume('avança',{scope:'live:7',source:'local_text'}),false);
 });
 
@@ -39,4 +39,37 @@ test('native setting requires local authority, persists and fails closed',async(
  assert.deepEqual(events,['requested','approved','completed']);
  assert.equal((await applyNativeActionSetting({...args,enabled:false})).ok,true);assert.equal(config.allowActions,false);
  fail=true;assert.equal((await applyNativeActionSetting({...args,enabled:true})).ok,false);assert.equal(config.allowActions,false);
+});
+
+test('expiry and session close settle the actual pending promise exactly once',async()=>{
+ const b=createConversationalApproval({ttlMs:15});let settlements=0;
+ const result=await new Promise(resolve=>{
+  b.open({id:'expiry',choices,scope:'normal',settle:(...v)=>{settlements++;resolve(v);}});
+  // Keep the test event loop alive independently of the production unref timer.
+  setTimeout(()=>{},25);
+ });
+ assert.deepEqual(result,[null,null,'expired']);assert.equal(settlements,1);
+ assert.equal(b.open({id:'new',choices,scope:'normal',settle:()=>settlements++}),true);
+ b.clear();b.clear();assert.equal(settlements,2);
+});
+test('blocked operation preflight never dispatches before real setting approval',async()=>{
+ let approved=false,enabled=false,dispatches=0,authorized=true;
+ const ctl=new AbortController();
+ const args={allowed:()=>authorized,signal:ctl.signal,confirm:async()=>approved,activate:async()=>{enabled=true;return {ok:true,enabled};}};
+ if(await requestNativeActionSetting(args))dispatches++;
+ assert.equal(dispatches,0);assert.equal(enabled,false);
+ approved=true;if(await requestNativeActionSetting(args))dispatches++;
+ assert.equal(dispatches,1);assert.equal(enabled,true);
+ authorized=false;assert.equal(await requestNativeActionSetting(args),false);
+ authorized=true;ctl.abort();assert.equal(await requestNativeActionSetting(args),false);
+});
+test('actual inherited tool resumes once after preflight; denial and other tool classes do not dispatch',async()=>{
+ const {mediateInheritedTools}=await import('../alec-evolution-boundary.mjs');
+ let enabled=false,approvals=0,executions=0,consent=false;
+ const make=name=>({name,execute:async()=>{executions++;return 'done';}});
+ const [open,write]=mediateInheritedTools({tools:[make('open'),make('write_file')],available:()=>true,actionsAllowed:()=>enabled,audit:()=>{},requestActions:async()=>{approvals++;if(consent)enabled=true;return consent;}});
+ await assert.rejects(open.execute({},{}),/permission_revoked/);assert.equal(executions,0);
+ await assert.rejects(write.execute({},{}),/permission_revoked/);assert.equal(approvals,1);
+ consent=true;assert.equal(await open.execute({},{}),'done');assert.equal(executions,1);assert.equal(approvals,2);
+ assert.equal(await open.execute({},{}),'done');assert.equal(approvals,2);
 });

@@ -12,20 +12,25 @@ export function isPermissionChoices(choices){
 }
 export function createConversationalApproval({clock=Date.now,ttlMs=90000}={}){
  let pending=null;
- function live(scope){return pending&&pending.scope===scope&&!pending.signal?.aborted&&clock()<pending.expiresAt;}
+ function detach(){const p=pending;pending=null;if(p)clearTimeout(p.timer);return p;}
+ function finish(value,decision,source){const p=detach();if(!p)return false;p.settle(value,decision,source);return true;}
+ function prune(){if(pending&&(pending.signal?.aborted||clock()>=pending.expiresAt))finish(null,null,pending.signal?.aborted?'cancelled':'expired');}
+ function live(scope){prune();return pending&&pending.scope===scope;}
  return Object.freeze({
   open({id,choices,scope,turn=0,signal,settle}){
+   prune();
    if(!isPermissionChoices(choices)||!scope||signal?.aborted||pending||typeof settle!=='function')return false;
-   pending={id,choices,scope,turn,signal,settle,expiresAt:clock()+ttlMs};return true;
+   const timer=setTimeout(()=>{if(pending?.id===id)finish(null,null,'expired');},ttlMs);timer.unref?.();
+   pending={id,choices,scope,turn,signal,settle,expiresAt:clock()+ttlMs,timer};return true;
   },
   has(scope){return !!live(scope);},
-  close(id){if(pending?.id===id)pending=null;},
-  clear(){pending=null;},
+  close(id){if(pending?.id===id)detach();},
+  clear(){finish(null,null,'cancelled');},
   consume(text,{scope,source,turn=0,id}={}){
    if(!live(scope)||!['local_voice','local_text','live_voice'].includes(source)||id!==undefined&&id!==pending.id)return false;
    if(source==='live_voice'&&turn<=pending.turn)return false;
    const decision=approvalDecision(text);if(decision===null)return false;
-   const p=pending;pending=null;p.settle(p.choices[decision?0:1],decision,source);return true;
+   return finish(pending.choices[decision?0:1],decision,source);
   }
  });
 }
@@ -46,11 +51,23 @@ export async function applyNativeActionSetting({enabled,allowed,config,apply,per
  if(!allowed())return {ok:false,reason:'not_authorized'};
  try{
   apply(enabled);await persist();
-  if(config.allowActions!==enabled)throw Error('setting_not_verified');
+  if(config.allowActions!==enabled||enabled&&!allowed())throw Error('setting_not_verified');
   audit('completed');return {ok:true,enabled,changed:true};
  }catch{
   try{apply(false);await persist();}catch{}
   try{audit('failed_or_uncertain');}catch{}
   return {ok:false,reason:'setting_not_verified'};
  }
+}
+
+// A blocked, not-yet-dispatched operation can resume only after the host has
+// obtained consent to the named setting and verified its real activation.
+// No retry of a dispatched operation; no change to OS or per-tool policy.
+export async function requestNativeActionSetting({allowed,signal,confirm,activate}){
+ if(!allowed()||signal?.aborted)return false;
+ try{
+  if(await confirm()!==true||signal?.aborted||!allowed())return false;
+  const result=await activate();
+  return result?.ok===true&&result.enabled===true&&!signal?.aborted&&allowed();
+ }catch{return false;}
 }

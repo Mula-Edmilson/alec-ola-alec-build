@@ -94,6 +94,8 @@ jobs:
         run: npm ci
       - name: Verify local Live memory consent and real persistence with cloud disabled
         run: node --test upstream/showcase/tauri/sidecar/test/alec-memory-live-local.test.mjs upstream/showcase/tauri/sidecar/test/alec-conversation-learning.test.mjs
+      - name: Verify conversational authorization and pre-dispatch resumption
+        run: node --test upstream/showcase/tauri/sidecar/test/alec-conversational-approval.test.mjs
       - name: Verify shared operational precision
         run: node --test upstream/showcase/tauri/sidecar/test/operational-precision.test.mjs upstream/showcase/tauri/sidecar/test/alec-mission-native.test.mjs upstream/showcase/tauri/sidecar/test/alec-windows-launch.test.mjs upstream/showcase/tauri/sidecar/test/alec-vision-capture.test.mjs upstream/showcase/tauri/sidecar/test/alec-precision-native.test.mjs
       - name: Verify authorized GitHub REST reads against this repository

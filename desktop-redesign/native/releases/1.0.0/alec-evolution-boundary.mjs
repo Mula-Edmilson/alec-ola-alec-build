@@ -158,7 +158,7 @@ export function mediateCognitiveTools({tools,authorized,dispatchEnabled,audit}){
 // Additional audit boundary for the inherited shared registry. The original
 // per-tool trust policy remains authoritative for resource and remote grants.
 const inheritedEffects=new Set(['open','write_file','run_command','act_in_app','window_control']);
-export function mediateInheritedTools({tools,available,actionsAllowed,audit}){
+export function mediateInheritedTools({tools,available,actionsAllowed,audit,requestActions}){
  if(!Array.isArray(tools)||typeof available!=='function'||typeof actionsAllowed!=='function'||typeof audit!=='function')throw Error('trust_inherited_configuration');
  const names=new Set();
  return tools.map(tool=>{
@@ -169,6 +169,10 @@ export function mediateInheritedTools({tools,available,actionsAllowed,audit}){
   return {...tool,async execute(args,ctx){
    const allowed=()=>available(name)===true&&(!inheritedEffects.has(name)||actionsAllowed()===true)&&!ctx?.signal?.aborted;
    const correlation=randomUUID(),record=outcome=>audit({action:'inherited_dispatch',resource:name,correlation,outcome});
+   // Only the known opening adapter gets a pre-dispatch settings request. Its original per-tool checks still execute.
+   if(name==='open'&&available(name)===true&&actionsAllowed()!==true&&!ctx?.signal?.aborted&&typeof requestActions==='function'){
+    await requestActions(name,args,ctx);
+   }
    if(!allowed()){try{record('denied');}catch{}throw Error('permission_revoked');}
    record('started');
    let result;

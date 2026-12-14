@@ -148,7 +148,7 @@ function alecAuditInherited(tools){
   if(process.platform!=='win32')return tools;
   // Never infer Remote authorization from a local flag. Existing inherited
   // adapters continue to enforce their authenticated origin and resource.
-  return mediateInheritedTools({tools,available:()=>!update.installing&&(!alecContext.getStore()||config.alecRemoteEnabled===true),actionsAllowed:()=>!!config.allowActions,audit:event=>alecSecurityJournal().append(event)});
+  return mediateInheritedTools({tools,available:()=>!update.installing&&(!alecContext.getStore()||config.alecRemoteEnabled===true),actionsAllowed:()=>!!config.allowActions,audit:event=>alecSecurityJournal().append(event),requestActions:alecRequestNativeOpeningPermission});
 }
 function alecPanelMission(message,operation){
   return mediatePanelMission({message,local:message.alecLocalPanel===true&&!alecContext.getStore(),
