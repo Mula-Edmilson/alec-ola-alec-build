@@ -1,0 +1,48 @@
+# ALEC Cloud Intelligence — checkpoint de implementação
+
+Branch exclusiva: `alec-100-cognitive-intelligence`.
+Baseline: `990b4fcd6025819c0489618875883643dae43a5f`.
+
+## Recursos e evidência
+
+- Cloudflare D1: `alec-cloud-intelligence`, esquema 1 aplicado via API (12/12 operações).
+- Migração: `migrations/0001_initial.sql` (commit 49a76e1). A base recebeu exclusivamente dados sintéticos temporários para testes, removidos no fim.
+- 7 verificações reais da D1: inserção, rejeição de revisão saltada, pedido duplicado, tombstone, recibos, revogação, limpeza.
+- 4 verificações reais adicionais do SQL de inserção do Worker: ausência de scope, presença de scope, pedido duplicado e limpeza.
+- Código isolado do Worker e cliente: 16/16 verificações controladas de validação, ausência de autorização, desactivação por defeito e ranking coseno; ambiente JS com Response simulado, não runtime Workers.
+- Bateria Node preparada em `test/cloud.test.mjs`: executar `node --test cloud-intelligence/test/cloud.test.mjs`. Ainda não executada neste checkpoint.
+- Nenhum plano pago activado, nenhum Worker exposto, nenhum dispositivo inscrito, nenhuma credencial ou chave de cifragem criada, nenhuma release publicada. Billing read indisponível; não se certifica o plano actual nem custos futuros.
+
+## Componentes
+
+`src/worker.mjs`: API isolada, opt-in, D1 binding DB, ALEC_CLOUD_ENABLED=1 só após aceitação. Bearer de 256 bits gerado no dispositivo, digest SHA-256 na D1, scopes por tipo/operacão, revogação, revisões, idempotência derivada da mutação exacta e recibos. O Worker só valida framing da cifra, não pode verificar o conteúdo AES-GCM.
+
+`src/client.mjs`: AES-256-GCM com IV aleatório e AAD que liga tipo/id/revisão. Origem HTTPS fornecida pelo host, bloqueio de redirects, limites de tempo e tamanho, gates antes/depois de transporte, verificação de recibos. Mantém a mutação cifrada exacta para retry via outbox do host (ainda por ligar). Chaves e tokens devem residir no cofre do host, nunca no modelo, renderer ou repositório. Ranking coseno local de embeddings fornecidos pelo host, sem Vectorize nem IA paga.
+
+O design e os testes não alteram os motores existentes, Normal, Live, memória, missões, Auto-Heal ou Remote. O Worker e o cliente ainda não estão ligados aos mesmos. Não há sincronização activa nem agente cloud a correr.
+
+## Critérios dos dez requisitos
+
+| Requisito | Estado | Evidência e condição pendente |
+|---|---|---|
+| Persistent Cloud Memory | PARCIAL | D1 + API + adaptador cifrado; falta outbox, pairing, deployment privado e teste de restauro real. |
+| Automatic Memory Extraction | PARCIAL | Extracção local existente na baseline; sincronizar apenas candidatos aprovados pela política local, sem texto bruto de conversas. |
+| Semantic Memory Retrieval | PARCIAL | Ranking coseno verificado; falta geração/versão de embeddings, índice persistente e recuperação real em Normal/Live. |
+| Continuous Reflection | PENDENTE | Implementar reflexão e correcção de contradições sobre memória autorizada; preservar proveniência e distinção entre facto/inferência. |
+| Proactive Intelligence | PENDENTE | Implementar sugestões úteis e deduplicadas com limitação e preferências, sem execução externa implícita. |
+| 24/7 Autonomous Cloud Agent | PENDENTE | Implementar scheduler e handlers limitados; não activar Cron até controlo de custos, limites, segurança e testes. |
+| Desktop & Android Sync | PARCIAL | Contrato de revisões/alterações e cliente Node; falta outbox durável, resolução de conflitos, cursores persistentes, Android Keystore, pairing e ensaios em dispositivos. |
+| Cloud Mission Persistence | PARCIAL | Tipo mission no esquema, sem integração; preservar fonte local, não despachar Windows remotamente, validar estado e efeito antes de retomar. |
+| Cloud Auto-Heal | PARCIAL | Tipo heal no esquema, sem integração; só checkpoints aprovados, digest, compatibilidade, testes e rollback; nunca chaves ou artefactos executáveis sem validação. |
+| Cloud Security & Audit | PARCIAL | Gates, scopes, revogação, audit e recibos básicos; faltam integração Trust Kernel e DPAPI/Keystore, recuperação/rotação de chaves, retenção, quotas, testes concorrentes e revisão independente. |
+
+## Condições antes de activar
+
+- Não activar R2, Containers ou Vectorize enquanto não for confirmada a elegibilidade gratuita; a documentação pública de Vectorize é divergente. Verificar Workers Free no dashboard, estabelecer limites e não migrar plano.
+- Implementar revogação, enrolment e rotação de tokens, pairing autenticado e recuperação da chave AES-GCM. Nenhum endpoint administrativo público, nenhuma exposição por defeito.
+- Aplicar política local de retenção e eliminação. Tombstone remove ciphertext actual, não garante remoção imediata de metadados nem backups D1. Implementar expiração física e distinguir propagação de revogação, perda de rede e conflitos.
+- O cloud não detém chave de memória. Agente 24/7 só pode operar sobre metadados autorizados; reflexão de conteúdo exige execução local ou desenho separado de delegação explícita de contexto mínimo, sem prometer acesso a cifra.
+- Proteger contra abuso, testar quotas e limites e usar orçamento gratuito conservador. Não armazenar conversa integral, ficheiros pessoais, segredo ou credencial. Não dar ao Worker autoridade para agir sobre Windows.
+- Manter `ALEC_CLOUD_ENABLED` desactivado e serviço sem exposição até concluir os gates; validar API com D1 real, Node e Android; executar testes de regressão Normal/Live, missões e Auto-Heal. Nenhuma publicação de releases.
+
+Este checkpoint é uma fundação verificável, não certificação das dez capacidades. O trabalho seguinte é integração no host real, execução dos testes, revisão de segurança e activação controlada, sem release.
