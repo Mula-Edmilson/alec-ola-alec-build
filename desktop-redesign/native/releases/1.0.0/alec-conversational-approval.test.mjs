@@ -87,3 +87,32 @@ test('denied preflight never dispatches even if an independent setting changed c
  const [tool]=mediateInheritedTools({tools:[{name:'open',execute:async()=>calls++}],available:()=>true,actionsAllowed:()=>enabled,audit:()=>{},requestActions:async()=>{enabled=true;return false;}});
  await assert.rejects(tool.execute({},{}),/permission_revoked/);assert.equal(calls,0);
 });
+
+test('generated Live write preflight obtains real authorization before dispatch and retains readback',async()=>{
+ const {createLiveCore}=await import('../alec-live-transport.mjs');
+ let enabled=false,consent=false,asks=0,writes=0,disk='',available=true;
+ const schema={safeParse:a=>({success:typeof a?.path==='string'&&(!Object.hasOwn(a,'content')||typeof a.content==='string'),data:a})};
+ const tools=[{name:'write_file',parameters:schema,execute:async a=>{writes++;disk=a.content;return 'written';}},
+ {name:'read_file',parameters:schema,execute:async()=>disk}];
+ const core=createLiveCore({registry:()=>tools,nativePolicy:true,available:()=>available,actionsAllowed:()=>enabled,
+  requestActions:async(n,a)=>{assert.equal(n,'write_file');assert.equal(a.path,'fixture.txt');asks++;if(consent)enabled=true;return consent;}});
+ const ctl=new AbortController(),args={path:'fixture.txt',content:'authorized fixture'};
+ await assert.rejects(core.execute('write_file',{},ctl.signal,'invalid'),/invalid_native_arguments/);assert.equal(asks,0);
+ await assert.rejects(core.execute('write_file',args,ctl.signal,'denied'),/permission_revoked/);assert.equal(writes,0);assert.equal(asks,1);
+ consent=true;const result=await core.execute('write_file',args,ctl.signal,'approved');assert.equal(result.status,'file_verified');assert.equal(writes,1);assert.equal(asks,2);
+ enabled=false;available=false;await assert.rejects(core.execute('write_file',args,ctl.signal,'unavailable'),/tool_unavailable/);assert.equal(asks,2);
+ available=true;ctl.abort();await assert.rejects(core.execute('write_file',args,ctl.signal,'cancelled'),/cancelled/);assert.equal(writes,1);
+});
+test('generated shared registry resumes a validated write with no duplicate confirmation',async()=>{
+ const {createReliableRegistry}=await import('../alec-live-transport.mjs');
+ let enabled=false,consent=false,asks=0,writes=0,disk='';
+ const schema={safeParse:a=>({success:typeof a?.path==='string',data:a})};
+ const tools=[{name:'write_file',parameters:schema,execute:async a=>{writes++;disk=a.content;return 'written';}},
+ {name:'read_file',parameters:schema,execute:async()=>disk}];
+ const registry=createReliableRegistry({registry:()=>tools,allowed:()=>enabled,requestActions:async()=>{asks++;if(consent)enabled=true;return consent;}});
+ const write=registry.tools().find(t=>t.name==='write_file'),args={path:'fixture.txt',content:'fixture'};
+ await assert.rejects(write.execute({},{}),/invalid_native_arguments/);assert.equal(asks,0);
+ await assert.rejects(write.execute(args,{}),/permission_revoked/);assert.equal(writes,0);
+ consent=true;const result=await write.execute(args,{});assert.equal(result.fileVerified,true);assert.equal(writes,1);assert.equal(asks,2);
+ await write.execute({...args,content:'new fixture'},{});assert.equal(asks,2);assert.equal(writes,2);
+});

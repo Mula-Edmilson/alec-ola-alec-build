@@ -422,12 +422,15 @@ transport = replaceOnce(transport, "     result=await context.memory(args.query,
 transport = replaceOnce(transport, 'Consulta alec_core_memory para perguntas pessoais e alec_core_skills quando necessário.', 'Consulta alec_core_memory também para referências a conversas anteriores, decisões, projectos e datas relativas, antes de responder. Distingue ausência de resultados, cobertura limitada e acesso não autorizado; nunca inventes recordações. Consulta alec_core_skills quando necessário.');
 // Preserve structured native write evidence in the shared Normal registry.
 transport = replaceOnce(transport, "  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool))throw Error('permission_revoked');};", "  const ready=()=>{if(signal?.aborted)throw Error('cancelled');if(!available(tool)||(tool==='write_file'&&!allowed()))throw Error('permission_revoked');};");
+transport = replaceOnce(transport, 'export function createReliableRegistry({registry,allowed=', 'export function createReliableRegistry({registry,requestActions,allowed=');
+transport = replaceOnce(transport, "  ready();\n  let result;", "  if(tool==='write_file'&&!allowed()){\n   if(signal?.aborted||!available(tool)||typeof requestActions!=='function')throw Error('permission_revoked');\n   const parsed=t.parameters?.safeParse(args);\n   if(!parsed?.success)throw Error('invalid_native_arguments');\n   if(await requestActions(tool,parsed.data,ctx)!==true||signal?.aborted||!available(tool)||!allowed())throw Error('permission_revoked');\n  }\n  ready();\n  let result;");
 transport = replaceOnce(transport, "   return verified?'Escrita verificada por leitura independente do conteúdo exacto.':'Escrita solicitada; leitura independente não confirmou o conteúdo. '+evidenceNote;", [
  "   return {tool,status:verified?'verified':'effect_unknown',fileVerified:verified,output:verified?",
  "     'Escrita verificada por leitura independente do conteúdo exacto.':",
  "     'Escrita solicitada; leitura independente não confirmou o conteúdo. '+evidenceNote};",
 ].join('\n'));
-transport = replaceOnce(transport, "  if(mode==='action'&&!actionsAllowed())throw Error('native_actions_disabled');", "  if((mode==='action'||name==='write_file')&&!actionsAllowed())throw Error('permission_revoked');");
+transport = replaceOnce(transport, 'export function createLiveCore({registry,available=', 'export function createLiveCore({registry,requestActions,available=');
+transport = replaceOnce(transport, "  if(mode==='action'&&!actionsAllowed())throw Error('native_actions_disabled');", "  if((mode==='action'||name==='write_file')&&!actionsAllowed()){\n   if(name!=='write_file'||!nativePolicy||typeof requestActions!=='function'||!available(name)||signal.aborted)throw Error('permission_revoked');\n   if(await requestActions(name,valid.data,{signal,toolCallId,toolName:name,objectiveManaged})!==true||signal.aborted||!available(name)||!actionsAllowed())throw Error('permission_revoked');\n  }");
 transport = replaceOnce(transport, "if(signal.aborted||!available(name)||(mode==='action'&&!actionsAllowed()))throw Error('permission_revoked');", "if(signal.aborted||!available(name)||((mode==='action'||name==='write_file')&&!actionsAllowed()))throw Error('permission_revoked');");
 transport = replaceOnce(transport, "  if(name==='write_file'){\n   // Independent native readback of the exact locally approved path.", [
  "  if(name==='write_file'){",
@@ -556,6 +559,9 @@ source = replaceOnce(source, "    alecLiveTranscript?.event(event);", "    alecA
 source = replaceOnce(source, "function alecRestoreLocal(reason='stopped'){", "function alecRestoreLocal(reason='stopped'){\n alecApprovalBroker.clear();alecApprovalInput='';alecApprovalCollecting=false;alecApprovalEcho=false;");
 transport = replaceOnce(transport, "emit({type:'input',text:c.inputTranscription.text.slice(0,8000)});", "emit({type:'input',text:c.inputTranscription.text.slice(0,8000),final:c.inputTranscription.finished===true});");
 source = replaceOnce(source, "function alecLiveTyped(text){", "function alecLiveTyped(text){\n if(alecApprovalConsume(text,'local_text'))return true;");
+// The host callback is shared by the outer transport and inner native registry.
+source = replaceOnce(source, 'createLiveCore({registry:alecSharedTools,nativePolicy:true,', 'createLiveCore({registry:alecSharedTools,requestActions:alecRequestNativeActionPermission,nativePolicy:true,');
+source = replaceOnce(source, 'createReliableRegistry({registry:raw,allowed:()=>!!config.allowActions,', 'createReliableRegistry({registry:raw,requestActions:alecRequestNativeActionPermission,allowed:()=>!!config.allowActions,');
 copyFileSync(new URL('./alec-conversational-approval.mjs',import.meta.url),resolve(root,'alec-conversational-approval.mjs'));
 copyFileSync(new URL('./alec-conversational-approval.test.mjs',import.meta.url),resolve(root,'test/alec-conversational-approval.test.mjs'));
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);
