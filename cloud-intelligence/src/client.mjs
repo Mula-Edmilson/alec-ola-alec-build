@@ -4,7 +4,7 @@
 import {webcrypto} from 'node:crypto';
 const crypto=webcrypto;
 const kinds=['memory','mission','heal','reflection','suggestion'];
-const idPattern=/^[A-Za-z0-9_.:-]{1,96}$/u;
+const idPattern=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/u;
 const tokenPattern=/^[a-f0-9]{64}$/u;
 const encoder=new TextEncoder();
 const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -107,7 +107,7 @@ export function createCloudClient({endpoint,enabled=()=>false,authorize=()=>fals
   },
   async read(kind,id){
    identity(kind,id,1);
-   const {record}=await invoke('read',kind,'/v1/records/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id));
+   const {record}=await invoke('read',kind,'/v1/records/'+kind+'/'+id);
    if(!record||record.kind!==kind||record.record_id!==id||![0,1].includes(record.deleted))throw Error('cloud_record_unverified');
    identity(kind,id,record.revision);
    if(record.deleted===1)return {kind,id,revision:record.revision,deleted:true};
