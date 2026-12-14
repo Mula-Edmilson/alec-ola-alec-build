@@ -169,9 +169,12 @@ export function mediateInheritedTools({tools,available,actionsAllowed,audit,requ
   return {...tool,async execute(args,ctx){
    const allowed=()=>available(name)===true&&(!inheritedEffects.has(name)||actionsAllowed()===true)&&!ctx?.signal?.aborted;
    const correlation=randomUUID(),record=outcome=>audit({action:'inherited_dispatch',resource:name,correlation,outcome});
-   // Only the known opening adapter gets a pre-dispatch settings request. Its original per-tool checks still execute.
-   if(name==='open'&&available(name)===true&&actionsAllowed()!==true&&!ctx?.signal?.aborted&&typeof requestActions==='function'){
-    await requestActions(name,args,ctx);
+   // Only existing, classified native action adapters can request the existing
+   // desktop setting. This is before dispatch, never a retry or a per-tool bypass.
+   if(inheritedEffects.has(name)&&available(name)===true&&actionsAllowed()!==true&&!ctx?.signal?.aborted&&typeof requestActions==='function'){
+    let granted=false;
+    try{granted=await requestActions(name,args,ctx)===true;}catch{}
+    if(!granted){try{record('denied');}catch{}throw Error('permission_revoked');}
    }
    if(!allowed()){try{record('denied');}catch{}throw Error('permission_revoked');}
    record('started');

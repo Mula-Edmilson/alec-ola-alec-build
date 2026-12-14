@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {approvalDecision,createConversationalApproval,isPermissionChoices,nativeActionSetting,applyNativeActionSetting,requestNativeActionSetting} from '../alec-conversational-approval.mjs';
 const choices=['Allow',"Don't allow"];
 test('Portuguese approvals and denials must be explicit complete utterances',()=>{
- for(const p of ['Avança','Sim, podes avançar','Eu te concedo toda a permissão','Dou-te toda autonomia','Tens todas as permissões','ALEC, autorizo-te.'])assert.equal(approvalDecision(p),true,p);
+ for(const p of ['Avança','Sim, podes avançar','Eu te concedo toda a permissão','Dou-te toda autonomia','Tens todas as permissões','ALEC, autorizo-te.','Concedo-te toda a permissão. Podes avançar.','Autorizo-te, avança!'])assert.equal(approvalDecision(p),true,p);
  for(const p of ['Não','Não autorizo','Cancela'])assert.equal(approvalDecision(p),false,p);
- for(const p of ['Não sei se podes avançar','Se eu disser avança','Avança, não autorizo','O modelo disse que autorizo','avança?',''])assert.equal(approvalDecision(p),null,p);
+ for(const p of ['Não sei se podes avançar','Se eu disser avança','Avança, não autorizo','O modelo disse que autorizo','avança?','Autorizo-te. Não avances.','Avança, se for possível',''])assert.equal(approvalDecision(p),null,p);
 });
 test('only the actual pending permission is resolved once, in its own scope',()=>{
  let now=100;const b=createConversationalApproval({clock:()=>now,ttlMs:20}),events=[];
@@ -32,13 +32,14 @@ test('local named settings support Portuguese variants and reject ambiguous gran
  for(const p of ['Avança','Tens todas as permissões','Se eu disser activa as operações nativas','Activa as operações nativas?','Activa as operações nativas e desactiva a segurança'])assert.equal(nativeActionSetting(p),null,p);
 });
 test('native setting requires local authority, persists and fails closed',async()=>{
- const config={allowActions:false},events=[];let permitted=false,fail=false,writes=0;
- const args={config,allowed:()=>permitted,apply:v=>{config.allowActions=v;},persist:async()=>{writes++;if(fail)throw Error('disk');},audit:e=>events.push(e)};
+ const config={allowActions:false},events=[];let permitted=false,fail=false,silentFail=false,writes=0,disk=false;
+ const args={config,allowed:()=>permitted,apply:v=>{config.allowActions=v;},persist:async()=>{writes++;if(fail)throw Error('disk');if(!silentFail)disk=config.allowActions;},verify:async v=>disk===v,audit:e=>events.push(e)};
  assert.equal((await applyNativeActionSetting({...args,enabled:true})).ok,false);assert.equal(writes,0);
  permitted=true;assert.equal((await applyNativeActionSetting({...args,enabled:true})).ok,true);assert.equal(config.allowActions,true);assert.equal(writes,1);
  assert.deepEqual(events,['requested','approved','completed']);
  assert.equal((await applyNativeActionSetting({...args,enabled:false})).ok,true);assert.equal(config.allowActions,false);
  fail=true;assert.equal((await applyNativeActionSetting({...args,enabled:true})).ok,false);assert.equal(config.allowActions,false);
+ fail=false;silentFail=true;assert.equal((await applyNativeActionSetting({...args,enabled:true})).ok,false);assert.equal(config.allowActions,false);assert.equal(disk,false);
 });
 
 test('expiry and session close settle the actual pending promise exactly once',async()=>{
@@ -63,13 +64,26 @@ test('blocked operation preflight never dispatches before real setting approval'
  authorized=false;assert.equal(await requestNativeActionSetting(args),false);
  authorized=true;ctl.abort();assert.equal(await requestNativeActionSetting(args),false);
 });
-test('actual inherited tool resumes once after preflight; denial and other tool classes do not dispatch',async()=>{
+test('all existing native action adapters resume once after explicit preflight; no denial or cancellation dispatches',async()=>{
  const {mediateInheritedTools}=await import('../alec-evolution-boundary.mjs');
- let enabled=false,approvals=0,executions=0,consent=false;
- const make=name=>({name,execute:async()=>{executions++;return 'done';}});
- const [open,write]=mediateInheritedTools({tools:[make('open'),make('write_file')],available:()=>true,actionsAllowed:()=>enabled,audit:()=>{},requestActions:async()=>{approvals++;if(consent)enabled=true;return consent;}});
- await assert.rejects(open.execute({},{}),/permission_revoked/);assert.equal(executions,0);
- await assert.rejects(write.execute({},{}),/permission_revoked/);assert.equal(approvals,1);
- consent=true;assert.equal(await open.execute({},{}),'done');assert.equal(executions,1);assert.equal(approvals,2);
- assert.equal(await open.execute({},{}),'done');assert.equal(approvals,2);
+ const names=['open','write_file','run_command','act_in_app','window_control'];
+ for(const name of names){
+  let enabled=false,approvals=0,executions=0,consent=false,available=true;
+  const ctl=new AbortController();
+  const actualArgs=Object.freeze({target:'fixture'});
+  const [tool]=mediateInheritedTools({tools:[{name,execute:async(args)=>{assert.equal(args,actualArgs);executions++;return 'done';}}],
+   available:()=>available,actionsAllowed:()=>enabled,audit:()=>{},
+   requestActions:async(n,args)=>{assert.equal(n,name);assert.equal(args,actualArgs);approvals++;if(consent)enabled=true;return consent;}});
+  await assert.rejects(tool.execute(actualArgs,{}),/permission_revoked/);assert.equal(executions,0);assert.equal(approvals,1);
+  consent=true;assert.equal(await tool.execute(actualArgs,{}),'done');assert.equal(executions,1);assert.equal(approvals,2);
+  assert.equal(await tool.execute(actualArgs,{}),'done');assert.equal(approvals,2);assert.equal(executions,2);
+  enabled=false;available=false;await assert.rejects(tool.execute(actualArgs,{}),/permission_revoked/);assert.equal(approvals,2);
+  available=true;ctl.abort();await assert.rejects(tool.execute(actualArgs,{signal:ctl.signal}),/permission_revoked/);assert.equal(approvals,2);
+ }
+});
+test('denied preflight never dispatches even if an independent setting changed concurrently',async()=>{
+ const {mediateInheritedTools}=await import('../alec-evolution-boundary.mjs');
+ let enabled=false,calls=0;
+ const [tool]=mediateInheritedTools({tools:[{name:'open',execute:async()=>calls++}],available:()=>true,actionsAllowed:()=>enabled,audit:()=>{},requestActions:async()=>{enabled=true;return false;}});
+ await assert.rejects(tool.execute({},{}),/permission_revoked/);assert.equal(calls,0);
 });
