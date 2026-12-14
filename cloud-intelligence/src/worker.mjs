@@ -2,7 +2,7 @@
 // No public deployment until a separate host security review and device enrolment.
 // Cloud records contain only client-encrypted envelopes; cloud responses are data.
 const kinds = ['memory','mission','heal','reflection','suggestion'];
-const idPattern = /^[A-Za-z0-9_.:-]{1,96}$/u;
+const idPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/u;
 const tokenPattern = /^[a-f0-9]{64}$/u;
 const reply = (status, body) => new Response(JSON.stringify(body), {
   status, headers: {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}
@@ -79,14 +79,18 @@ async function mutate(request,db,auth) {
   await audit(db,auth,'record_write_attempt','allowed',requestId);
   if(!await stillAuthorized(db,auth))return error(403,'revoked');
   let observed=await receipt(db,auth,requestId);
-  if(observed)return reply(200,{receipt:observed,replayed:true});
+  if(observed){
+    if(!await stillAuthorized(db,auth))return error(403,'revoked');
+    await audit(db,auth,'record_write_replay','allowed',requestId);
+    return reply(200,{receipt:observed,replayed:true});
+  }
   if(value.expiresAt!==null&&value.expiresAt<=now())return error(400,'expired_record');
   const timestamp=now(), next=value.baseRevision+1, deleted=value.deleted?1:0;
   try {
     if(value.baseRevision===0){
-      await first(db,'INSERT INTO cloud_records(kind,record_id,revision,ciphertext,deleted,updated_at,expires_at,device_id,request_id) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(kind,record_id) DO NOTHING RETURNING revision',value.kind,value.id,next,value.ciphertext,deleted,timestamp,value.expiresAt,auth.id,requestId);
+      await first(db,'INSERT INTO cloud_records(kind,record_id,revision,ciphertext,deleted,updated_at,expires_at,device_id,request_id) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM cloud_devices d,json_each(d.scopes) s WHERE d.device_id=? AND d.token_digest=? AND d.revoked_at IS NULL AND s.value=?) ON CONFLICT(kind,record_id) DO NOTHING RETURNING revision',value.kind,value.id,next,value.ciphertext,deleted,timestamp,value.expiresAt,auth.id,requestId,auth.id,auth.digest,value.kind+':write');
     } else {
-      await first(db,'UPDATE cloud_records SET revision=?,ciphertext=?,deleted=?,updated_at=?,expires_at=?,device_id=?,request_id=? WHERE kind=? AND record_id=? AND revision=? AND deleted=0 RETURNING revision',next,value.ciphertext,deleted,timestamp,value.expiresAt,auth.id,requestId,value.kind,value.id,value.baseRevision);
+      await first(db,'UPDATE cloud_records SET revision=?,ciphertext=?,deleted=?,updated_at=?,expires_at=?,device_id=?,request_id=? WHERE kind=? AND record_id=? AND revision=? AND deleted=0 AND EXISTS (SELECT 1 FROM cloud_devices d,json_each(d.scopes) s WHERE d.device_id=? AND d.token_digest=? AND d.revoked_at IS NULL AND s.value=?) RETURNING revision',next,value.ciphertext,deleted,timestamp,value.expiresAt,auth.id,requestId,value.kind,value.id,value.baseRevision,auth.id,auth.digest,value.kind+':write');
     }
   } catch {
     observed=await receipt(db,auth,requestId);
