@@ -6,7 +6,7 @@ import path from 'node:path';
 import {createMemory} from '../alec-adaptive-memory.mjs';
 import {createLiveContext,createLiveTranscript,createDirectLiveActions} from '../alec-live-transport.mjs';
 import {recallSavedConversations,normalConversationContext} from '../alec-conversation-store.mjs';
-import {saveExplicitConversationMemory} from '../alec-conversation-learning.mjs';
+import {captureConversationMemory,saveExplicitConversationMemory} from '../alec-conversation-learning.mjs';
 
 test('direct Live exposes explicit local save, takes actual transcript and refuses model-supplied memory text',async()=>{
  const {createDirectLiveActions,createLiveTranscript}=await import('../alec-live-transport.mjs');
@@ -81,5 +81,48 @@ test('actual generated Live recall uses scoped consent with cloud off and actual
    assert.equal(runtime.alecLiveSaveMemory('Prefiro interfaces claras',()=>authorized,signal).saved,false);
    assert.equal(store.snapshot().cloud,false);
   }finally{actions.close();}
+ }finally{fs.rmSync(directory,{recursive:true,force:true});}
+});
+
+test('generated host learns ordinary Normal and Live user input before any model response, on real disk',()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'alec-auto-input-'));
+ try{
+  const file=path.join(directory,'memory.json');let store=createMemory(file);
+  const generated=fs.readFileSync(new URL('../sidekick.mjs',import.meta.url),'utf8');
+  const start=generated.indexOf('function alecLearnConversation('),end=generated.indexOf('function alecConversationCloudAllowed()',start);
+  assert.ok(start>=0&&end>start);
+  const config={alecUnifiedMemory:true};let remote=false;
+  const learn=new Function('config','alecContext','update','alecUnifiedTask','alecMemory','captureConversationMemory','panel',generated.slice(start,end)+'\nreturn alecLearnConversation;')(config,{getStore:()=>remote},{installing:false},null,()=>store,captureConversationMemory,()=>{});
+  // Execute the precise generated Normal input hook (not the explicit tool).
+  const hook=generated.split('\n').find(x=>x.includes('if(alecMemoryQuery&&!image&&!note&&!retrying&&!alecUnifiedTask)alecLearnConversation'));
+  assert.ok(hook);
+  const normal=new Function('alecMemoryQuery','image','note','retrying','alecUnifiedTask','byVoice','alecLearnConversation',hook);
+  normal('Trabalho como designer gráfico. Adoro jazz.',null,'',false,null,false,learn);
+  assert.equal(store.snapshot().entries.length,2);
+  assert.ok(generated.includes('createLiveTranscript({commit:alecLiveRecord,learn:(text,source)=>alecLearnConversation'));
+  const tr=createLiveTranscript({learn:(text,source)=>learn([{role:'user',content:text}],source)});
+  tr.event({type:'input',text:'Uso um Dell'});
+  assert.equal(store.snapshot().entries.length,2);
+  tr.event({type:'input',text:' Latitude 5420.',final:true});
+  store=createMemory(file);
+  assert.equal(store.snapshot().entries.length,3);
+  assert.equal(store.snapshot().entries.at(-1).provenance.source,'conversation_voice');
+  tr.event({type:'reconnecting'}); // No assistant reply was required.
+  tr.typed('A minha cor favorita é azul.');
+  store=createMemory(file);
+  assert.equal(store.snapshot().entries.length,4);
+  assert.equal(store.snapshot().entries.at(-1).provenance.source,'conversation_typed');
+  tr.event({type:'input',text:'Adoro chá'});tr.event({type:'interrupt'});
+  assert.equal(store.snapshot().entries.length,4);
+  tr.event({type:'input',text:'Sou fã de cinema.'});tr.event({type:'turn_complete'});
+  assert.equal(store.snapshot().entries.length,5);
+  tr.event({type:'input',text:'Adoro música.',final:true});tr.event({type:'turn_complete'});
+  assert.equal(store.snapshot().entries.length,6);
+  config.alecUnifiedMemory=false;tr.typed('Adoro viagens.');assert.equal(store.snapshot().entries.length,6);
+  config.alecUnifiedMemory=true;remote=true;tr.typed('Adoro fotografia.');assert.equal(store.snapshot().entries.length,6);
+  remote=false;
+  assert.ok(store.snapshot().entries.every(e=>e.status==='approved'));
+  assert.equal(store.snapshot().cloud,false);
+  assert.match(store.context('Latitude',{provider:'local'}),/Latitude 5420/);
  }finally{fs.rmSync(directory,{recursive:true,force:true});}
 });

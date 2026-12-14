@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {conversationMemoryCandidate as candidate,captureConversationMemory as capture,explicitConversationCandidate,saveExplicitConversationMemory} from './alec-conversation-learning.mjs';
+import {conversationMemoryCandidate as candidate,conversationMemoryCandidates,captureConversationMemory as capture,explicitConversationCandidate,saveExplicitConversationMemory} from './alec-conversation-learning.mjs';
 const memory=()=>{const entries=[];return {snapshot:()=>({entries}),propose(category,text,source){entries.push({category,text,source,status:'pending'});return {entries};}};};
 const user=content=>({role:'user',content});
 test('recognizes direct durable declarations without a memorize command',()=>{assert.deepEqual(candidate('ALEC, Prefiro interfaces claras.'),{category:'preference',text:'Prefiro interfaces claras'});assert.equal(candidate('O meu projecto Resolve usa mapas').category,'project');assert.equal(candidate('Não gosto de fundos escuros').category,'preference');});
@@ -35,4 +35,11 @@ test('persistent automatic learning accepts natural statements in both channels,
  assert.equal(capture({...args,source:'conversation_typed',messages:[user('Prefiro a senha azul'),user('Talvez prefiro chá')]}),0);
  assert.equal(capture({...args,allowed:()=>false,source:'conversation_voice',messages:[user('Prefiro mapas')]}),0);
  assert.equal(entries.length,2);
+});
+
+test('natural speech extracts multiple durable facts without a memorize phrase',()=>{
+ const values=conversationMemoryCandidates('Olá, Alec! Eu adoro jazz. Trabalho como designer gráfico. Uso um Dell Latitude. A minha cor favorita é azul.');
+ assert.deepEqual(values.map(x=>x.category),['preference','identity','note','preference']);
+ assert.deepEqual(conversationMemoryCandidates('Sabes, eu gosto de café, e prefiro interfaces claras.').map(x=>x.text),['gosto de café','prefiro interfaces claras']);
+ for(const text of ['Traduz: adoro café','Imagina que sou médico','Se eu fosse músico, gosto de jazz','Adoro café?','Gosto de café hoje','A minha senha é azul. Adoro jazz','Ele disse que adoro jazz.','A minha cor favorita é azul?'])assert.deepEqual(conversationMemoryCandidates(text),[],text);
 });

@@ -248,8 +248,8 @@ function alecCognitiveProfile(){
 }
 function alecLearnConversation(messages,source){
   const allowed=()=> (config.alecUnifiedMemory===true||(config.alecUnifiedMemory===undefined&&config.alecConversationLearning===true))&&!alecContext.getStore()&&!update.installing&&!alecUnifiedTask;
-  if(!allowed())return;
-  try{captureConversationMemory({messages,source,allowed,store:alecMemory(),automatic:config.alecUnifiedMemory===true});}catch{}
+  if(!allowed())return 0;
+  try{const count=captureConversationMemory({messages,source,allowed,store:alecMemory(),automatic:config.alecUnifiedMemory===true});if(count>0)panel();return count;}catch{return 0;}
 }
 function alecConversationCloudAllowed(){
   if(alecContext.getStore()||update.installing)return false;
