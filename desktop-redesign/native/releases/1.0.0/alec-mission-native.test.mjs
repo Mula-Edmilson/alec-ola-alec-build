@@ -21,6 +21,7 @@ import { localAutoHealStatus, adaptNormalToolResults } from '../alec-unified-int
 import { createMissionEngine } from '../alec-mission-engine.mjs';
 import { createScopedApproval, mediateCognitiveTools } from '../alec-evolution-boundary.mjs';
 import { createSecurityJournal } from '../alec-security-journal.mjs';
+import { createAdministrativeExecutor } from '../alec-administrative-executor.mjs';
 import { createTrust } from '../alec-trust.mjs';
 import { compileTransform } from '../alec-transform-runtime.mjs';
 import { createPersistentCognitiveProfile } from '../alec-cognitive-profile.mjs';
@@ -58,7 +59,7 @@ test('same mission verifies a real local file through the Normal and Live native
     const fixture=(input,expected)=>({input:JSON.stringify([{name:input}]),expected:JSON.stringify([{name:expected}])});
     const contractsFile=path.join(root,'transform-contracts.json');
     await writeFile(contractsFile,JSON.stringify({version:1,contracts:[{id:'clean',training:[fixture(' Ana ','ANA'),fixture(' b ','B')],gate:[fixture(' c ','C'),fixture('d ','D')],trial:[fixture(' é ','É'),fixture(' f ','F')]}]}));
-    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createSecurityJournal, createInstalledSandbox, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox, sandboxReference, alecTrust, alecLocalOrigin, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, isBuildOwnedJavaScript, transformMaintenanceEnabled, createTransformMaintenance, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
+    const expose = vm.runInThisContext('(scope) => { const { process, alecContext, config, update, alecPath, CONFIG_PATH, z, createSecurityJournal, createAdministrativeExecutor, createInstalledSandbox, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox, sandboxReference, alecTrust, alecLocalOrigin, createPersistentCognitiveProfile, alecMemory, createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, createTransformSkills, readTransformContracts, createJavaScriptRepair, provisionJavaScriptContracts, readMissionHealth, readCognitiveHealth, readSkillHealth, isBuildOwnedJavaScript, transformMaintenanceEnabled, createTransformMaintenance, logLine, observeManualFocus, operationEvidence, alecSharedTools, panel, panelNote, alecExtensionPermission, localIntent, localIntentMessage, runLocalIntent } = scope; ' +
       generated.slice(begin, end) + '\nreturn { alecCognitiveToolList, alecMissions, alecMissionSkills, alecPlanDocumentSummary, alecCognitiveProfile }; }');
     const reservedConfirmations=[],missionDiagnostics=[];
     let denyReserved=false;
@@ -67,7 +68,7 @@ test('same mission verifies a real local file through the Normal and Live native
       // Explicit controlled isolation adapter in the extracted registry test only.
       // Actual OS isolation is independently required by the standard-user workflow.
       createInstalledSandbox:()=>({check:()=>true,sandbox:{async verify(source,inputs){const p=compileTransform(source);return {digest:p.digest,outputs:inputs.map(i=>p.run(i))};},async verifyCode(source,inputs){return {digest:createHash('sha256').update(source).digest('hex'),outputs:inputs.map(input=>({ok:true,value:new vm.Script('JSON.stringify(('+source+')(JSON.parse('+JSON.stringify(input)+')))').runInNewContext(Object.create(null),{timeout:100,contextCodeGeneration:{strings:false,wasm:false}})}))};}}}),
-      createSecurityJournal, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox:()=>{throw Error('not used in controlled registry test');}, sandboxReference:null,
+      createSecurityJournal, createAdministrativeExecutor, createScopedApproval, mediateCognitiveTools, createWindowsTransformSandbox:()=>{throw Error('not used in controlled registry test');}, sandboxReference:null,
       alecTrust:createTrust(),alecLocalOrigin:{kind:'desktop',id:'local',verified:true},
       createPersistentCognitiveProfile, alecMemory:()=>({snapshot:()=>({cloud:true,entries:[]})}),
       createMissionEngine, createMissionOperations, createMissionSkills, createIntentContext, createDemonstrationRecorder, createApplicationCatalog, createCapabilityGaps, observeManualFocus, operationEvidence, localIntent, localIntentMessage, runLocalIntent,
@@ -102,6 +103,17 @@ test('same mission verifies a real local file through the Normal and Live native
     const core = createLiveCore({ registry: wrapped.tools, nativePolicy: true, schema: t => z.toJSONSchema(t.parameters) });
     const live = createDirectLiveActions({ core, authorize: () => true });
     try {
+      // Exercise the real administrative status path through both generated
+      // registries, not a stub; maintenance effects are tested separately.
+      const admin=wrapped.tools().find(t=>t.name==='alec_administrative_operation');
+      assert.ok(admin);
+      const adminNormal=await admin.execute({action:'status'},{signal:new AbortController().signal,toolCallId:'normal-admin-status'});
+      assert.equal(adminNormal.status,'observed');
+      assert.ok(['administrator','standard'].includes(adminNormal.effectiveToken));
+      const adminLive=await live.call({id:'live-admin-status',name:'alec_administrative_operation',args:{action:'status'}});
+      assert.equal(adminLive.status,'native_result');
+      assert.deepEqual(JSON.parse(adminLive.result.output),adminNormal);
+      live.beginObjective();
       const forge=wrapped.tools().find(t=>t.name==='alec_transform_skill');
       assert.ok(forge);
       const startupStatus=await forge.execute({action:'status'},{...ctx,toolCallId:'startup-autoheal-status'});
