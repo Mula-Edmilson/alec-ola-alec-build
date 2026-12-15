@@ -1,3 +1,4 @@
+import {runScheduledAgent} from './scheduled-agent.mjs';
 // ALEC Cloud Intelligence: isolated, opt-in, single-workspace API.
 // No public deployment until a separate host security review and device enrolment.
 // Cloud records contain only client-encrypted envelopes; cloud responses are data.
@@ -122,6 +123,9 @@ async function changes(db,auth,url) {
   return reply(200,{changes:items,nextCursor:items.at(-1)?.seq??cursor,hasMore:items.length===100});
 }
 export default {
+  async scheduled(_controller,env) {
+    await runScheduledAgent(env);
+  },
   async fetch(request,env) {
     if(env.ALEC_CLOUD_ENABLED!=='1'||!env.DB)return error(503,'disabled');
     try {
