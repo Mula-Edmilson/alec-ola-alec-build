@@ -23,3 +23,19 @@ CI passed for [regressions](https://github.com/Mula-Edmilson/alec-ola-alec-build
 ## Consolidated continuation — baseline 3593a14
 
 All three baseline workflows passed. See [comparative inventory and one-campaign physical acceptance plan](../ISSUE-9-ACCEPTANCE.md). The 1.0 overlay adds a fixed category-only Live announcement on the same socket, revokes previous tool authority, suppresses announcement-interval input transcription, and uses the transcript's accumulated user text instead of blindly concatenating provider chunks in the sidecar. Added controlled tests; new CI and physical before/after metrics remain pending. No claim of acoustic acceptance. No merge/release.
+
+
+## Issue #9 — evidência de engenharia consolidada (15-12-2026)
+
+Revisão de código testada: `db2e179479caa47aacadd4768a5651744afd7179`. [Regressões](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49640841420), [integração](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49640841428), [Cloud](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49640841265) e [candidato Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49640841292): success. Reutilizar o candidato existente; não voltar a compilar sem alteração funcional ou falha demonstrada.
+
+| Critério da Issue #9 | Evidência confirmada | Estado de aceitação |
+| --- | --- | --- |
+| Monitor CPU/RAM, limites, processos, cooldown, silêncio | 40 testes Node e 3 testes Rust no workflow dedicado; zero falhas. Inclui consulta Windows de processos, revogação, silêncio manual e heurística de aplicações de reunião. | CI aprovada; voz e Orb sob pressão real, overhead isolado do monitor e reuniões no dispositivo por verificar. |
+| Conversação Normal/Live | Testes de IDs finais, telemetria, endpoint adaptativo, transcrição cumulativa, revogação do objectivo durante alerta; 40 testes nativos de sessão de voz aprovados no candidato. | CI aprovada; não prova transcrição acústica, fala sobreposta, ausência de feedback ou latência antes/depois. |
+| Echo, Lite, EVO e Sigma | Inventário de fontes fixadas, licenças e equivalentes em [ISSUE-9-ACCEPTANCE.md](../ISSUE-9-ACCEPTANCE.md). Regressão Sigma e DPAPI no runner com credencial sintética. | Auditoria documental concluída; índice Sigma populado e efeitos reais no Desktop por verificar. |
+| Desempenho | 10 amostras por versão no runner: CPU média 0% reportada em ambas; memória privada média 341,51 → 345,28 MiB (+3,77 MiB); pico 362,48 → 366,19 MiB; working set médio 634,41 → 634,34 MiB. | Comparação ociosa do runtime completo, não medição isolada do monitor nem do Latitude sob carga. Zero CPU é o valor reportado, não ausência comprovada de consumo. |
+
+[Artefacto interno x64 existente](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49640841292/artifacts/16930905161), expira 2027-01-14 20:58 UTC. Instalador `ALEC-Desktop-1.0.0-INTERNAL-x64-setup.exe`, 100976732 bytes, SHA-256 `1e1caa1e3b2657b679171095df57c4a387f235e3ea5be63451d8f6d78b3795ca`. Artefacto de CI, não release nem assinatura final. O job visual-review foi omitido pelo workflow; o job build executou a verificação da geometria do painel com Edge e publicou screenshots. Não equiparar testes sintéticos ao ensaio físico.
+
+**Estado:** implementação e CI disponíveis; Issue #9 continua aberta. Falta uma campanha física única Normal/Live, com baseline e candidato existentes, conforme o protocolo indicado. Não há resultados acústicos comparáveis do Latitude nesta revisão. Não reduzir os critérios originais nem encerrar a issue por aprovação de CI. O commit de documentação que regista esta evidência não altera os bytes do candidato.
