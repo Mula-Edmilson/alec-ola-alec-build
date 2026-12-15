@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createProactive,settings,cpuPercent,sampleSystem,diagnosticTimeout,diagnosticFailure,diagnosticScript,queryWindows} from './alec-proactive.mjs';
+import {createProactive,settings,cpuPercent,sampleSystem,diagnosticTimeout,diagnosticFailure,diagnosticScript,queryWindows,rankPressureProcesses,samplePressureProcesses,pressureSetting,PRESSURE_PROCESS_SCRIPT} from './alec-proactive.mjs';
 const q={cpu:95,ram:93,totalMiB:8192,freeMiB:500,diskFreeGiB:20,battery:12,ac:false,app:'Code',clipSeq:1,clipType:'text',processes:[],partial:false};
 test('default disabled, manual read-only sample and no clipboard without consent',async()=>{let calls=0;const e=createProactive({sample:async(s,o)=>{calls++;assert.equal(s.clipboard,false);assert.equal(s.foreground,false);assert.equal(o.details,true);return q;}});assert.equal(await e.tick(),false);assert.equal(calls,0);assert.equal(await e.tick(true),true);assert.equal(calls,1);assert.equal(e.snapshot().alerts.length,0);assert.equal(Object.hasOwn(e.snapshot().latest,'clipSeq'),false);});
 test('pressure duration, global and per-kind cooldown, no repeated alerts',async()=>{
- let t=0,notes=[];const e=createProactive({now:()=>t,pressureClock:()=>t,pressureSample:async()=>q,notify:x=>notes.push(x)});
+ let t=0,notes=[];const e=createProactive({now:()=>t,pressureClock:()=>t,pressureSample:async()=>q,processSample:async()=>[],notify:x=>notes.push(x)});
  e.configure({enabled:true,system:true,alerts:true});
  for(t=0;t<=20000;t+=5000){await e.tickPressure();assert.equal(notes.length,t<20000?0:1);}
  for(;t<=140000;t+=5000)await e.tickPressure();
@@ -145,4 +145,42 @@ test('Disabled Connections sweeps once per minute, revokes immediately on disabl
   e.configure({social:true});await e.tick();assert.deepEqual(await readdir(dir),['enabled']);
   e.configure({social:false});await e.tick();assert.deepEqual(await readdir(dir),[]);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('event-only attribution, ranked metrics, generic spoken text and cooldown',async()=>{
+ let t=0,calls=0,notes=[];
+ const e=createProactive({now:()=>t,pressureClock:()=>t,pressureSample:async()=>({cpu:95,ram:70}),processSample:async()=>{calls++;return [{name:'Code',cpuPct:25,ramMiB:100},{name:'Browser',cpuPct:5,ramMiB:500}]},notify:(...a)=>notes.push(a)});
+ e.configure({enabled:true,alerts:true,systemVoice:true});
+ for(t=0;t<20000;t+=5000)await e.tickPressure();
+ assert.equal(calls,0);await e.tickPressure();assert.equal(calls,1);assert.equal(notes.length,1);
+ assert.match(notes[0][0],/Code \(25% CPU\)/);assert.equal(notes[0][1].voice,true);assert.ok(!notes[0][1].voiceText.includes('Code'));
+ for(t+=5000;t<100000;t+=5000)await e.tickPressure();
+ assert.equal(calls,1);
+});
+test('manual quiet keeps an alert in panel but never notifies; adjustable timing',async()=>{
+ let t=0,notes=[];
+ const e=createProactive({now:()=>t,pressureClock:()=>t,pressureSample:async()=>({cpu:70,ram:81}),processSample:async()=>[{name:'Code',ramMiB:300}],notify:x=>notes.push(x)});
+ e.configure({enabled:true,alerts:true,quiet:true,ramThreshold:80,ramSeconds:10});
+ for(t=0;t<=10000;t+=5000)await e.tickPressure();
+ assert.equal(notes.length,0);assert.equal(e.snapshot().alerts.length,1);assert.match(e.snapshot().alerts[0].text,/RAM acima de 80%/);
+ assert.equal(settings({ramThreshold:'80',cpuSeconds:1}).ramThreshold,85);assert.equal(settings({cpuSeconds:1}).cpuSeconds,20);
+ assert.equal(pressureSetting('ramThreshold',80),true);assert.equal(pressureSetting('quiet',1),false);
+});
+test('revocation during process attribution discards output',async()=>{
+ let t=0,resolve,notes=[];
+ const e=createProactive({now:()=>t,pressureClock:()=>t,pressureSample:async()=>({cpu:99,ram:0}),processSample:()=>new Promise(r=>resolve=r),notify:x=>notes.push(x)});
+ e.configure({enabled:true,alerts:true,cpuSeconds:5});
+ await e.tickPressure();t=5000;const pending=e.tickPressure();await Promise.resolve();await Promise.resolve();
+ assert.equal(typeof resolve,'function');e.configure({enabled:false});resolve([{name:'Code',cpuPct:30}]);assert.equal(await pending,false);assert.deepEqual(notes,[]);assert.deepEqual(e.snapshot().alerts,[]);
+});
+test('attribution validates metrics and names and never claims missing CPU data',async()=>{
+ const rows=[{name:'Browser',cpuPct:null,ramMiB:800},{name:'Code',cpuPct:20,ramMiB:50},{name:'code',cpuPct:30,ramMiB:55},{name:'bad/path',cpuPct:100,ramMiB:9999},{name:'Invalid',cpuPct:101,ramMiB:-1}];
+ assert.deepEqual(rankPressureProcesses(rows,'cpu'),[{name:'code',value:30}]);
+ assert.deepEqual(rankPressureProcesses(rows,'ram'),[{name:'Browser',value:800},{name:'code',value:55}]);
+ let calls=0;assert.deepEqual(await samplePressureProcesses({platform:'linux',query:()=>{calls++;}}),[]);assert.equal(calls,0);
+ assert.deepEqual(await samplePressureProcesses({platform:'win32',query:async(script,opts)=>{assert.equal(script,PRESSURE_PROCESS_SCRIPT);assert.equal(opts.details,false);return {processes:rows};}}),rows);
+});
+test('real event attribution provider returns bounded process data on Windows',{skip:process.platform!=='win32'},async()=>{
+ const rows=await samplePressureProcesses();assert.ok(Array.isArray(rows));assert.ok(rows.length<=10);
+ assert.ok(rankPressureProcesses(rows,'ram').length>0);
 });

@@ -13,8 +13,15 @@ const run=promisify(execFile);
 // The default diagnostic path no longer compiles C#.
 export const diagnosticTimeout=details=>details?25000:10000;
 export const diagnosticFailure=e=>e?.killed===true?'timeout':e instanceof SyntaxError?'invalid_json':'provider_error';
-export const DEFAULT_SETTINGS=Object.freeze({enabled:false,system:true,foreground:false,clipboard:false,alerts:false,social:false,socialVoice:false,socialHistory:false});
-export function settings(v){return Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([k,d])=>[k,typeof v?.[k]==='boolean'?v[k]:d]));}
+export const DEFAULT_SETTINGS=Object.freeze({enabled:false,system:true,foreground:false,clipboard:false,alerts:false,social:false,socialVoice:false,socialHistory:false,systemVoice:false,quiet:false});
+const PRESSURE_DEFAULTS=Object.freeze({cpuThreshold:90,ramThreshold:85,cpuSeconds:20,ramSeconds:30});
+const validPressure=(key,v)=>Number.isInteger(v)&&(key.endsWith('Threshold')?v>=1&&v<100:v>=5&&v<=3600);
+export function settings(v){
+ return {...Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([k,d])=>[k,typeof v?.[k]==='boolean'?v[k]:d])),
+ ...Object.fromEntries(Object.entries(PRESSURE_DEFAULTS).map(([k,d])=>[k,validPressure(k,v?.[k])?v[k]:d]))};
+}
+export function pressureSetting(key,value){return Object.hasOwn(PRESSURE_DEFAULTS,key)&&validPressure(key,value);}
+function policyFromSettings(s){return {cpu:{threshold:s.cpuThreshold,durationMs:s.cpuSeconds*1000},ram:{threshold:s.ramThreshold,durationMs:s.ramSeconds*1000}};}
 const pct=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100?Math.round(n):null;
 const name=v=>typeof v==='string'&&/^[\p{L}\p{N}_. ()-]{1,80}$/u.test(v)?v:null;
 const num=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0?n:null;
@@ -134,15 +141,70 @@ export function createPressureTracker(options={}){
  }
  return {observe,reset};
 }
-export function createProactive({sample=sampleSystem,pressureSample=samplePressure,pressureClock=()=>performance.now(),pressurePolicy,now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{}}={}){
+// Event-triggered, bounded, local process attribution; no titles, paths or command lines.
+export const PRESSURE_PROCESS_SCRIPT=String.raw`
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
+function Read-ProcessSample {
+ $result=@{}
+ foreach($p in (Get-Process)) {
+  if($p.Id -eq 0 -or $p.Id -eq $PID){continue}
+  try {
+   $start=$p.StartTime.ToUniversalTime().Ticks
+   $cpu=$p.TotalProcessorTime.TotalSeconds
+   $result[[string]$p.Id]=@{name=$p.ProcessName;start=$start;cpu=$cpu;ramMiB=[math]::Round($p.WorkingSet64/1MB)}
+  } catch {}
+ }
+ return $result
+}
+$clock=[Diagnostics.Stopwatch]::StartNew()
+$a=Read-ProcessSample
+$t0=$clock.Elapsed.TotalSeconds
+Start-Sleep -Milliseconds 500
+$b=Read-ProcessSample
+$dt=$clock.Elapsed.TotalSeconds-$t0
+$cores=[Environment]::ProcessorCount
+$rows=@(foreach($id in $b.Keys){
+ $p=$b[$id];$prior=$a[$id];$cpu=$null
+ if($null -ne $prior -and $prior.start -eq $p.start -and $dt -gt 0 -and $p.cpu -ge $prior.cpu){
+  $v=100*($p.cpu-$prior.cpu)/($dt*$cores)
+  if($v -ge 0 -and $v -le 100){$cpu=[math]::Round($v,1)}
+ }
+ @{name=$p.name;ramMiB=$p.ramMiB;cpuPct=$cpu}
+})
+$ram=@($rows | Sort-Object {$_.ramMiB} -Descending | Select-Object -First 5)
+$cpu=@($rows | Where-Object {$null -ne $_.cpuPct -and $_.cpuPct -gt 0} | Sort-Object {$_.cpuPct} -Descending | Select-Object -First 5)
+@{processes=@($ram+$cpu)} | ConvertTo-Json -Compress -Depth 4
+`;
+export function rankPressureProcesses(rows,kind){
+ if(!Array.isArray(rows)||!['cpu','ram'].includes(kind))return [];
+ const ranked=new Map();
+ for(const row of rows.slice(0,10)){
+  const n=name(row?.name),value=kind==='cpu'?row?.cpuPct:row?.ramMiB;
+  if(!n||!Number.isFinite(value)||value<=0||(kind==='cpu'&&value>100))continue;
+  const key=n.toLowerCase(),old=ranked.get(key);
+  if(!old||value>old.value)ranked.set(key,{name:n,value});
+ }
+ return [...ranked.values()].sort((a,b)=>b.value-a.value).slice(0,3);
+}
+export async function samplePressureProcesses({query=queryWindows,platform=process.platform}={}){
+ if(platform!=='win32')return [];
+ const q=await query(PRESSURE_PROCESS_SCRIPT,{details:false});
+ return q.processes;
+}
+export function createProactive({sample=sampleSystem,pressureSample=samplePressure,processSample=samplePressureProcesses,pressureClock=()=>performance.now(),pressurePolicy,now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{}}={}){
  let s=settings(), latest=null,alerts=[],running=false,pressureBusy=false,generation=0,seq=null,lastGlobal=-Infinity,lastKind={};
- const pressure=createPressureTracker(pressurePolicy);
+ let pressure=createPressureTracker(pressurePolicy??policyFromSettings(s));
  const snapshot=()=>({settings:{...s},latest:latest?structuredClone(latest):null,alerts:structuredClone(alerts),running});
- function configure(next){const n=settings(next);if(JSON.stringify(n)===JSON.stringify(s))return snapshot();s=n;generation++;latest=null;alerts=[];seq=null;pressure.reset();lastGlobal=-Infinity;lastKind={};return snapshot();}
+ function configure(next){const n=settings(next);if(JSON.stringify(n)===JSON.stringify(s))return snapshot();s=n;generation++;latest=null;alerts=[];seq=null;pressure=createPressureTracker(pressurePolicy??policyFromSettings(s));lastGlobal=-Infinity;lastKind={};return snapshot();}
+ function eligible(candidates,t){return candidates.find(x=>t-(lastKind[x.kind]??-Infinity)>=15*60000&&t-lastGlobal>=120000);}
  function publishCandidates(candidates,t){
-  const a=candidates.find(x=>t-(lastKind[x.kind]??-Infinity)>=15*60000&&t-lastGlobal>=120000);
+  const a=eligible(candidates,t);
   if(!a)return false;
-  lastGlobal=t;lastKind[a.kind]=t;alerts=[{...a,at:t},...alerts].slice(0,5);notify(a.text);return true;
+  lastGlobal=t;lastKind[a.kind]=t;alerts=[{...a,at:t},...alerts].slice(0,5);
+  if(!s.quiet)notify(a.text,{voice:s.systemVoice&&(a.kind==='cpu'||a.kind==='ram'),voiceText:a.voiceText??a.text});
+  return true;
  }
  async function tickPressure(){
   if(pressureBusy||running||!s.enabled||!s.system||!s.alerts||!allowed()){pressure.reset();return false;}
@@ -150,13 +212,19 @@ export function createProactive({sample=sampleSystem,pressureSample=samplePressu
   try{
    const q=await pressureSample();
    if(g!==generation||!allowed()||!s.enabled||!s.system||!s.alerts){pressure.reset();return false;}
-   const candidates=pressure.observe(q,pressureClock());
-   if(publishCandidates(candidates,now()))changed();
+   const candidate=eligible(pressure.observe(q,pressureClock()),now());
+   if(!candidate)return true;
+   let processes=[];
+   try{processes=rankPressureProcesses(await processSample(),candidate.kind);}catch{}
+   if(g!==generation||!allowed()||!s.enabled||!s.system||!s.alerts){pressure.reset();return false;}
+   const suffix=processes.length?' Maiores consumos observados agora: '+processes.map(p=>p.name+' ('+p.value+(candidate.kind==='cpu'?'% CPU':' MiB')+')').join(', ')+'.':' Não foi possível identificar os processos neste momento.';
+   const enriched={...candidate,text:candidate.text+suffix,voiceText:candidate.text,processes};
+   if(publishCandidates([enriched],now()))changed();
    return true;
   }catch{pressure.reset();return false;}finally{pressureBusy=false;}
  }
  async function tick(manual=false){
-  if(running||!allowed()||(!manual&&(!s.enabled||(!s.system&&!s.foreground&&!s.clipboard))))return false;
+  if(running||pressureBusy||!allowed()||(!manual&&(!s.enabled||(!s.system&&!s.foreground&&!s.clipboard))))return false;
   const g=generation,opts={...s,foreground:s.enabled&&s.foreground,clipboard:s.enabled&&s.clipboard};running=true;changed();
   try{
    const q=await sample(opts,{details:manual});

@@ -11,3 +11,7 @@ Baseline: `f7b08f4c8ee06b204272536c45ad7b9fc62464f7`, branch `alec-100-cognitive
 | Sigma | `sigma-integration/README.md` pins d0da797fa1ded2f8601d0e065329da06b43971e9, GPL-3.0-or-later, localhost authenticated opt-in bridge. Supervisor regression/DPAPI included in workflow. | Real populated Windows index, permitted roots, actual file search and Desktop behaviour. |
 
 Verification in this checkpoint: deterministic pressure tracker assertions in the editing environment; full Node/Rust/Windows workflow must be checked at the resulting commit. No local checkout or user device was available. No release, merge, tag, paid service, or issue closure. Keep the requirements matrix and acceptance scenarios 12/14 authoritative. Capture comparable idle/active CPU, RAM, and latency traces before changing acceptance status.
+
+## Continuation — baseline c24cc06
+
+All three CI workflows passed for c24cc06: [regressions](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49610637752), [integration](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49610637515), [Windows candidate](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49610637503). New continuation implements event-only bounded process attribution, persistent numeric settings and manual quiet/opt-in Normal TTS. New tests cover ranking, cooldown, consent revocation, settings and actual Windows query. New CI and physical UI/TTS/overhead acceptance not yet verified. Live audio and automatic external meeting detection remain open. No release or merge.

@@ -54,8 +54,34 @@ updated = replaceOnce(updated, memoryReview, memoryReview +
 // Keep the signed 0.8.5 transformation unchanged; schedule only in the 1.0 development overlay.
 const pressureTimer = "setInterval(()=>{void alecProactive.tick();},60000).unref?.();";
 updated = replaceOnce(updated, pressureTimer, pressureTimer + "\nsetInterval(()=>{void alecProactive.tickPressure();},5000).unref?.();");
+// Explicit system alert voice and quiet controls; never send process names to TTS.
+updated = replaceOnce(updated, 'notify:alecLiveProactiveNotice});', `notify:(text,meta)=>{
+  alecLiveProactiveNotice(text);
+  if(meta?.voice&&!alecLiveLocked&&!proactiveSettings(config.alecProactive).quiet){
+    try{void Promise.resolve(speakLine(meta.voiceText,'concerned')).catch(()=>{});}catch{}
+  }
+}});`);
+updated = replaceOnce(updated, "'alerts','social','socialVoice','socialHistory'].includes(key)", "'alerts','social','socialVoice','socialHistory','systemVoice','quiet'].includes(key)");
+updated = replaceOnce(updated, "}else if(m.type==='alec_proactive_clear'){", `}else if(m.type==='alec_proactive_pressure'){
+      const key=m.key,value=m.value;
+      if(!['cpuThreshold','ramThreshold','cpuSeconds','ramSeconds'].includes(key)||!Number.isInteger(value)||(key.endsWith('Threshold')?(value<1||value>=100):(value<5||value>3600)))return;
+      config.alecProactive=proactiveSettings({...proactiveSettings(config.alecProactive),[key]:value});
+      saveConfig();alecProactive.configure(config.alecProactive);panel();
+    }else if(m.type==='alec_proactive_clear'){`);
 const panelPath = resolve(root, '../../panel/panel.js');
 let panelSource = readFileSync(panelPath, 'utf8');
+panelSource = replaceOnce(panelSource, 'Amostragem a cada minuto quando o ALEC está livre.', 'CPU e RAM a cada 5 segundos para alertas; outros indicadores a cada minuto.');
+panelSource = replaceOnce(panelSource, "alerts:['Alertas discretos','Notificações locais com intervalo mínimo; sem chamadas ao modelo.']",
+ "alerts:['Alertas discretos','Notificações locais com intervalo mínimo; sem chamadas ao modelo.'],systemVoice:['Voz dos alertas de sistema','Usa o TTS configurado fora do Live; pode consumir créditos. Não envia nomes dos processos.'],quiet:['Modo silencioso','Regista alertas no painel sem interromper reuniões ou chamadas.']");
+panelSource = replaceOnce(panelSource, "['enabled','foreground','clipboard','alerts'].includes(key)", "['enabled','foreground','clipboard','alerts','systemVoice'].includes(key)");
+panelSource = replaceOnce(panelSource, "...toggles,el('div',{className:'row-btns'},btn(p.running?", `...toggles,
+      ...[['cpuThreshold','Limite CPU (%)',1,99],['ramThreshold','Limite RAM (%)',1,99],['cpuSeconds','Duração CPU (s)',5,3600],['ramSeconds','Duração RAM (s)',5,3600]].map(([key,label,min,max])=>
+        el('label',{},label,el('input',{type:'number',min,max,step:1,value:s[key],disabled,'aria-label':label,on:{change:e=>{
+          const value=Number(e.target.value);if(!Number.isInteger(value)||value<min||value>max){e.target.value=String(s[key]);return;}
+          send({type:'alec_proactive_pressure',key,value});
+        }}}))),
+      el('div',{className:'row-btns'},btn(p.running?`);
+
 const memoryList = "const list=el('div',{className:'alec-memory-list'});";
 panelSource = replaceOnce(panelSource, memoryList, memoryList +
   "\n    let editingMemory = null;");
