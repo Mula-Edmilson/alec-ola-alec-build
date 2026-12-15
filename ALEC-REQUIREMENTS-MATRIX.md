@@ -177,3 +177,8 @@ Revisão 843f726: onze regressões de orçamento persistente, grant reservado e 
 
 
 Revisão 404a3c4: paridade controlada de ficheiros auditada nos dois adaptadores, com perda de checkpoint e revogação no recibo. 250 PASS/0 FAIL/1 SKIP. Actualização de prova 08/12, não encerra paridade integral. Cenários 01–19 e limiares originais mantidos; instalação limpa do novo artefacto pendente. Ver FINAL-ACCEPTANCE.md e FINAL-BUILD.md.
+
+
+### Expansão Cloud Intelligence (15/12/2026)
+
+[Contrato, dez requisitos e evidência](cloud-intelligence/README.md). D1 v2 verificada com dados sintéticos removidos. Reflexão ligada ao painel cognitivo gerado em `e316d01` ([integração Windows aprovada](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49500046392)); outbox persistente e ensaios integrados SQLite em `33a2edb` ([20 PASS/0 FAIL](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49500720245)). Dez requisitos adicionais permanecem parciais: nenhuma certificação ponta a ponta, nenhum deploy de Worker, nenhum Cron, nenhuma sincronização real Desktop/Android ou integração de credenciais cloud. Preservar todos os cenários e limiares existentes; sem release nem activação de plano pago. Próximo requisito executável: perfil cloud, DPAPI e integração de mutações do armazenamento de memória com revisões e cursores persistentes, sob política local separada. As verificações Node/SQLite não substituem ensaios em D1/Worker real, Windows instalado ou Android físico.
