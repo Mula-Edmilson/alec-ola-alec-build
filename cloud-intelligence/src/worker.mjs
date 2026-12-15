@@ -105,7 +105,8 @@ async function mutate(request,db,auth) {
 async function getRecord(db,auth,kind,id) {
   if(!kinds.includes(kind)||!idPattern.test(id))return error(400,'invalid_record');
   if(!auth.scopes.includes(kind+':read')){await audit(db,auth,'record_read','denied');return error(403,'scope_denied');}
-  const record=await first(db,'SELECT kind,record_id,revision,ciphertext,deleted,updated_at,expires_at FROM cloud_records WHERE kind=? AND record_id=? AND (expires_at IS NULL OR expires_at>?)',kind,id,now());
+  const timestamp=now();
+  const record=await first(db,'SELECT kind,record_id,revision,CASE WHEN expires_at IS NOT NULL AND expires_at<=? THEN NULL ELSE ciphertext END AS ciphertext,deleted,updated_at,expires_at,CASE WHEN deleted=0 AND expires_at IS NOT NULL AND expires_at<=? THEN 1 ELSE 0 END AS expired FROM cloud_records WHERE kind=? AND record_id=?',timestamp,timestamp,kind,id);
   if(!await stillAuthorized(db,auth))return error(403,'revoked');
   await audit(db,auth,'record_read','allowed');
   return record?reply(200,{record}):error(404,'not_found');

@@ -131,5 +131,27 @@ export function createDurableOutbox({file,client,authorize=()=>false,clock=Date.
    .map(i=>({kind:i.mutation.kind,id:i.mutation.id,baseRevision:i.mutation.baseRevision,
       attempts:i.attempts,nextAt:i.nextAt,status:i.status==='pending'&&i.attempts>=MAX_ATTEMPTS?'review':i.status}));
  }
- return Object.freeze({enqueue,flushOne,status});
+ // Trusted host only: inspect exact encrypted pending mutation for reconciliation.
+ // Never expose this method to a renderer, MCP server or model.
+ function pending(kind,id){
+  gate('inspect',kind);
+  const i=load().items.find(x=>x.mutation.kind===kind&&x.mutation.id===id);
+  return i?structuredClone(i):null;
+ }
+ function discardReconciled(expected){
+  if(busy||!expected?.mutation)fail('cloud_outbox_busy_or_invalid');
+  const m=normalize(expected.mutation);
+  gate('reconcile',m.kind);
+  return locked(()=>{
+   gate('reconcile',m.kind);
+   const s=load(),i=s.items.find(x=>key(x.mutation)===key(m));
+   if(!i||JSON.stringify(i)!==JSON.stringify(expected))return false;
+   // The caller must first reconcile against a verified remote observation.
+   // CAS on the next write handles a delayed earlier request; never claim that
+   // discard proves that the remote effect did not occur.
+   save({...s,items:s.items.filter(x=>key(x.mutation)!==key(m))});
+   return true;
+  });
+ }
+ return Object.freeze({enqueue,flushOne,status,pending,discardReconciled});
 }

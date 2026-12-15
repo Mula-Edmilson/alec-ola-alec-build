@@ -111,6 +111,11 @@ export function createCloudClient({endpoint,enabled=()=>false,authorize=()=>fals
    if(!record||record.kind!==kind||record.record_id!==id||![0,1].includes(record.deleted))throw Error('cloud_record_unverified');
    identity(kind,id,record.revision);
    if(record.deleted===1)return {kind,id,revision:record.revision,deleted:true};
+   if(record.expired===1){
+    if(record.ciphertext!==null||!Number.isSafeInteger(record.expires_at)||record.expires_at<=0)throw Error('cloud_record_unverified');
+    return {kind,id,revision:record.revision,deleted:false,expired:true,expiresAt:record.expires_at};
+   }
+   if(record.expired!==undefined&&record.expired!==0)throw Error('cloud_record_unverified');
    await gate('read',kind);
    const payload=await decryptRecord({kind,id,revision:record.revision,ciphertext:record.ciphertext,keyBytes:await getKey()});
    await gate('read',kind);
