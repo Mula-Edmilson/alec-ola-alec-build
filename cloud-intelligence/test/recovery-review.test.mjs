@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {encryptRecord} from '../src/client.mjs';
 import {searchCloudMemory,reviewCloudCheckpoint} from '../src/cloud-recovery-review.mjs';
 import {createLocalCloudEmbedder} from '../src/local-cloud-embeddings.mjs';
+import {createCloudRecallCache} from '../src/recall-cache.mjs';
+import {readFileSync} from 'node:fs';
 import {selectMissionCheckpoint} from '../src/checkpoint-backup.mjs';
 import {selectBackupSnapshot} from '../src/memory-backup.mjs';
 const profile={endpoint:'https://alec-cloud-intelligence.example.workers.dev/',deviceId:'12345678-1234-1234-1234-123456789abc'};
@@ -32,4 +34,30 @@ test('checkpoint comparison only returns evidence and cannot authorize replay',a
 test('local embedding is loopback only, validates vector identity, rejects revocation',async()=>{
  let allow=true;const embed=createLocalCloudEmbedder({model:'multilingual-e5-small',authorize:()=>allow,fetcher:async(url,opt)=>{assert.equal(url,'http://127.0.0.1:9931/v1/embeddings');assert.equal(opt.redirect,'error');assert.deepEqual(JSON.parse(opt.body).input,['query: stock','passage: inventário']);return Response.json({data:[{index:1,embedding:[1,0]},{index:0,embedding:[1,0]}]});}});
  assert.deepEqual(await embed(['stock','inventário']),[[1,0],[1,0]]);allow=false;await assert.rejects(embed(['stock','inventário']),/denied/);
+});
+
+test('cache refreshes only in background, searches without Worker requests, drops edited entries and expires',async()=>{
+ const f=await fixture('memory',selectBackupSnapshot(snapshot()).payload);
+ let now=1000,idle=false,local=snapshot(),allowed=true;
+ const c=createCloudRecallCache({...f.options,clock:()=>now,maxAgeMs:1000,authorize:()=>allowed,backgroundAllowed:()=>idle,localSnapshot:()=>local});
+ assert.equal((await c.refresh()).status,'busy');assert.equal(f.requests(),0);
+ assert.equal((await c.search({query:'Aurora',allowed:()=>true})).matches.length,0);
+ idle=true;assert.equal((await c.refresh()).status,'verified');assert.equal(f.requests(),1);
+ idle=false;
+ assert.equal((await c.search({query:'Aurora',allowed:()=>true})).matches.length,1);
+ local={retentionDays:0,entries:[entries[0]]};
+ assert.equal((await c.search({query:'Aurora',allowed:()=>true})).matches.length,0);
+ assert.equal((await c.search({query:'minimalistas',allowed:()=>true})).matches.length,1);
+ assert.equal(f.requests(),1);
+ now+=1000;assert.equal(c.available(),false);
+ idle=true;assert.equal((await c.refresh()).status,'verified');allowed=false;
+ assert.equal(c.available(),false);
+});
+test('actual Normal and Live glue consumes the same optional recall cache and packages dependencies',()=>{
+ const glue=readFileSync(new URL('../../desktop-redesign/native/releases/1.0.0/mission-sidekick.inc',import.meta.url),'utf8');
+ const apply=readFileSync(new URL('../../desktop-redesign/native/releases/1.0.0/apply-mission-engine.mjs',import.meta.url),'utf8');
+ assert.match(glue,/ALEC_CLOUD_RECALL_ENABLED/);
+ assert.equal(glue.match(/await alecCloudRecallContext\(query,permitted\)/g)?.length,2);
+ assert.match(glue,/await alecCloudRecall\(\)\.refresh\(\)/);
+ assert.match(apply,/recall-cache\.mjs/);
 });

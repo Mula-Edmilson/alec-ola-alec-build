@@ -34,7 +34,11 @@ export async function searchCloudMemory({query,embed,localSnapshot,limit=5,...op
  const allowed=()=>options.authorize?.()===true;
  if(!allowed()||typeof query!=='string'||!query.trim()||query.length>500||secret.test(query)||!Number.isSafeInteger(limit)||limit<1||limit>8)throw Error('cloud_search_invalid_or_denied');
  const remote=await readVerifiedSnapshot({...options,kind:'memory'});
- if(!allowed())throw Error('cloud_read_not_authorized');
+ return rankVerifiedMemory({remote,query,embed,localSnapshot,limit,...options});
+}
+export async function rankVerifiedMemory({remote,query,embed,localSnapshot,limit=5,...options}={}){
+ const allowed=()=>options.authorize?.()===true;
+ if(!allowed()||typeof query!=='string'||!query.trim()||query.length>500||secret.test(query)||!Number.isSafeInteger(limit)||limit<1||limit>8||!Number.isSafeInteger(remote?.revision)||remote.revision<1)throw Error('cloud_search_invalid_or_denied');
  const selected=validateRecoverySnapshot(remote.payload,remote.expiresAt,(options.clock??Date.now)());
  let entries=selected.entries;
  // Automatic/context recall requires exact approved local evidence. A stale

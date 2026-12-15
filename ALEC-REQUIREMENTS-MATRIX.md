@@ -217,3 +217,6 @@ Account workers.dev origin created, verified route/preview disabled; Billing Rea
 
 ## Final engineering — cloud review and agent preparation
 Added authenticated GET-only memory search (local embeddings optional, lexical fallback, local evidence intersection), mission/heal evidence review with resume explicitly denied, trusted Windows review CLI, and idempotent schema migration for four disabled scheduler jobs. Automated tests pending. This is not full Normal/Live semantic recall integration, executable recovery, activated 24/7 agent or physical certification. Android APK still blocked by missing SDK/network in current environment. No release.
+
+## Final engineering — cloud recall runtime wiring
+Added shared cache integration in Normal/Live, default off, refreshed after successful authorized idle backup. Exact local evidence match, revocation and age checks, bounded local embeddings, no foreground network to Worker. Prior cloud review CI passed and schema v4 verified with 4 disabled jobs. New runtime checks pending; no full executable mission restore, general-code Auto-Heal, activated agent, APK or physical acceptance claim. No release.

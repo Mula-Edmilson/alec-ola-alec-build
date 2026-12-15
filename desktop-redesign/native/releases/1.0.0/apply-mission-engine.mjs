@@ -34,6 +34,8 @@ source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';
   "import { reflectAuthorized } from './alec-cloud-reflection.mjs';\n" +
   "import { parseBackupProfile } from './alec-cloud/memory-backup.mjs';\n" +
   "import { createDesktopCloudSync, requireSnapshotSource } from './alec-cloud/desktop-sync.mjs';\n" +
+  "import { createCloudRecallCache } from './alec-cloud/recall-cache.mjs';\n" +
+  "import { createLocalCloudEmbedder } from './alec-cloud/local-cloud-embeddings.mjs';\n" +
   "import { recallSavedConversations, normalConversationContext } from './alec-conversation-store.mjs';\nimport { captureConversationMemory, saveExplicitConversationMemory } from './alec-conversation-learning.mjs';\n" +
   "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus, localCognitiveStatusRequest, localCognitiveStatus, localAutoHealStatusRequest, localAutoHealStatus, adaptNormalToolResults } from './alec-unified-intelligence.mjs';\n" +
   "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
@@ -549,7 +551,7 @@ copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(r
 // Single source of truth: the cloud project and packaged desktop use the same module.
 copyFileSync(new URL('../../../../cloud-intelligence/src/reflection.mjs', import.meta.url), resolve(root,'alec-cloud-reflection.mjs'));
 mkdirSync(resolve(root,'alec-cloud'),{recursive:true});
-for(const file of ['client.mjs','outbox.mjs','memory-backup.mjs','checkpoint-backup.mjs','desktop-sync.mjs'])
+for(const file of ['client.mjs','outbox.mjs','memory-backup.mjs','checkpoint-backup.mjs','desktop-sync.mjs','cloud-recovery-review.mjs','local-cloud-embeddings.mjs','recall-cache.mjs'])
   copyFileSync(new URL('../../../../cloud-intelligence/src/'+file,import.meta.url),resolve(root,'alec-cloud',file));
 for(const file of ['alec-conversation-recall','alec-conversation-store','alec-conversation-learning','alec-conversation-association','alec-conversation-consolidation','alec-conversation-embeddings']){
   copyFileSync(new URL('./'+file+'.mjs',import.meta.url),resolve(root,file+'.mjs'));
