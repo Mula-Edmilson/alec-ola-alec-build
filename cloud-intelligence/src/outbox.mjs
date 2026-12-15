@@ -21,6 +21,10 @@ function normalize(m){
 const key=m=>m.kind+':'+m.id;
 function validate(s){
  if(!s||s.version!==1||!Array.isArray(s.items)||s.items.length>MAX_ITEMS)fail('cloud_outbox_invalid');
+ if(s.observed!==undefined){
+  const v=s.observed;
+  if(!v||!kinds.includes(v.kind)||typeof v.id!=='string'||!id.test(v.id)||!Number.isSafeInteger(v.revision)||v.revision<1||v.revision>2147483647)fail('cloud_outbox_invalid_observation');
+ }
  const keys=new Set();
  for(const i of s.items){
   const m=normalize(i?.mutation);
@@ -76,7 +80,7 @@ export function createDurableOutbox({file,client,authorize=()=>false,clock=Date.
    if(existing){if(existing.hash===hash)return {queued:true,reused:true};fail('cloud_outbox_record_pending');}
    if(s.items.length>=MAX_ITEMS)fail('cloud_outbox_limit');
    gate('queue',m.kind);
-   save({version:1,items:[...s.items,{mutation:m,hash,attempts:0,nextAt:0,status:'pending'}]});
+   save({...s,items:[...s.items,{mutation:m,hash,attempts:0,nextAt:0,status:'pending'}]});
    return {queued:true,reused:false};
   });
  }
@@ -153,5 +157,22 @@ export function createDurableOutbox({file,client,authorize=()=>false,clock=Date.
    return true;
   });
  }
- return Object.freeze({enqueue,flushOne,status,pending,discardReconciled});
+ // Dedicated snapshot lineage; contains no plaintext or key.
+ function observedRevision(kind,recordId){
+  gate('inspect',kind);const v=load().observed;
+  if(!v)return 0;
+  if(v.kind!==kind||v.id!==recordId)fail('cloud_outbox_observation_identity');
+  return v.revision;
+ }
+ function recordObserved(kind,recordId,revision){
+  if(!kinds.includes(kind)||typeof recordId!=='string'||!id.test(recordId)||!Number.isSafeInteger(revision)||revision<1||revision>2147483647)fail('cloud_outbox_invalid_observation');
+  gate('reconcile',kind);
+  return locked(()=>{
+   gate('reconcile',kind);const s=load(),old=s.observed;
+   if(old&&(old.kind!==kind||old.id!==recordId||old.revision>revision))fail('cloud_outbox_observation_regression');
+   if(old?.revision!==revision)save({...s,observed:{kind,id:recordId,revision}});
+   return revision;
+  });
+ }
+ return Object.freeze({enqueue,flushOne,status,pending,discardReconciled,observedRevision,recordObserved});
 }

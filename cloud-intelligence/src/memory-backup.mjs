@@ -1,5 +1,5 @@
-// Owner-scoped, one-way memory snapshot backup. No automatic cloud restore,
-// no model context, no conversation history, and no device enrolment here.
+// Owner-scoped memory backup and explicit read-only recovery. No automatic restore,
+// no model context, conversation history or device enrolment here.
 import {createCloudClient,decryptRecord} from './client.mjs';
 import {createDurableOutbox} from './outbox.mjs';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
@@ -51,6 +51,39 @@ export function selectBackupSnapshot(snapshot,now=Date.now()){
  return {payload,expiresAt:expiries.length?Math.min(...expiries):null};
 }
 const equivalent=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Validate full authenticated payload, including provenance and expiry.
+export function validateRecoverySnapshot(payload,expiresAt,now=Date.now()){
+ if(!payload||payload.version!==1||!Array.isArray(payload.entries)||payload.entries.length>100||!integer(now)||Object.keys(payload).sort().join(',')!=='entries,version')throw Error('cloud_recovery_invalid');
+ const finite=payload.entries.some(e=>e?.expiresAt!==null);
+ const entries=payload.entries.map(e=>{
+  if(!e||Object.keys(e).sort().join(',')!=='category,expiresAt,id,provenance,text'||(finite?(!integer(e.expiresAt)||e.expiresAt<=Math.floor(now/1000)):e.expiresAt!==null))throw Error('cloud_recovery_invalid');
+  if(e.provenance!==null&&(!e.provenance||Object.keys(e.provenance).sort().join(',')!=='createdAt,reviewedAt,source'))throw Error('cloud_recovery_invalid');
+  return {id:e.id,category:e.category,text:e.text,status:'approved',...(finite?{expiresAt:e.expiresAt*1000}:{}),
+    ...(e.provenance===null?{}:{provenance:{source:e.provenance.source,createdAt:e.provenance.createdAt,...(e.provenance.reviewedAt===null?{}:{reviewedAt:e.provenance.reviewedAt})}})};
+ });
+ const retentionDays=finite?30:0;
+ if(!equivalent(selectBackupSnapshot({retentionDays,entries},now),{payload,expiresAt:expiresAt??null}))throw Error('cloud_recovery_invalid');
+ return {retentionDays,entries};
+}
+export async function readCloudMemoryRecovery({profile,credentialStore,authorize=()=>false,audit,fetcher,clock=Date.now}={}){
+ const p=parseBackupProfile(JSON.stringify({endpoint:profile?.endpoint,deviceId:profile?.deviceId}));
+ if(typeof credentialStore?.load!=='function'||typeof audit!=='function')throw Error('cloud_recovery_host_required');
+ const allowed=()=>authorize()===true;
+ const gate=()=>{if(!allowed())throw Error('cloud_recovery_not_authorized');};
+ let token,key,started=false;
+ try{
+  gate();audit('started');started=true;
+  token=await credentialStore.load('cloud-backup-token',p.endpoint+':'+p.deviceId);gate();
+  const raw=await credentialStore.load('cloud-backup-key',p.endpoint+':'+p.deviceId);gate();
+  if(!hex.test(token??'')||!hex.test(raw??''))throw Error('cloud_recovery_credential_unavailable');
+  key=Buffer.from(raw,'hex');
+  const client=createCloudClient({endpoint:p.endpoint,enabled:allowed,authorize:({action,kind})=>allowed()&&action==='read'&&kind==='memory',getToken:()=>token,getKey:()=>key,...(fetcher?{fetcher}:{})});
+  const remote=await client.read('memory',p.recordId);gate();
+  if(remote.deleted||remote.expired)throw Error('cloud_recovery_unavailable');
+  const snapshot=validateRecoverySnapshot(remote.payload,remote.expiresAt,clock());gate();
+  audit('recorded');started=false;return {revision:remote.revision,...snapshot};
+ }finally{key?.fill(0);token=undefined;if(started){try{audit('failed_or_uncertain');}catch{}}}
+}
 export function createMemoryBackup({profile,credentialStore,file,getSnapshot,authorize=()=>false,audit,fetcher,clock=Date.now}={}){
  const p=parseBackupProfile(JSON.stringify({endpoint:profile?.endpoint,deviceId:profile?.deviceId}));
  if(typeof credentialStore?.load!=='function'||typeof getSnapshot!=='function'||typeof audit!=='function')throw Error('cloud_backup_host_required');
@@ -94,9 +127,25 @@ export function createMemoryBackup({profile,credentialStore,file,getSnapshot,aut
    catch(e){if(e?.status!==404)throw e;remote=null;}
    if(!sameSource())return {status:'source_changed'};
    if(remote?.deleted)return {status:'review_required'};
-   if(remote&&!remote.expired&&(!remote.payload||remote.payload.version!==1||!Array.isArray(remote.payload.entries)))return {status:'review_required'};
+   if(remote&&!remote.expired){
+    try{validateRecoverySnapshot(remote.payload,remote.expiresAt,clock());}catch{return {status:'review_required'};}
+   }
    const baseRevision=remote?.revision??0;
+   const knownRevision=queue.observedRevision('memory',p.recordId);
+   if(baseRevision<knownRevision)return {status:'review_required'};
    let pending=queue.pending('memory',p.recordId);
+   const remoteMatches=!!remote&&!remote.expired&&equivalent({payload:remote.payload,expiresAt:remote.expiresAt??null},active);
+   let acknowledgedPending=false;
+   if(pending&&remote&&!remote.expired&&pending.mutation.baseRevision+1===baseRevision){
+    const pm=pending.mutation;
+    if(pm.deleted||pm.kind!=='memory'||pm.id!==p.recordId)return {status:'review_required'};
+    const prior=await decryptRecord({kind:'memory',id:p.recordId,revision:baseRevision,ciphertext:pm.ciphertext,keyBytes});
+    acknowledgedPending=equivalent({payload:prior,expiresAt:pm.expiresAt},{payload:remote.payload,expiresAt:remote.expiresAt??null});
+   }
+   if(!sameSource())return {status:'source_changed'};
+   // Fresh/lost local profile must not overwrite an unknown cloud revision.
+   if(baseRevision>knownRevision&&!remoteMatches&&!acknowledgedPending)return {status:'review_required'};
+   if(baseRevision>knownRevision)queue.recordObserved('memory',p.recordId,baseRevision);
    if(pending){
     const m=pending.mutation;
     if(m.deleted||m.kind!=='memory'||m.id!==p.recordId)return {status:'review_required'};
@@ -122,7 +171,7 @@ export function createMemoryBackup({profile,credentialStore,file,getSnapshot,aut
    }
    const result=await queue.flushOne();
    gate();
-   if(result.status==='acknowledged'){audit('recorded');auditStarted=false;return {status:'backed_up',revision:result.revision};}
+   if(result.status==='acknowledged'){queue.recordObserved('memory',p.recordId,result.revision);audit('recorded');auditStarted=false;return {status:'backed_up',revision:result.revision};}
    return {status:result.status};
   }catch{return {status:'unverified'};}
   finally{

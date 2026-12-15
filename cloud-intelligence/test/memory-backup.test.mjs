@@ -6,7 +6,7 @@ import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import worker from '../src/worker.mjs';
-import {createMemoryBackup,parseBackupProfile,selectBackupSnapshot} from '../src/memory-backup.mjs';
+import {createMemoryBackup,parseBackupProfile,selectBackupSnapshot,readCloudMemoryRecovery,validateRecoverySnapshot} from '../src/memory-backup.mjs';
 import {createCloudClient} from '../src/client.mjs';
 const deviceId='12345678-1234-1234-1234-123456789abc';
 const id='abcdefab-abcd-abcd-abcd-abcdefabcdef';
@@ -38,10 +38,11 @@ function setup(t){
   if(lose&&opts.method==='POST'){lose=false;assert.equal(response.status,200);throw Error('lost response');}
   return response;
  };
- const open=()=>createMemoryBackup({profile,credentialStore,file:join(dir,'queue.json'),getSnapshot:()=>state,
+ const open=(name='queue.json')=>createMemoryBackup({profile,credentialStore,file:join(dir,name),getSnapshot:()=>state,
  authorize:()=>allowed,audit:outcome=>events.push(outcome),clock:()=>now,fetcher});
  const client=createCloudClient({endpoint:profile.endpoint,enabled:()=>true,authorize:()=>true,getToken:()=>token,getKey:()=>Buffer.from(key,'hex'),fetcher});
- return {sqlite,open,client,events,requests,loads:()=>loads,allow:v=>allowed=v,set:v=>state=v,lose:()=>lose=true,advance:n=>now+=n};
+ const recover=()=>readCloudMemoryRecovery({profile,credentialStore,authorize:()=>allowed,audit:v=>events.push(v),fetcher,clock:()=>now});
+ return {sqlite,open,client,recover,events,requests,loads:()=>loads,allow:v=>allowed=v,set:v=>state=v,lose:()=>lose=true,advance:n=>now+=n};
 }
 test('profile pinned to named Worker; default off, no credentials or network',async t=>{
  assert.equal(parseBackupProfile(undefined),null);
@@ -84,12 +85,33 @@ test('lost acknowledgement recovered without duplicate; changed local source sup
  assert.equal((await f.client.read('memory','desktop-'+deviceId)).payload.entries[0].text,'Prefiro sumo');
  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM cloud_changes').get().n,3);
 });
-test('expired record hides ciphertext yet permits authorised replacement; backup record ownership enforced',async t=>{
+test('expired unknown revision requires review; backup record ownership enforced',async t=>{
  const f=setup(t);await f.open().run();
  f.sqlite.prepare('UPDATE cloud_records SET revision=2,expires_at=1,request_id=? WHERE record_id=?').run('expiry-test','desktop-'+deviceId);
  const read=await f.client.read('memory','desktop-'+deviceId);
  assert.equal(read.expired,true);assert.equal(read.payload,undefined);
- assert.equal((await f.open().run()).status,'backed_up');
+ assert.equal((await f.open().run()).status,'review_required');
  const wrong=await f.client.seal({kind:'memory',id:'desktop-other',baseRevision:0,payload:{version:1,entries:[]}});
  await assert.rejects(f.client.submit(wrong),e=>e.status===403);
+});
+
+test('missing local lineage never overwrites cloud backup; recovery reads only',async t=>{
+ const f=setup(t);assert.equal((await f.open().run()).status,'backed_up');
+ f.set(snapshot([]));assert.equal((await f.open('fresh.json').run()).status,'review_required');
+ assert.equal(f.sqlite.prepare('SELECT count(*) n FROM cloud_changes').get().n,1);
+ const before=f.requests.length;
+ const recovered=await f.recover();
+ assert.equal(recovered.revision,1);assert.equal(recovered.entries[0].text,entry.text);
+ assert.equal(recovered.entries[0].status,'approved');assert.deepEqual(f.requests.slice(before),['GET']);
+ f.allow(false);await assert.rejects(f.recover(),/not_authorized/);
+ f.allow(true);f.set(snapshot(recovered.entries));
+ assert.equal((await f.open('fresh.json').run()).status,'current');
+ f.set(snapshot([]));assert.equal((await f.open('fresh.json').run()).status,'backed_up');
+ assert.deepEqual((await f.client.read('memory','desktop-'+deviceId)).payload.entries,[]);
+});
+test('recovery rejects altered shape, invalid provenance and expired data',()=>{
+ const p=selectBackupSnapshot(snapshot([entry])).payload;
+ assert.throws(()=>validateRecoverySnapshot({...p,history:[]},null),/recovery_invalid/);
+ assert.throws(()=>validateRecoverySnapshot({...p,entries:[{...p.entries[0],text:'senha privada'}]},null));
+ assert.throws(()=>validateRecoverySnapshot({...p,entries:[{...p.entries[0],expiresAt:1}]},1),/recovery_invalid/);
 });

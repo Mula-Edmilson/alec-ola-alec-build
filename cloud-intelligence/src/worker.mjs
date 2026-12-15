@@ -108,7 +108,7 @@ async function mutate(request,db,auth) {
   return observed?reply(200,{receipt:observed}):error(409,'revision_conflict');
 }
 async function androidMayRead(db,auth,kind,id){
-  if(auth.type!=='android')return true;
+  if(auth.type!=='android')return kind!=='memory'||!id.startsWith('desktop-')||id==='desktop-'+auth.id;
   if(kind!=='memory')return false;
   const row=await first(db,"SELECT g.reader_id FROM cloud_pair_grants g JOIN cloud_devices d ON d.device_id=g.owner_id WHERE g.reader_id=? AND g.record_id=? AND g.revoked_at IS NULL AND d.revoked_at IS NULL AND d.device_type='desktop'",auth.id,id);
   return !!row;
@@ -132,7 +132,7 @@ async function changes(db,auth,url) {
   const placeholders=permitted.map(()=>'?').join(',');
   const items=auth.type==='android'
     ?await all(db,"SELECT c.seq,c.kind,c.record_id,c.revision,c.deleted,c.changed_at FROM cloud_changes c JOIN cloud_pair_grants g ON c.record_id=g.record_id JOIN cloud_devices d ON d.device_id=g.owner_id WHERE c.seq>? AND c.kind='memory' AND g.reader_id=? AND g.revoked_at IS NULL AND d.revoked_at IS NULL AND d.device_type='desktop' ORDER BY c.seq LIMIT 100",cursor,auth.id)
-    :await all(db,'SELECT seq,kind,record_id,revision,deleted,changed_at FROM cloud_changes WHERE seq>? AND kind IN ('+placeholders+') ORDER BY seq LIMIT 100',cursor,...permitted);
+    :await all(db,"SELECT seq,kind,record_id,revision,deleted,changed_at FROM cloud_changes WHERE seq>? AND kind IN ("+placeholders+") AND (kind<>'memory' OR record_id NOT LIKE 'desktop-%' OR record_id=?) ORDER BY seq LIMIT 100",cursor,...permitted,'desktop-'+auth.id);
   if(!await stillAuthorized(db,auth))return error(403,'revoked');
   if(auth.type==='android')for(const item of items)if(!await androidMayRead(db,auth,item.kind,item.record_id))return error(403,'grant_revoked');
   await audit(db,auth,'sync_read','allowed');

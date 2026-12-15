@@ -119,6 +119,10 @@ test('paired Android can only read assigned desktop snapshot and cannot write ev
  const a=c(ownerToken),b=c(otherToken),p=c(phoneToken);
  await a.submit(await a.seal({kind:'memory',id:'desktop-'+owner,baseRevision:0,payload:{entries:['synthetic owner']}}));
  await b.submit(await b.seal({kind:'memory',id:'desktop-'+other,baseRevision:0,payload:{entries:['synthetic other']}}));
+ await assert.rejects(a.read('memory','desktop-'+other),e=>e.status===403);
+ await assert.rejects(b.read('memory','desktop-'+owner),e=>e.status===403);
+ assert.deepEqual((await a.changes()).changes.filter(x=>x.record_id.startsWith('desktop-')).map(x=>x.record_id),['desktop-'+owner]);
+ assert.deepEqual((await b.changes()).changes.filter(x=>x.record_id.startsWith('desktop-')).map(x=>x.record_id),['desktop-'+other]);
  await assert.rejects(p.read('memory','desktop-'+owner),e=>e.status===403);
  assert.equal((await p.changes()).changes.length,0);
  f.sqlite.prepare('INSERT INTO cloud_pair_grants(reader_id,owner_id,record_id,created_at) VALUES(?,?,?,?)').run(phone,owner,'desktop-'+owner,1000);
