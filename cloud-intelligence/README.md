@@ -57,3 +57,7 @@ Este checkpoint é uma fundação verificável, não certificação das dez capa
 - `10362af`: testes Node reproduzíveis em `test/cognitive.test.mjs`; executar `node --test cloud-intelligence/test/*.test.mjs`. A suite Node completa ainda não foi executada neste ambiente; as verificações isoladas e SQL não equivalem à validação ponta a ponta.
 
 O scheduler só observa metadados: não lê ciphertext, não executa Windows, não invoca IA e não gera reflexão semântica na nuvem. O motor de reflexão local só usa sinais autorizados já existentes. O host deve fornecer persistência serializada dos recibos de entrega, controlo de autorização e ligação aos pontos de apresentação Normal/Live. Ainda não foi feita integração Desktop/Android, activação segura do Worker ou validação de quotas/facturação. Sem publicação de release.
+
+## Integração Desktop — sugestões locais
+
+O gerador 1.0.0 agora empacota o módulo de reflexão comum e o painel cognitivo apresenta até três sugestões sem identificadores privados, sob as políticas existentes de aprendizagem local e auditoria disponível. 8/8 verificações controladas da função real de integração (origem local, revogação, actualização, indisponibilidade de auditoria e privacidade). Teste Node reproduzível em `test/desktop-reflection.test.mjs`. Sem alteração das regras do Trust Kernel. Não equivale a uma notificação espontânea falada, persistência de entregas ou integração cloud de memória; a build Windows continua por executar.

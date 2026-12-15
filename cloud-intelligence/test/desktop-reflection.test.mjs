@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {reflectAuthorized} from '../src/reflection.mjs';
+const glue=readFileSync(new URL('../../desktop-redesign/native/releases/1.0.0/mission-sidekick.inc',import.meta.url),'utf8');
+const apply=readFileSync(new URL('../../desktop-redesign/native/releases/1.0.0/apply-mission-engine.mjs',import.meta.url),'utf8');
+test('actual Desktop integration uses common reflection module and local-only sanitized panel data',()=>{
+ const start=glue.indexOf('function alecCloudReflectionPanelData(cognitive){');
+ const end=glue.indexOf('function alecCognitivePanelData(){',start);
+ assert.ok(start>=0&&end>start);
+ assert.ok(apply.includes("import { reflectAuthorized } from './alec-cloud-reflection.mjs'"));
+ assert.ok(apply.includes('../../../../cloud-intelligence/src/reflection.mjs'));
+ assert.ok(apply.includes('Sugestões do ALEC'));
+ const build=new Function('process','alecContext','update','config','alecSecurityAvailable','alecMemory','alecMissions','reflectAuthorized',glue.slice(start,end)+'\nreturn alecCloudReflectionPanelData;');
+ let remote=false,security=true,enabled=true,installing=false;
+ const fn=build({platform:'win32'},{getStore:()=>remote?{}:null},{get installing(){return installing}},{get alecUnifiedMemory(){return enabled}},()=>security,()=>({snapshot:()=>({entries:[{id:'private1',status:'approved',text:'private text'},{id:'private2',status:'approved'}],conflictIds:['private1','private2']})}),()=>({list:()=>[]}),reflectAuthorized);
+ const profile={available:true,policy:{learn:true},sourceAvailability:{missions:true},lessons:[{operation:'verify_text_file',failed:2,uncertain:0,verified:0}]};
+ const result=fn(profile);assert.equal(result.items.length,2);assert.ok(!JSON.stringify(result).includes('private'));
+ assert.equal(fn({...profile,policy:{learn:false}}).available,false);
+ remote=true;assert.equal(fn(profile).available,false);remote=false;
+ security=false;assert.equal(fn(profile).available,false);security=true;
+ enabled=false;assert.equal(fn(profile).available,false);enabled=true;
+ installing=true;assert.equal(fn(profile).available,false);
+});
