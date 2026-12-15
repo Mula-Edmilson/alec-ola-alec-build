@@ -1,0 +1,28 @@
+name: ALEC Cloud Intelligence checks
+on:
+  push:
+    branches: [alec-100-cognitive-intelligence]
+    paths:
+      - 'cloud-intelligence/**'
+      - 'desktop-redesign/native/releases/1.0.0/mission-sidekick.inc'
+      - 'desktop-redesign/native/releases/1.0.0/apply-mission-engine.mjs'
+      - '.github/workflows/alec-cloud-intelligence-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: alec-cloud-intelligence-checks
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Test Cloud Intelligence without cloud credentials or deployment
+        run: node --test cloud-intelligence/test/*.test.mjs
