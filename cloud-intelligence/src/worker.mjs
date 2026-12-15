@@ -54,15 +54,15 @@ async function authenticate(request,db) {
   const match=/^Bearer ([a-f0-9]{64})$/u.exec(request.headers.get('authorization')||'');
   if(!match||!tokenPattern.test(match[1]))return null;
   const digest=await sha256(match[1]);
-  const row=await first(db,'SELECT device_id,scopes FROM cloud_devices WHERE token_digest=? AND revoked_at IS NULL',digest);
+  const row=await first(db,'SELECT device_id,device_type,scopes FROM cloud_devices WHERE token_digest=? AND revoked_at IS NULL',digest);
   if(!row)return null;
   const scopes=JSON.parse(row.scopes);
   if(!Array.isArray(scopes)||scopes.length>20||scopes.some(s=>typeof s!=='string'||!kinds.some(k=>s===k+':read'||s===k+':write')))return null;
-  return {id:row.device_id,scopes,digest};
+  return {id:row.device_id,type:row.device_type,scopes,digest};
 }
 async function stillAuthorized(db,auth) {
-  const current=await first(db,'SELECT scopes FROM cloud_devices WHERE device_id=? AND token_digest=? AND revoked_at IS NULL',auth.id,auth.digest);
-  return !!current&&JSON.stringify(JSON.parse(current.scopes))===JSON.stringify(auth.scopes);
+  const current=await first(db,'SELECT scopes,device_type FROM cloud_devices WHERE device_id=? AND token_digest=? AND revoked_at IS NULL',auth.id,auth.digest);
+  return !!current&&current.device_type===auth.type&&JSON.stringify(JSON.parse(current.scopes))===JSON.stringify(auth.scopes);
 }
 async function audit(db,auth,action,outcome,requestId=null) {
   await run(db,'INSERT INTO cloud_audit(device_id,action,outcome,request_id,recorded_at) VALUES(?,?,?,?,?)',auth.id,action,outcome,requestId,now());
@@ -74,6 +74,7 @@ async function mutate(request,db,auth) {
   let value;
   try {value=normalizeMutation(await bodyLimited(request));}
   catch(e){return error(e.message==='body_too_large'?413:400,'invalid_body');}
+  if(auth.type==='android'){await audit(db,auth,'record_write','denied');return error(403,'read_only_device');}
   if(value.kind==='memory'&&value.id.startsWith('desktop-')&&
      value.id!=='desktop-'+auth.id){
     await audit(db,auth,'record_write','denied');return error(403,'owner_denied');
@@ -106,12 +107,19 @@ async function mutate(request,db,auth) {
   await audit(db,auth,'record_write',observed?'allowed':'conflict',requestId);
   return observed?reply(200,{receipt:observed}):error(409,'revision_conflict');
 }
+async function androidMayRead(db,auth,kind,id){
+  if(auth.type!=='android')return true;
+  if(kind!=='memory')return false;
+  const row=await first(db,"SELECT g.reader_id FROM cloud_pair_grants g JOIN cloud_devices d ON d.device_id=g.owner_id WHERE g.reader_id=? AND g.record_id=? AND g.revoked_at IS NULL AND d.revoked_at IS NULL AND d.device_type='desktop'",auth.id,id);
+  return !!row;
+}
 async function getRecord(db,auth,kind,id) {
   if(!kinds.includes(kind)||!idPattern.test(id))return error(400,'invalid_record');
-  if(!auth.scopes.includes(kind+':read')){await audit(db,auth,'record_read','denied');return error(403,'scope_denied');}
+  if(!auth.scopes.includes(kind+':read')||!await androidMayRead(db,auth,kind,id)){await audit(db,auth,'record_read','denied');return error(403,'scope_denied');}
   const timestamp=now();
   const record=await first(db,'SELECT kind,record_id,revision,CASE WHEN expires_at IS NOT NULL AND expires_at<=? THEN NULL ELSE ciphertext END AS ciphertext,deleted,updated_at,expires_at,CASE WHEN deleted=0 AND expires_at IS NOT NULL AND expires_at<=? THEN 1 ELSE 0 END AS expired FROM cloud_records WHERE kind=? AND record_id=?',timestamp,timestamp,kind,id);
   if(!await stillAuthorized(db,auth))return error(403,'revoked');
+  if(!await androidMayRead(db,auth,kind,id))return error(403,'grant_revoked');
   await audit(db,auth,'record_read','allowed');
   return record?reply(200,{record}):error(404,'not_found');
 }
@@ -119,11 +127,14 @@ async function changes(db,auth,url) {
   const cursorText=url.searchParams.get('cursor')||'0';
   const cursor=Number(cursorText);
   if(!/^\d{1,15}$/u.test(cursorText)||!Number.isSafeInteger(cursor))return error(400,'invalid_cursor');
-  const permitted=kinds.filter(k=>auth.scopes.includes(k+':read'));
+  const permitted=kinds.filter(k=>auth.scopes.includes(k+':read')&&(auth.type!=='android'||k==='memory'));
   if(!permitted.length){await audit(db,auth,'sync_read','denied');return error(403,'scope_denied');}
   const placeholders=permitted.map(()=>'?').join(',');
-  const items=await all(db,'SELECT seq,kind,record_id,revision,deleted,changed_at FROM cloud_changes WHERE seq>? AND kind IN ('+placeholders+') ORDER BY seq LIMIT 100',cursor,...permitted);
+  const items=auth.type==='android'
+    ?await all(db,"SELECT c.seq,c.kind,c.record_id,c.revision,c.deleted,c.changed_at FROM cloud_changes c JOIN cloud_pair_grants g ON c.record_id=g.record_id JOIN cloud_devices d ON d.device_id=g.owner_id WHERE c.seq>? AND c.kind='memory' AND g.reader_id=? AND g.revoked_at IS NULL AND d.revoked_at IS NULL AND d.device_type='desktop' ORDER BY c.seq LIMIT 100",cursor,auth.id)
+    :await all(db,'SELECT seq,kind,record_id,revision,deleted,changed_at FROM cloud_changes WHERE seq>? AND kind IN ('+placeholders+') ORDER BY seq LIMIT 100',cursor,...permitted);
   if(!await stillAuthorized(db,auth))return error(403,'revoked');
+  if(auth.type==='android')for(const item of items)if(!await androidMayRead(db,auth,item.kind,item.record_id))return error(403,'grant_revoked');
   await audit(db,auth,'sync_read','allowed');
   return reply(200,{changes:items,nextCursor:items.at(-1)?.seq??cursor,hasMore:items.length===100});
 }
