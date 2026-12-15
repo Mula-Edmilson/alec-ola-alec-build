@@ -6,6 +6,7 @@ on:
       - 'cloud-intelligence/**'
       - 'desktop-redesign/native/releases/1.0.0/mission-sidekick.inc'
       - 'desktop-redesign/native/releases/1.0.0/apply-mission-engine.mjs'
+      - 'desktop-redesign/native/releases/1.0.0/alec-mcp-credential.mjs'
       - '.github/workflows/alec-cloud-intelligence-checks.yml'
   workflow_dispatch:
 permissions:
@@ -26,3 +27,15 @@ jobs:
           node-version: 24
       - name: Test Cloud Intelligence without cloud credentials or deployment
         run: node --test cloud-intelligence/test/*.test.mjs
+  windows-dpapi:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Verify native DPAPI cloud backup credential isolation
+        run: node --test cloud-intelligence/test/windows-dpapi.test.mjs
