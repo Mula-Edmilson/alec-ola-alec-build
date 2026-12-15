@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createProactive,settings,cpuPercent,sampleSystem,diagnosticTimeout,diagnosticFailure,diagnosticScript,queryWindows,rankPressureProcesses,samplePressureProcesses,pressureSetting,PRESSURE_PROCESS_SCRIPT} from './alec-proactive.mjs';
+import {createProactive,settings,cpuPercent,sampleSystem,diagnosticTimeout,diagnosticFailure,diagnosticScript,queryWindows,rankPressureProcesses,samplePressureProcesses,pressureSetting,PRESSURE_PROCESS_SCRIPT,meetingContext,sampleMeetingContext,monitorNotice,resolveLiveNotice} from './alec-proactive.mjs';
 const q={cpu:95,ram:93,totalMiB:8192,freeMiB:500,diskFreeGiB:20,battery:12,ac:false,app:'Code',clipSeq:1,clipType:'text',processes:[],partial:false};
 test('default disabled, manual read-only sample and no clipboard without consent',async()=>{let calls=0;const e=createProactive({sample:async(s,o)=>{calls++;assert.equal(s.clipboard,false);assert.equal(s.foreground,false);assert.equal(o.details,true);return q;}});assert.equal(await e.tick(),false);assert.equal(calls,0);assert.equal(await e.tick(true),true);assert.equal(calls,1);assert.equal(e.snapshot().alerts.length,0);assert.equal(Object.hasOwn(e.snapshot().latest,'clipSeq'),false);});
 test('pressure duration, global and per-kind cooldown, no repeated alerts',async()=>{
@@ -183,4 +183,35 @@ test('attribution validates metrics and names and never claims missing CPU data'
 test('real event attribution provider returns bounded process data on Windows',{skip:process.platform!=='win32'},async()=>{
  const rows=await samplePressureProcesses();assert.ok(Array.isArray(rows));assert.ok(rows.length<=10);
  assert.ok(rankPressureProcesses(rows,'ram').length>0);
+});
+
+test('meeting heuristic is explicit, conservative and reads foreground process name only',async()=>{
+ assert.equal(meetingContext('MS-Teams.exe'),'possible_meeting');assert.equal(meetingContext('Zoom'),'possible_meeting');
+ assert.equal(meetingContext('chrome'),'other');assert.equal(meetingContext(null),'unknown');
+ let calls=0;assert.equal(await sampleMeetingContext({platform:'linux',query:()=>{calls++;}}),'unknown');assert.equal(calls,0);
+ assert.equal(await sampleMeetingContext({platform:'win32',query:async(script,opts)=>{
+  assert.equal(opts.details,false);assert.ok(script.includes('GetForegroundWindow'));assert.ok(!script.includes('GetClipboardData'));
+  return {app:'Zoom',processes:[]};
+ }}),'possible_meeting');
+ assert.equal(await sampleMeetingContext({platform:'win32',query:async()=>{throw Error('unavailable')}}),'unknown');
+});
+test('meeting detection is event-only and unavailable context suppresses delivery',async()=>{
+ for(const [meetingQuiet,context,expected] of [[false,'possible_meeting',1],[true,'possible_meeting',0],[true,'unknown',0],[true,'other',1]]){
+  let t=0,calls=0,notes=[];
+  const e=createProactive({now:()=>t,pressureClock:()=>t,pressureSample:async()=>({cpu:99,ram:0}),processSample:async()=>[],meetingProbe:async()=>{calls++;return context},notify:x=>notes.push(x)});
+  e.configure({enabled:true,alerts:true,meetingQuiet,cpuSeconds:10});
+  await e.tickPressure();t=5000;await e.tickPressure();assert.equal(calls,0);t=10000;await e.tickPressure();
+  assert.equal(calls,meetingQuiet?1:0);assert.equal(notes.length,expected);assert.equal(e.snapshot().alerts.length,1);
+  if(meetingQuiet&&!expected)assert.ok(e.snapshot().alerts[0].suppressed);
+ }
+});
+test('Live monitor notices expire and are discarded after revocation or quiet mode',()=>{
+ const s={enabled:true,alerts:true},notice=monitorNotice('CPU pressure',{at:1000});
+ assert.equal(resolveLiveNotice(notice,s,1001),'CPU pressure');
+ assert.equal(resolveLiveNotice(notice,{...s,quiet:true},1001),null);
+ assert.equal(resolveLiveNotice(notice,{...s,meetingQuiet:true},1001),null);
+ assert.equal(resolveLiveNotice(notice,{...s,alerts:false},1001),null);
+ assert.equal(resolveLiveNotice(notice,s,61001),null);
+ assert.equal(resolveLiveNotice(notice,s,999),null);
+ assert.equal(resolveLiveNotice('legacy integration notice',{},1001),'legacy integration notice');
 });

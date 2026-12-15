@@ -15,3 +15,7 @@ Verification in this checkpoint: deterministic pressure tracker assertions in th
 ## Continuation — baseline c24cc06
 
 All three CI workflows passed for c24cc06: [regressions](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49610637752), [integration](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49610637515), [Windows candidate](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49610637503). New continuation implements event-only bounded process attribution, persistent numeric settings and manual quiet/opt-in Normal TTS. New tests cover ranking, cooldown, consent revocation, settings and actual Windows query. New CI and physical UI/TTS/overhead acceptance not yet verified. Live audio and automatic external meeting detection remain open. No release or merge.
+
+## Continuation — baseline 92fa375
+
+CI passed for [regressions](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49616626589), [integration](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49616626593) and [Windows candidate](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49616626485). Next change adds event-only opt-in foreground meeting heuristic and consent/expiry checks at Live queue delivery. It does not prove an active call, does not detect browser/background calls, and does not add audible Live output. Tests cover unknown context, suppression, legacy queue compatibility and revocation. New CI and device acceptance remain outstanding.

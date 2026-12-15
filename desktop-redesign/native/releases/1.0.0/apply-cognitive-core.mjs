@@ -55,13 +55,20 @@ updated = replaceOnce(updated, memoryReview, memoryReview +
 const pressureTimer = "setInterval(()=>{void alecProactive.tick();},60000).unref?.();";
 updated = replaceOnce(updated, pressureTimer, pressureTimer + "\nsetInterval(()=>{void alecProactive.tickPressure();},5000).unref?.();");
 // Explicit system alert voice and quiet controls; never send process names to TTS.
+updated = replaceOnce(updated, "import {createProactive,createConnections,", "import {monitorNotice,resolveLiveNotice,createProactive,createConnections,");
+updated = replaceOnce(updated, "if(alecLiveLocalAlerts.length){const text=alecLiveLocalAlerts.shift();send({type:'ui',msg:{kind:'say',text,mood:'concerned'}});alecLiveLastAudio=now;return;}", "if(alecLiveLocalAlerts.length){const text=resolveLiveNotice(alecLiveLocalAlerts.shift(),config.alecProactive,now);if(text){send({type:'ui',msg:{kind:'say',text,mood:'concerned'}});alecLiveLastAudio=now;}return;}");
+
 updated = replaceOnce(updated, 'notify:alecLiveProactiveNotice});', `notify:(text,meta)=>{
+  if(alecLiveLocked&&meta?.system){
+    if(alecLiveLocalAlerts.length<5)alecLiveLocalAlerts.push(monitorNotice(text));
+    return;
+  }
   alecLiveProactiveNotice(text);
   if(meta?.voice&&!alecLiveLocked&&!proactiveSettings(config.alecProactive).quiet){
     try{void Promise.resolve(speakLine(meta.voiceText,'concerned')).catch(()=>{});}catch{}
   }
 }});`);
-updated = replaceOnce(updated, "'alerts','social','socialVoice','socialHistory'].includes(key)", "'alerts','social','socialVoice','socialHistory','systemVoice','quiet'].includes(key)");
+updated = replaceOnce(updated, "'alerts','social','socialVoice','socialHistory'].includes(key)", "'alerts','social','socialVoice','socialHistory','systemVoice','quiet','meetingQuiet'].includes(key)");
 updated = replaceOnce(updated, "}else if(m.type==='alec_proactive_clear'){", `}else if(m.type==='alec_proactive_pressure'){
       const key=m.key,value=m.value;
       if(!['cpuThreshold','ramThreshold','cpuSeconds','ramSeconds'].includes(key)||!Number.isInteger(value)||(key.endsWith('Threshold')?(value<1||value>=100):(value<5||value>3600)))return;
@@ -72,8 +79,8 @@ const panelPath = resolve(root, '../../panel/panel.js');
 let panelSource = readFileSync(panelPath, 'utf8');
 panelSource = replaceOnce(panelSource, 'Amostragem a cada minuto quando o ALEC está livre.', 'CPU e RAM a cada 5 segundos para alertas; outros indicadores a cada minuto.');
 panelSource = replaceOnce(panelSource, "alerts:['Alertas discretos','Notificações locais com intervalo mínimo; sem chamadas ao modelo.']",
- "alerts:['Alertas discretos','Notificações locais com intervalo mínimo; sem chamadas ao modelo.'],systemVoice:['Voz dos alertas de sistema','Usa o TTS configurado fora do Live; pode consumir créditos. Não envia nomes dos processos.'],quiet:['Modo silencioso','Regista alertas no painel sem interromper reuniões ou chamadas.']");
-panelSource = replaceOnce(panelSource, "['enabled','foreground','clipboard','alerts'].includes(key)", "['enabled','foreground','clipboard','alerts','systemVoice'].includes(key)");
+ "alerts:['Alertas discretos','Notificações locais com intervalo mínimo; sem chamadas ao modelo.'],systemVoice:['Voz dos alertas de sistema','Usa o TTS configurado fora do Live; pode consumir créditos. Não envia nomes dos processos.'],quiet:['Modo silencioso','Regista alertas no painel sem interromper reuniões ou chamadas.'],meetingQuiet:['Silêncio em possíveis reuniões','Verifica apenas o nome da aplicação activa quando há pressão de CPU/RAM. Pode silenciar mesmo sem chamada; não detecta reuniões no navegador.']");
+panelSource = replaceOnce(panelSource, "['enabled','foreground','clipboard','alerts'].includes(key)", "['enabled','foreground','clipboard','alerts','systemVoice','meetingQuiet'].includes(key)");
 panelSource = replaceOnce(panelSource, "...toggles,el('div',{className:'row-btns'},btn(p.running?", `...toggles,
       ...[['cpuThreshold','Limite CPU (%)',1,99],['ramThreshold','Limite RAM (%)',1,99],['cpuSeconds','Duração CPU (s)',5,3600],['ramSeconds','Duração RAM (s)',5,3600]].map(([key,label,min,max])=>
         el('label',{},label,el('input',{type:'number',min,max,step:1,value:s[key],disabled,'aria-label':label,on:{change:e=>{

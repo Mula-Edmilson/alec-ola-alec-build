@@ -13,7 +13,7 @@ const run=promisify(execFile);
 // The default diagnostic path no longer compiles C#.
 export const diagnosticTimeout=details=>details?25000:10000;
 export const diagnosticFailure=e=>e?.killed===true?'timeout':e instanceof SyntaxError?'invalid_json':'provider_error';
-export const DEFAULT_SETTINGS=Object.freeze({enabled:false,system:true,foreground:false,clipboard:false,alerts:false,social:false,socialVoice:false,socialHistory:false,systemVoice:false,quiet:false});
+export const DEFAULT_SETTINGS=Object.freeze({enabled:false,system:true,foreground:false,clipboard:false,alerts:false,social:false,socialVoice:false,socialHistory:false,systemVoice:false,quiet:false,meetingQuiet:false});
 const PRESSURE_DEFAULTS=Object.freeze({cpuThreshold:90,ramThreshold:85,cpuSeconds:20,ramSeconds:30});
 const validPressure=(key,v)=>Number.isInteger(v)&&(key.endsWith('Threshold')?v>=1&&v<100:v>=5&&v<=3600);
 export function settings(v){
@@ -193,17 +193,39 @@ export async function samplePressureProcesses({query=queryWindows,platform=proce
  const q=await query(PRESSURE_PROCESS_SCRIPT,{details:false});
  return q.processes;
 }
-export function createProactive({sample=sampleSystem,pressureSample=samplePressure,processSample=samplePressureProcesses,pressureClock=()=>performance.now(),pressurePolicy,now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{}}={}){
+// An opt-in conservative foreground heuristic, not detection of active microphone use.
+const MEETING_APPS=new Set(['teams','ms-teams','msteams','zoom','zoom meetings','webex','webexmta','ciscowebexstart','skype','lync','slack','discord','gotomeeting','g2mcomm','bluejeans']);
+export function meetingContext(app){
+ if(typeof app!=='string'||!app.trim())return 'unknown';
+ return MEETING_APPS.has(app.trim().toLowerCase().replace(/\.exe$/,''))?'possible_meeting':'other';
+}
+export async function sampleMeetingContext({query=queryWindows,platform=process.platform}={}){
+ if(platform!=='win32')return 'unknown';
+ try{const q=await query(diagnosticScript({system:false,foreground:true,clipboard:false}),{details:false});return meetingContext(name(q.app));}catch{return 'unknown';}
+}
+// Existing Live queue entries may be strings (other integrations). Only local monitor
+// notices use this typed entry and are subject to the monitor's revocation and expiry.
+export function monitorNotice(text,{at=Date.now()}={}){
+ return {type:'monitor',text:String(text).slice(0,300),at};
+}
+export function resolveLiveNotice(entry,options,now=Date.now()){
+ if(typeof entry==='string')return entry;
+ if(!entry||entry.type!=='monitor'||typeof entry.text!=='string'||!Number.isFinite(entry.at)||!Number.isFinite(now)||now<entry.at||now-entry.at>60000)return null;
+ const s=settings(options);
+ if(!s.enabled||!s.alerts||s.quiet||s.meetingQuiet)return null;
+ return entry.text;
+}
+export function createProactive({sample=sampleSystem,pressureSample=samplePressure,processSample=samplePressureProcesses,meetingProbe=sampleMeetingContext,pressureClock=()=>performance.now(),pressurePolicy,now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{}}={}){
  let s=settings(), latest=null,alerts=[],running=false,pressureBusy=false,generation=0,seq=null,lastGlobal=-Infinity,lastKind={};
  let pressure=createPressureTracker(pressurePolicy??policyFromSettings(s));
  const snapshot=()=>({settings:{...s},latest:latest?structuredClone(latest):null,alerts:structuredClone(alerts),running});
  function configure(next){const n=settings(next);if(JSON.stringify(n)===JSON.stringify(s))return snapshot();s=n;generation++;latest=null;alerts=[];seq=null;pressure=createPressureTracker(pressurePolicy??policyFromSettings(s));lastGlobal=-Infinity;lastKind={};return snapshot();}
  function eligible(candidates,t){return candidates.find(x=>t-(lastKind[x.kind]??-Infinity)>=15*60000&&t-lastGlobal>=120000);}
- function publishCandidates(candidates,t){
+ function publishCandidates(candidates,t,suppression=null){
   const a=eligible(candidates,t);
   if(!a)return false;
-  lastGlobal=t;lastKind[a.kind]=t;alerts=[{...a,at:t},...alerts].slice(0,5);
-  if(!s.quiet)notify(a.text,{voice:s.systemVoice&&(a.kind==='cpu'||a.kind==='ram'),voiceText:a.voiceText??a.text});
+  lastGlobal=t;lastKind[a.kind]=t;alerts=[{...a,at:t,suppressed:s.quiet?'manual':suppression},...alerts].slice(0,5);
+  if(!s.quiet&&!suppression)notify(a.text,{system:true,voice:s.systemVoice&&(a.kind==='cpu'||a.kind==='ram'),voiceText:a.voiceText??a.text});
   return true;
  }
  async function tickPressure(){
@@ -219,7 +241,13 @@ export function createProactive({sample=sampleSystem,pressureSample=samplePressu
    if(g!==generation||!allowed()||!s.enabled||!s.system||!s.alerts){pressure.reset();return false;}
    const suffix=processes.length?' Maiores consumos observados agora: '+processes.map(p=>p.name+' ('+p.value+(candidate.kind==='cpu'?'% CPU':' MiB')+')').join(', ')+'.':' Não foi possível identificar os processos neste momento.';
    const enriched={...candidate,text:candidate.text+suffix,voiceText:candidate.text,processes};
-   if(publishCandidates([enriched],now()))changed();
+   let suppression=null;
+   if(s.meetingQuiet&&!s.quiet){
+    let context='unknown';try{context=await meetingProbe();}catch{}
+    if(context!=='other')suppression=context==='possible_meeting'?'possible_meeting':'meeting_context_unknown';
+   }
+   if(g!==generation||!allowed()||!s.enabled||!s.system||!s.alerts){pressure.reset();return false;}
+   if(publishCandidates([enriched],now(),suppression))changed();
    return true;
   }catch{pressure.reset();return false;}finally{pressureBusy=false;}
  }
