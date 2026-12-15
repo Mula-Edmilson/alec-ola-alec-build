@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {provisionDesktop,enrollmentStatements} from '../src/enrollment.mjs';
 const deviceId='12345678-1234-1234-1234-123456789abc',endpoint='https://alec-cloud-intelligence.example.workers.dev/';
 test('desktop enrollment returns digest only and does not rotate an existing vault',async()=>{
- const map=new Map(),credentialStore={load:async k=>map.get(k),save:async(k,v)=>map.set(k,v)};
+ const map=new Map(),credentialStore={load:async(k,target)=>{assert.equal(target,endpoint+':'+deviceId);return map.get(k)},save:async(k,target,v)=>{assert.equal(target,endpoint+':'+deviceId);map.set(k,v)}};
  const opts={endpoint,deviceId,credentialStore,authorize:()=>true};
  const a=await provisionDesktop(opts);
  assert.equal(map.size,2);

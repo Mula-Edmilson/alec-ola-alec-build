@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
 import {mkdtempSync,readdirSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createWindowsMcpCredentialStore} from '../../desktop-redesign/native/releases/1.0.0/alec-mcp-credential.mjs';
+import {provisionDesktop} from '../src/enrollment.mjs';
 import {createMemoryBackup} from '../src/memory-backup.mjs';
 import {decryptRecord} from '../src/client.mjs';
 const profile={endpoint:'https://alec-cloud-intelligence.example.workers.dev/',deviceId:'12345678-1234-1234-1234-123456789abc'};
@@ -13,9 +13,11 @@ test('native DPAPI credentials feed a sealed backup without plaintext disk stora
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const vaultDir=join(dir,'vault'),vault=createWindowsMcpCredentialStore(vaultDir);
  const target=profile.endpoint+':'+profile.deviceId;
- const token=randomBytes(32).toString('hex'),key=randomBytes(32).toString('hex');
- await vault.save('cloud-backup-token',target,token);
- await vault.save('cloud-backup-key',target,key);
+ const receipt=await provisionDesktop({...profile,credentialStore:vault,authorize:()=>true});
+ const token=await vault.load('cloud-backup-token',target),key=await vault.load('cloud-backup-key',target);
+ assert.match(token,/^[a-f0-9]{64}$/);assert.match(key,/^[a-f0-9]{64}$/);
+ assert.ok(!JSON.stringify(receipt).includes(token));assert.ok(!JSON.stringify(receipt).includes(key));
+ assert.deepEqual(await provisionDesktop({...profile,credentialStore:vault,authorize:()=>true}),receipt);
  assert.equal(await vault.load('cloud-backup-token',target),token);
  assert.equal(await vault.load('cloud-backup-key',target),key);
  assert.equal(await vault.load('cloud-backup-key',target+'-other'),undefined);
