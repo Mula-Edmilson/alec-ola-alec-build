@@ -210,3 +210,7 @@ Added bounded encrypted mission-state and restricted Auto-Heal evidence snapshot
 ## Final Engineering — consolidated Desktop cloud wiring
 
 The host now packages the common checkpoint adapter, rotates enabled kinds on one idle timer, enforces separate checkpoint opt-in and current Trust gates, and blocks absent source files. The panel reports memory, mission and heal independently. Provisioning accepts the explicit checkpoint scope profile. Tests cover coordinator concurrency, authorization, source-loss protection and packaging anchors. CI and actual installed-host operation pending; no end-to-end sync until account and device gates are completed. Existing acceptance requirements and no-release rule remain unchanged.
+
+## Final Engineering — account subdomain and native Android candidate
+
+Account workers.dev origin created, verified route/preview disabled; Billing Read remains denied. Recovered original V18 source and prepared separate V18.1 read-only cloud-memory candidate; Java/Node protocol fixture and six rejection checks passed, original Bridge preserved. Android SDK, actual device Keystore/signing, APK and real sync still pending. Added trusted Windows DPAPI-based approval CLI, test suite pending CI. Previous b6257e7 Cloud/Windows/integration CI approved. Do not mark Android, semantic recall, 24/7 agent, full mission/Heal restore, or physical Issue #9 complete. No release.
