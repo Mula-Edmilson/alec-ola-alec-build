@@ -1,0 +1,35 @@
+name: ALEC issue 9 regression checks
+on:
+  push:
+    branches: [alec-100-cognitive-intelligence]
+    paths:
+      - '.github/workflows/alec-issue-9-checks.yml'
+      - 'desktop-redesign/native/alec-proactive.mjs'
+      - 'desktop-redesign/native/test-alec-proactive.mjs'
+      - 'desktop-redesign/native/alec-conversation.mjs'
+      - 'desktop-redesign/native/alec-conversation.rs'
+      - 'desktop-redesign/native/test-alec-conversation.mjs'
+      - 'desktop-redesign/native/releases/1.0.0/apply-cognitive-core.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regressions:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Read-only pressure, voice timing and Sigma adapter tests
+        run: node --test desktop-redesign/native/test-alec-proactive.mjs desktop-redesign/native/test-alec-conversation.mjs desktop-redesign/native/test-alec-sigma-supervisor.mjs
+      - name: Native adaptive endpoint policy
+        shell: pwsh
+        run: |
+          rustc --test desktop-redesign/native/alec-conversation.rs -o "$env:RUNNER_TEMP\alec-endpoint-tests.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\alec-endpoint-tests.exe"
+          exit $LASTEXITCODE

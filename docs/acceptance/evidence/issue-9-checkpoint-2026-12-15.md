@@ -1,0 +1,13 @@
+# Issue #9 checkpoint — 2026-12-15
+
+Baseline: `f7b08f4c8ee06b204272536c45ad7b9fc62464f7`, branch `alec-100-cognitive-intelligence`. Issue remains open. This checkpoint is not Windows acceptance.
+
+| Area | Baseline and advancement | Outstanding |
+| --- | --- | --- |
+| Proactive monitor | `alec-proactive.mjs` had two >=90% observations on a 60 s schedule. This change separates 5 s pressure polling, applies independent 20/30 s elapsed thresholds and retains consent, cooldown and read-only behaviour. | Actual overhead on Latitude 5420, alert voice + Orb, explicit quiet control/meeting detection, CPU/RAM process attribution, adjustable Desktop controls. |
+| Conversation | `alec-conversation.rs` has adaptive 0.7/1.05/1.45 s and patient 1.5 s endpointing; `alec-conversation.mjs` has ID gate and latency telemetry. The new read-only Windows regression workflow runs these suites. | Actual stable ASR finals, no repeated turns across providers, acoustic interruptions and before/after latency on the same hardware. No latency improvement asserted. |
+| Brahma EVO | `ALEC-BRAHMA-COMPARATIVE-AUDIT.md` records pinned behavioural reference and original ALEC implementations; source-available personal-use restrictions apply. | Operational equivalence, licensing review before reuse. |
+| Brahma Echo and Lite | No separately verified pinned upstream audit in this checkpoint. | Inventory by exact upstream SHA, license and concrete integration evidence. |
+| Sigma | `sigma-integration/README.md` pins d0da797fa1ded2f8601d0e065329da06b43971e9, GPL-3.0-or-later, localhost authenticated opt-in bridge. Supervisor regression/DPAPI included in workflow. | Real populated Windows index, permitted roots, actual file search and Desktop behaviour. |
+
+Verification in this checkpoint: deterministic pressure tracker assertions in the editing environment; full Node/Rust/Windows workflow must be checked at the resulting commit. No local checkout or user device was available. No release, merge, tag, paid service, or issue closure. Keep the requirements matrix and acceptance scenarios 12/14 authoritative. Capture comparable idle/active CPU, RAM, and latency traces before changing acceptance status.

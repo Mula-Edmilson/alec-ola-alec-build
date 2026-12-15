@@ -3,6 +3,7 @@ import os from 'node:os';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {performance} from 'node:perf_hooks';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -103,10 +104,57 @@ export async function sampleSystem(options,{details=false}={}){
  }catch(e){out.partial=true;out.providerIssue=diagnosticFailure(e);}
  return out;
 }
-export function createProactive({sample=sampleSystem,now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{}}={}){
- let s=settings(), latest=null,alerts=[],running=false,generation=0,seq=null,pressure={cpu:0,ram:0},lastGlobal=-Infinity,lastKind={};
+// Fast pressure-only polling: no subprocess, filesystem, or model calls.
+export async function samplePressure(){
+ const a=cpuTotal();await delay(300);const b=cpuTotal(),total=b.total-a.total,idle=b.idle-a.idle;
+ const memory=os.totalmem(),free=os.freemem();
+ return {cpu:total>0&&idle>=0&&idle<=total?100*(1-idle/total):null,ram:memory>0&&free>=0&&free<=memory?100*(1-free/memory):null};
+}
+export function createPressureTracker(options={}){
+ const policy={cpu:{threshold:90,durationMs:20000},ram:{threshold:85,durationMs:30000}};
+ for(const k of ['cpu','ram']){
+  const o=options[k];
+  if(o&&Number.isFinite(o.threshold)&&o.threshold>=1&&o.threshold<100)policy[k].threshold=o.threshold;
+  if(o&&Number.isFinite(o.durationMs)&&o.durationMs>=5000&&o.durationMs<=3600000)policy[k].durationMs=o.durationMs;
+ }
+ let last=null,started={cpu:null,ram:null};
+ function reset(){last=null;started={cpu:null,ram:null};}
+ function observe(q,t){
+  if(!Number.isFinite(t)){reset();return [];}
+  if(last!==null&&(t<last||t-last>7500))reset();
+  last=t;
+  const candidates=[];
+  for(const k of ['cpu','ram']){
+   const value=q?.[k],p=policy[k];
+   if(!Number.isFinite(value)||value>100||value<=p.threshold){started[k]=null;continue;}
+   if(started[k]===null)started[k]=t;
+   if(t-started[k]>=p.durationMs)candidates.push({kind:k,text:k.toUpperCase()+' acima de '+p.threshold+'% durante pelo menos '+p.durationMs/1000+' s de amostras consecutivas. Podes consultar o diagnóstico do ALEC.'});
+  }
+  return candidates;
+ }
+ return {observe,reset};
+}
+export function createProactive({sample=sampleSystem,pressureSample=samplePressure,pressureClock=()=>performance.now(),pressurePolicy,now=Date.now,allowed=()=>true,notify=()=>{},changed=()=>{}}={}){
+ let s=settings(), latest=null,alerts=[],running=false,pressureBusy=false,generation=0,seq=null,lastGlobal=-Infinity,lastKind={};
+ const pressure=createPressureTracker(pressurePolicy);
  const snapshot=()=>({settings:{...s},latest:latest?structuredClone(latest):null,alerts:structuredClone(alerts),running});
- function configure(next){const n=settings(next);if(JSON.stringify(n)===JSON.stringify(s))return snapshot();s=n;generation++;latest=null;alerts=[];seq=null;pressure={cpu:0,ram:0};lastGlobal=-Infinity;lastKind={};return snapshot();}
+ function configure(next){const n=settings(next);if(JSON.stringify(n)===JSON.stringify(s))return snapshot();s=n;generation++;latest=null;alerts=[];seq=null;pressure.reset();lastGlobal=-Infinity;lastKind={};return snapshot();}
+ function publishCandidates(candidates,t){
+  const a=candidates.find(x=>t-(lastKind[x.kind]??-Infinity)>=15*60000&&t-lastGlobal>=120000);
+  if(!a)return false;
+  lastGlobal=t;lastKind[a.kind]=t;alerts=[{...a,at:t},...alerts].slice(0,5);notify(a.text);return true;
+ }
+ async function tickPressure(){
+  if(pressureBusy||running||!s.enabled||!s.system||!s.alerts||!allowed()){pressure.reset();return false;}
+  const g=generation;pressureBusy=true;
+  try{
+   const q=await pressureSample();
+   if(g!==generation||!allowed()||!s.enabled||!s.system||!s.alerts){pressure.reset();return false;}
+   const candidates=pressure.observe(q,pressureClock());
+   if(publishCandidates(candidates,now()))changed();
+   return true;
+  }catch{pressure.reset();return false;}finally{pressureBusy=false;}
+ }
  async function tick(manual=false){
   if(running||!allowed()||(!manual&&(!s.enabled||(!s.system&&!s.foreground&&!s.clipboard))))return false;
   const g=generation,opts={...s,foreground:s.enabled&&s.foreground,clipboard:s.enabled&&s.clipboard};running=true;changed();
@@ -116,16 +164,15 @@ export function createProactive({sample=sampleSystem,now=Date.now,allowed=()=>tr
    const {clipSeq,...visible}=q;latest={...visible,at:now()};const t=now(),candidates=[];
    if(!manual&&s.enabled){
     if(s.system){
-     for(const k of ['cpu','ram']){pressure[k]=typeof q[k]==='number'&&q[k]>=90?pressure[k]+1:0;if(pressure[k]>=2)candidates.push({kind:k,text:(k==='cpu'?'CPU':'RAM')+' acima de 90% em duas amostras. Podes consultar o diagnóstico do ALEC.'});}
      if(q.ac===false&&q.battery!==null&&q.battery<=15)candidates.push({kind:'battery',text:'Bateria a '+q.battery+'%. Considera ligar o carregador.'});
     }
     if(s.clipboard&&clipSeq!==null){if(seq!==null&&seq!==clipSeq&&['text','image','files'].includes(q.clipType))candidates.push({kind:'clipboard',text:'Novo conteúdo no clipboard ('+({text:'texto',image:'imagem',files:'ficheiros'}[q.clipType])+'). Podes pedir ajuda ao ALEC.'});seq=clipSeq;}
-    if(s.alerts){const a=candidates.find(x=>t-(lastKind[x.kind]??-Infinity)>=15*60000&&t-lastGlobal>=120000);if(a){lastGlobal=t;lastKind[a.kind]=t;alerts=[{...a,at:t},...alerts].slice(0,5);notify(a.text);}}
+    if(s.alerts)publishCandidates(candidates,t);
    }
    return true;
   }catch{return false;}finally{running=false;changed();}
  }
- return {configure,snapshot,tick,clear(){alerts=[];latest=null;seq=null;pressure={cpu:0,ram:0};generation++;changed();}};
+ return {configure,snapshot,tick,tickPressure,clear(){alerts=[];latest=null;seq=null;pressure.reset();generation++;changed();}};
 }
 
 

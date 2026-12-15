@@ -51,6 +51,9 @@ const memoryReview = "else if(m.type==='alec_adaptive_review')mem.review(m.id,m.
 updated = replaceOnce(updated, memoryReview, memoryReview +
   "else if(m.type==='alec_adaptive_correct')mem.correct(m.id,m.text);" +
   "else if(m.type==='alec_adaptive_retention')mem.setRetention(m.days);");
+// Keep the signed 0.8.5 transformation unchanged; schedule only in the 1.0 development overlay.
+const pressureTimer = "setInterval(()=>{void alecProactive.tick();},60000).unref?.();";
+updated = replaceOnce(updated, pressureTimer, pressureTimer + "\nsetInterval(()=>{void alecProactive.tickPressure();},5000).unref?.();");
 const panelPath = resolve(root, '../../panel/panel.js');
 let panelSource = readFileSync(panelPath, 'utf8');
 const memoryList = "const list=el('div',{className:'alec-memory-list'});";

@@ -3,7 +3,32 @@ import assert from 'node:assert/strict';
 import {createProactive,settings,cpuPercent,sampleSystem,diagnosticTimeout,diagnosticFailure,diagnosticScript,queryWindows} from './alec-proactive.mjs';
 const q={cpu:95,ram:93,totalMiB:8192,freeMiB:500,diskFreeGiB:20,battery:12,ac:false,app:'Code',clipSeq:1,clipType:'text',processes:[],partial:false};
 test('default disabled, manual read-only sample and no clipboard without consent',async()=>{let calls=0;const e=createProactive({sample:async(s,o)=>{calls++;assert.equal(s.clipboard,false);assert.equal(s.foreground,false);assert.equal(o.details,true);return q;}});assert.equal(await e.tick(),false);assert.equal(calls,0);assert.equal(await e.tick(true),true);assert.equal(calls,1);assert.equal(e.snapshot().alerts.length,0);assert.equal(Object.hasOwn(e.snapshot().latest,'clipSeq'),false);});
-test('two samples, global and per-kind cooldown, no repeated alerts',async()=>{let t=0,notes=[];const e=createProactive({now:()=>t,sample:async()=>({...q,battery:null,ac:null}),notify:x=>notes.push(x)});e.configure({enabled:true,system:true,alerts:true});await e.tick();assert.equal(notes.length,0);t+=60000;await e.tick();assert.equal(notes.length,1);t+=60000;await e.tick();assert.equal(notes.length,1);t+=60000;await e.tick();assert.equal(notes.length,2);assert.ok(e.snapshot().alerts.length<=5);});
+test('pressure duration, global and per-kind cooldown, no repeated alerts',async()=>{
+ let t=0,notes=[];const e=createProactive({now:()=>t,pressureClock:()=>t,pressureSample:async()=>q,notify:x=>notes.push(x)});
+ e.configure({enabled:true,system:true,alerts:true});
+ for(t=0;t<=20000;t+=5000){await e.tickPressure();assert.equal(notes.length,t<20000?0:1);}
+ for(;t<=140000;t+=5000)await e.tickPressure();
+ assert.equal(notes.length,2);assert.match(notes[0],/CPU acima de 90%/);assert.match(notes[1],/RAM acima de 85%/);
+ assert.ok(e.snapshot().alerts.length<=5);
+});
+test('pressure resets on threshold, missing observation, long gap and blocked polling',async()=>{
+ let t=0,ok=true,value={cpu:90,ram:85},notes=[];
+ const e=createProactive({now:()=>t,pressureClock:()=>t,pressureSample:async()=>value,allowed:()=>ok,notify:x=>notes.push(x)});
+ e.configure({enabled:true,system:true,alerts:true});
+ for(t=0;t<=40000;t+=5000)await e.tickPressure();assert.equal(notes.length,0);
+ value={cpu:91,ram:86};await e.tickPressure();t+=5000;await e.tickPressure();
+ ok=false;t+=5000;assert.equal(await e.tickPressure(),false);ok=true;
+ for(let n=0;n<4;n++){t+=5000;await e.tickPressure();}assert.equal(notes.length,0);
+ t+=30000;await e.tickPressure();assert.equal(notes.length,0);
+ value={cpu:null,ram:86};t+=5000;await e.tickPressure();value={cpu:91,ram:86};t+=5000;await e.tickPressure();
+ assert.equal(notes.length,0);
+});
+test('pressure is opt-in, separate from manual diagnostics and discards revoked samples',async()=>{
+ let resolve,calls=0;const e=createProactive({sample:async()=>q,pressureSample:()=>{calls++;return new Promise(r=>resolve=r);}});
+ assert.equal(await e.tickPressure(),false);await e.tick(true);assert.equal(calls,0);
+ e.configure({enabled:true,system:true,alerts:true});const pending=e.tickPressure();e.configure({enabled:false});resolve(q);
+ assert.equal(await pending,false);assert.equal(e.snapshot().alerts.length,0);
+});
 test('clipboard sequence only; no alert for initial observation, no repeated alert',async()=>{let seq=5,t=0,notes=[];const e=createProactive({now:()=>t,sample:async()=>({...q,clipSeq:seq}),notify:x=>notes.push(x)});e.configure({enabled:true,system:false,clipboard:true,alerts:true});await e.tick();assert.equal(notes.length,0);seq++;t+=60000;await e.tick();assert.equal(notes.length,1);t+=900000;await e.tick();assert.equal(notes.length,1);});
 test('busy gate and discard result after revoking consent',async()=>{let ok=false,resolve,calls=0;const e=createProactive({allowed:()=>ok,sample:()=>{calls++;return new Promise(r=>resolve=r);}});e.configure({enabled:true});assert.equal(await e.tick(),false);ok=true;const task=e.tick();assert.equal(await e.tick(),false);e.configure({enabled:false});resolve(q);assert.equal(await task,false);assert.equal(calls,1);assert.equal(e.snapshot().latest,null);});
 test('strict booleans and valid CPU delta',()=>{assert.equal(settings({enabled:'true'}).enabled,false);assert.equal(cpuPercent({idle:100,total:200},{idle:120,total:300}),80);assert.equal(cpuPercent({idle:1,total:1},{idle:1,total:1}),null);});
