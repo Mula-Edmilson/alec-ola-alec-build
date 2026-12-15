@@ -305,47 +305,58 @@ const alecCloudBackupProfileAtStartup=(()=>{
   try{return parseBackupProfile(process.env.ALEC_CLOUD_BACKUP_PROFILE);}catch{return null;}
 })();
 const alecCloudBackupOptIn=process.env.ALEC_CLOUD_BACKUP_ENABLED==='1';
-let alecCloudBackupStore,alecCloudBackupTimer,alecCloudBackupLast='not_started',alecCloudBackupRunning=false;
-function alecCloudBackupAuthorized(){
-  return alecCloudBackupOptIn&&!!alecCloudBackupProfileAtStartup&&alecMissionAuthorized()&&
-    config.alecUnifiedMemory===true&&alecSecurityAvailable();
+const alecCloudCheckpointsOptIn=process.env.ALEC_CLOUD_CHECKPOINTS_ENABLED==='1';
+let alecCloudBackupStore,alecCloudBackupTimer;
+function alecCloudKindEnabled(kind){
+  return kind==='memory'?alecCloudBackupOptIn:alecCloudCheckpointsOptIn;
+}
+function alecCloudKindAuthorized(kind){
+  return !!alecCloudBackupProfileAtStartup&&alecMissionAuthorized()&&alecSecurityAvailable()&&
+    (kind==='memory'?config.alecUnifiedMemory===true:alecMissions().dispatchStatus().available===true);
+}
+function alecCloudIdle(){
+  return !busy&&!queued&&!alecLivePlayback&&!alecLiveCoreInFlight&&!alecContext.getStore()&&!update.installing;
 }
 function alecCloudBackup(){
-  if(!alecCloudBackupAuthorized())throw Error('cloud_backup_not_authorized');
   const p=alecCloudBackupProfileAtStartup,dir=alecPath.dirname(CONFIG_PATH);
-  let correlation;
-  return alecCloudBackupStore??=createMemoryBackup({
+  const correlations=new Map();
+  return alecCloudBackupStore??=createDesktopCloudSync({
     profile:p,credentialStore:createWindowsMcpCredentialStore(alecPath.join(dir,'alec-cloud-credentials')),
-    file:alecPath.join(dir,'alec-cloud-backup-'+p.deviceId+'.json'),
-    getSnapshot:()=>alecMemory().snapshot(),authorize:alecCloudBackupAuthorized,
-    audit:outcome=>{
-      if(outcome==='started')correlation=alecLiveUUID();
-      alecSecurityJournal().append({action:'run',resource:'cloud-memory-backup',correlation,outcome});
+    files:{memory:alecPath.join(dir,'alec-cloud-backup-'+p.deviceId+'.json'),
+      mission:alecPath.join(dir,'alec-cloud-mission-'+p.deviceId+'.json'),
+      heal:alecPath.join(dir,'alec-cloud-heal-'+p.deviceId+'.json')},
+    getSnapshots:{
+      memory:()=>{requireSnapshotSource(alecPath.join(dir,'alec-adaptive-memory.json'));return alecMemory().snapshot();},
+      mission:()=>{requireSnapshotSource(alecPath.join(dir,'alec-missions-v1.json'));return alecMissions().list();},
+      heal:()=>alecAutoHealStatus(),
+    },
+    enabled:alecCloudKindEnabled,authorize:alecCloudKindAuthorized,idle:alecCloudIdle,
+    audit:(kind,outcome)=>{
+      if(outcome==='started')correlations.set(kind,alecLiveUUID());
+      alecSecurityJournal().append({action:'run',resource:'cloud-'+kind+'-backup',correlation:correlations.get(kind),outcome});
     }
   });
 }
 async function alecCloudBackupTick(){
-  if(alecCloudBackupRunning||!alecCloudBackupAuthorized()||busy||queued||alecLivePlayback||alecLiveCoreInFlight)return;
-  alecCloudBackupRunning=true;
-  try{
-    const receipt=await alecCloudBackup().run();
-    if(alecCloudBackupAuthorized())alecCloudBackupLast=receipt.status;
-  }catch{alecCloudBackupLast='unverified';}
-  finally{alecCloudBackupRunning=false;}
+  if(!alecCloudBackupProfileAtStartup||!alecCloudIdle())return;
+  try{await alecCloudBackup().tick();}catch{}
 }
 function alecCloudBackupPanelData(){
-  if(!alecCloudBackupOptIn)return {status:'disabled'};
-  if(!alecCloudBackupProfileAtStartup)return {status:'configuration_required'};
-  if(!alecCloudBackupAuthorized())return {status:'disabled'};
-  if(!alecCloudBackupTimer){
-    // No credentials or network until the local host's gates pass; schedule
-    // asynchronously outside the current render. Never block Normal or Live.
-    alecCloudBackupTimer=setInterval(()=>{void alecCloudBackupTick();},300000);
-    alecCloudBackupTimer.unref?.();
-    const first=setTimeout(()=>{void alecCloudBackupTick();},15000);
-    first.unref?.();
-  }
-  return {status:alecCloudBackupRunning?'running':alecCloudBackupLast};
+  const configured=alecCloudBackupOptIn||alecCloudCheckpointsOptIn;
+  if(!configured)return {status:'disabled',mission:'disabled',heal:'disabled'};
+  if(!alecCloudBackupProfileAtStartup)return {status:alecCloudBackupOptIn?'configuration_required':'disabled',mission:alecCloudCheckpointsOptIn?'configuration_required':'disabled',heal:alecCloudCheckpointsOptIn?'configuration_required':'disabled'};
+  try{
+    const sync=alecCloudBackup();
+    if(!alecCloudBackupTimer){
+      // A single non-overlapping background cycle, rotating through the enabled kinds.
+      // Never upload or load credentials unless the host authorization and idle gates pass.
+      alecCloudBackupTimer=setInterval(()=>{void alecCloudBackupTick();},300000);
+      alecCloudBackupTimer.unref?.();
+      const first=setTimeout(()=>{void alecCloudBackupTick();},15000);
+      first.unref?.();
+    }
+    const status=sync.status();return {status:status.memory,mission:status.mission,heal:status.heal};
+  }catch{return {status:'unverified',mission:'unverified',heal:'unverified'};}
 }
 function alecCloudReflectionPanelData(cognitive){
   // Local advisory view, not an authority or a model context. Reuse existing

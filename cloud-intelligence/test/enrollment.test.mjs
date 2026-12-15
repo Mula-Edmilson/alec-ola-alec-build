@@ -20,3 +20,13 @@ test('Android enrollment requires current pairing, exact owner and read-only sco
  assert.throws(()=>enrollmentStatements(e,1100),/invalid/);
  assert.throws(()=>enrollmentStatements({...e,scopes:['memory:write']},1000),/invalid/);
 });
+
+test('checkpoint enrollment requires explicit scope choice and does not rotate the vault',async()=>{
+ const map=new Map(),credentialStore={load:async k=>map.get(k),save:async(k,target,v)=>map.set(k,v)};
+ const opt={endpoint,deviceId,credentialStore,authorize:()=>true};
+ const a=await provisionDesktop(opt),b=await provisionDesktop({...opt,checkpoints:true});
+ assert.equal(a.tokenDigest,b.tokenDigest);assert.deepEqual(a.scopes,['memory:read','memory:write']);
+ assert.deepEqual(b.scopes,['memory:read','memory:write','mission:read','mission:write','heal:read','heal:write']);
+ assert.deepEqual(JSON.parse(enrollmentStatements(b,1000)[0].params[3]),b.scopes);
+ assert.throws(()=>enrollmentStatements({...b,scopes:[...b.scopes,'reflection:write']},1000),/scope_invalid/);
+});

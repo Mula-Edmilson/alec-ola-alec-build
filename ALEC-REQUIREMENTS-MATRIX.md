@@ -206,3 +206,7 @@ Adds observed-revision fencing against loss of an existing encrypted backup, exp
 ## Final Engineering — mission and heal cloud checkpoint substrate
 
 Added bounded encrypted mission-state and restricted Auto-Heal evidence snapshots, shared durable revision fencing, owner-isolated reserved Desktop records, optional exact checkpoint enrollment scopes, and advisory comparison that never authorizes resume. Tests use actual mission engine and SQLite adapter; CI pending. Host timer integration, real Worker deployment/activation, full plan/checkpoint recovery and device acceptance remain open. No claim of complete mission persistence or general-code Auto-Heal. No release.
+
+## Final Engineering — consolidated Desktop cloud wiring
+
+The host now packages the common checkpoint adapter, rotates enabled kinds on one idle timer, enforces separate checkpoint opt-in and current Trust gates, and blocks absent source files. The panel reports memory, mission and heal independently. Provisioning accepts the explicit checkpoint scope profile. Tests cover coordinator concurrency, authorization, source-loss protection and packaging anchors. CI and actual installed-host operation pending; no end-to-end sync until account and device gates are completed. Existing acceptance requirements and no-release rule remain unchanged.
