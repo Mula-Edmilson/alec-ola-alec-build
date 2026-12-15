@@ -84,11 +84,12 @@ export async function readCloudMemoryRecovery({profile,credentialStore,authorize
   audit('recorded');started=false;return {revision:remote.revision,...snapshot};
  }finally{key?.fill(0);token=undefined;if(started){try{audit('failed_or_uncertain');}catch{}}}
 }
-export function createSnapshotBackup({profile,credentialStore,file,getSnapshot,authorize=()=>false,audit,fetcher,clock=Date.now,kind,select,validate,isEmpty}={}){
+export function createSnapshotBackup({profile,credentialStore,file,getSnapshot,authorize=()=>false,audit,fetcher,clock=Date.now,kind,select,validate,isEmpty,archive=false}={}){
  const p=parseBackupProfile(JSON.stringify({endpoint:profile?.endpoint,deviceId:profile?.deviceId}));
  if(typeof credentialStore?.load!=='function'||typeof getSnapshot!=='function'||typeof audit!=='function')throw Error('cloud_backup_host_required');
  if(!['memory','mission','heal'].includes(kind)||typeof select!=='function'||typeof validate!=='function'||typeof isEmpty!=='function')throw Error('cloud_snapshot_contract_required');
- const recordId=p.recordId;
+ if(typeof archive!=='boolean'||archive&&kind!=='mission')throw Error('cloud_archive_contract_invalid');
+ const recordId=p.recordId+(archive?'-recovery':'');
  let active=null,busy=false,token,keyBytes;
  const permitted=()=>authorize()===true;
  const desired=()=>select(getSnapshot(),clock());
@@ -108,7 +109,7 @@ export function createSnapshotBackup({profile,credentialStore,file,getSnapshot,a
   authorize:({action,kind:requested})=>permitted()&&(requested===null||requested===kind)&&(action!=='queue'||sameSource()),
   client:{submit:async mutation=>{
    gate();
-   if(mutation.deleted||mutation.kind!==kind||mutation.id!==p.recordId)throw Error('cloud_backup_mutation_invalid');
+   if(mutation.deleted||mutation.kind!==kind||mutation.id!==recordId)throw Error('cloud_backup_mutation_invalid');
    const payload=await decryptRecord({kind,id:recordId,revision:mutation.baseRevision+1,ciphertext:mutation.ciphertext,keyBytes});
    if(!sameSource()||!equivalent({payload,expiresAt:mutation.expiresAt},active))throw Error('cloud_backup_source_changed');
    return client.submit(mutation);
@@ -122,7 +123,7 @@ export function createSnapshotBackup({profile,credentialStore,file,getSnapshot,a
    // No plaintext, IDs, tokens or errors go to the audit callback.
    audit('started');auditStarted=true;
    token=await credential('cloud-backup-token');
-   keyBytes=Buffer.from(await credential('cloud-backup-key'),'hex');
+   keyBytes=Buffer.from(await credential(archive?'cloud-mission-recovery-key':'cloud-backup-key'),'hex');
    gate();
    let remote;
    try{remote=await client.read(kind,recordId);}
@@ -140,7 +141,7 @@ export function createSnapshotBackup({profile,credentialStore,file,getSnapshot,a
    let acknowledgedPending=false;
    if(pending&&remote&&!remote.expired&&pending.mutation.baseRevision+1===baseRevision){
     const pm=pending.mutation;
-    if(pm.deleted||pm.kind!==kind||pm.id!==p.recordId)return {status:'review_required'};
+    if(pm.deleted||pm.kind!==kind||pm.id!==recordId)return {status:'review_required'};
     const prior=await decryptRecord({kind,id:recordId,revision:baseRevision,ciphertext:pm.ciphertext,keyBytes});
     acknowledgedPending=equivalent({payload:prior,expiresAt:pm.expiresAt},{payload:remote.payload,expiresAt:remote.expiresAt??null});
    }
@@ -150,7 +151,7 @@ export function createSnapshotBackup({profile,credentialStore,file,getSnapshot,a
    if(baseRevision>knownRevision)queue.recordObserved(kind,recordId,baseRevision);
    if(pending){
     const m=pending.mutation;
-    if(m.deleted||m.kind!==kind||m.id!==p.recordId)return {status:'review_required'};
+    if(m.deleted||m.kind!==kind||m.id!==recordId)return {status:'review_required'};
     const payload=await decryptRecord({kind,id:recordId,revision:m.baseRevision+1,ciphertext:m.ciphertext,keyBytes});
     if(!sameSource())return {status:'source_changed'};
     const pendingMatches=equivalent({payload,expiresAt:m.expiresAt},active);

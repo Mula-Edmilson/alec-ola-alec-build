@@ -13,6 +13,7 @@ import {createDurableOutbox} from '../src/outbox.mjs';
 import {runScheduledAgent} from '../src/scheduled-agent.mjs';
 import {createCheckpointBackup,selectMissionCheckpoint,selectHealCheckpoint,validateCheckpoint,compareCheckpoint} from '../src/checkpoint-backup.mjs';
 import {createMissionEngine} from '../../desktop-redesign/native/releases/1.0.0/alec-mission-engine.mjs';
+import {createMissionArchiveBackup,readMissionArchive,stageMissionArchive,provisionMissionRecoveryKey,readMissionStore,selectMissionArchive} from '../src/mission-archive.mjs';
 
 function adapter(sqlite){
  function prepare(sql){
@@ -187,4 +188,37 @@ test('agent job provisioning is disabled, idempotent, and does not activate exis
  assert.equal(f.sqlite.prepare("SELECT status FROM cloud_jobs WHERE job_id='alec-reflection'").get().status,'pending');
  assert.equal((await runScheduledAgent(f.env,{clock:()=>2000000000})).processed,1);
  assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM cloud_jobs WHERE status='disabled'").get().n,3);
+});
+
+test('explicit mission archive preserves full encrypted local state, separate key, owner fence and non-executable staging',async t=>{
+ const f=setup(t),deviceId='12345678-1234-1234-1234-123456789abc',other='abcdefab-abcd-abcd-abcd-abcdefabcdef',endpoint='https://alec-cloud-intelligence.example.workers.dev/';
+ const scope=['memory:read','memory:write','mission:read','mission:write'];
+ const token=randomBytes(32).toString('hex'),otherToken=randomBytes(32).toString('hex'),memoryKey=randomBytes(32).toString('hex');
+ const insert=f.sqlite.prepare('INSERT INTO cloud_devices(device_id,token_digest,device_type,scopes,created_at) VALUES(?,?,?,?,?)');
+ for(const [id,secret] of [[deviceId,token],[other,otherToken]])insert.run(id,createHash('sha256').update(secret).digest('hex'),'desktop',JSON.stringify(scope),1000);
+ const dir=mkdtempSync(join(tmpdir(),'alec-archive-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const file=join(dir,'missions.json'),profile={endpoint,deviceId},vault=new Map([['cloud-backup-token',token],['cloud-backup-key',memoryKey]]);
+ const credentialStore={load:async name=>vault.get(name),save:async(name,target,v)=>vault.set(name,v)};
+ let allowed=true;const opts={profile,credentialStore,authorize:()=>allowed,audit:()=>{},fetcher:f.localFetch};
+ assert.equal((await provisionMissionRecoveryKey(opts)).status,'provisioned');
+ assert.notEqual(vault.get('cloud-mission-recovery-key'),memoryKey);
+ assert.equal((await provisionMissionRecoveryKey(opts)).status,'existing');
+ const engine=createMissionEngine({file,operations:{fixture:{normalize:args=>args,effect:false,verify:async()=>true}},authorize:()=>true});
+ engine.create('private goal fixture',[{id:'step-a',operation:'fixture',args:{path:'private-file'},dependsOn:[]}]);
+ const backup=()=>createMissionArchiveBackup({...opts,file:join(dir,'queue.json'),getSnapshot:()=>readMissionStore(file)});
+ assert.equal((await backup().run()).status,'backed_up');assert.equal((await backup().run()).status,'current');
+ const remote=await readMissionArchive(opts);
+ assert.deepEqual(remote.payload.store,readMissionStore(file));
+ assert.doesNotMatch(JSON.stringify(f.sqlite.prepare('SELECT * FROM cloud_records').all()),/private-file|private goal/);
+ const client=(secret,key)=>createCloudClient({endpoint,enabled:()=>true,authorize:()=>true,getToken:()=>secret,getKey:()=>Buffer.from(key,'hex'),fetcher:f.localFetch});
+ await assert.rejects(client(otherToken,vault.get('cloud-mission-recovery-key')).read('mission','desktop-'+deviceId+'-recovery'),e=>e.status===403);
+ assert.equal((await client(otherToken,memoryKey).changes()).changes.length,0);
+ await assert.rejects(client(token,memoryKey).read('mission','desktop-'+deviceId+'-recovery'));
+ const target=join(dir,'candidate.mission-recovery-review.json'),receipt=stageMissionArchive({target,verified:remote,authorize:()=>true});
+ assert.equal(receipt.resumeAuthorized,false);
+ assert.equal(JSON.parse(readFileSync(target,'utf8')).resumeAuthorized,false);
+ assert.throws(()=>stageMissionArchive({target,verified:remote,authorize:()=>true}));
+ assert.throws(()=>stageMissionArchive({target:file,verified:remote,authorize:()=>true}));
+ assert.throws(()=>selectMissionArchive({...remote.payload.store,missions:[{...remote.payload.store.missions[0],goal:'password: fixture'}]}));
+ allowed=false;await assert.rejects(readMissionArchive(opts),/denied/);
 });

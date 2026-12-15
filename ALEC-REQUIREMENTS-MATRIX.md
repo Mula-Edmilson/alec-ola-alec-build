@@ -220,3 +220,6 @@ Added authenticated GET-only memory search (local embeddings optional, lexical f
 
 ## Final engineering — cloud recall runtime wiring
 Added shared cache integration in Normal/Live, default off, refreshed after successful authorized idle backup. Exact local evidence match, revocation and age checks, bounded local embeddings, no foreground network to Worker. Prior cloud review CI passed and schema v4 verified with 4 disabled jobs. New runtime checks pending; no full executable mission restore, general-code Auto-Heal, activated agent, APK or physical acceptance claim. No release.
+
+## Final engineering — explicit mission recovery archive
+Added owner-only encrypted full bounded mission store archive, independent DPAPI key, explicit local consent, revision fence, read-only exclusive staging, and integration tests. Unlike metadata checkpoints it may include approved personal paths/arguments, never uploaded automatically. Does not activate dispatch, restore executable Auto-Heal, or establish physical acceptance. CI and updated Worker deployment pending. Prior semantic Normal/Live integration CI passed. No release.
