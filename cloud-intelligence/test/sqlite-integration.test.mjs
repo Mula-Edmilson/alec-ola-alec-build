@@ -175,3 +175,16 @@ test('encrypted mission and heal checkpoints: real SQLite, isolated owners, no e
  assert.equal((await backup('mission').run()).status,'backed_up');
  const before=requests;allowed=false;assert.equal((await backup('heal').run()).status,'disabled');assert.equal(requests,before);
 });
+
+test('agent job provisioning is disabled, idempotent, and does not activate existing jobs',async t=>{
+ const f=setup(t);
+ const migration=readFileSync(new URL('../migrations/0004_disabled_agent_jobs.sql',import.meta.url),'utf8');
+ f.sqlite.exec(migration);
+ assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM cloud_jobs WHERE status='disabled'").get().n,4);
+ assert.equal((await runScheduledAgent(f.env,{clock:()=>2000000000})).processed,0);
+ f.sqlite.prepare("UPDATE cloud_jobs SET status='pending',next_run_at=2000000000 WHERE job_id='alec-reflection'").run();
+ f.sqlite.exec(migration);
+ assert.equal(f.sqlite.prepare("SELECT status FROM cloud_jobs WHERE job_id='alec-reflection'").get().status,'pending');
+ assert.equal((await runScheduledAgent(f.env,{clock:()=>2000000000})).processed,1);
+ assert.equal(f.sqlite.prepare("SELECT count(*) AS n FROM cloud_jobs WHERE status='disabled'").get().n,3);
+});

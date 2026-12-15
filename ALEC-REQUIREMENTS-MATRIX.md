@@ -214,3 +214,6 @@ The host now packages the common checkpoint adapter, rotates enabled kinds on on
 ## Final Engineering — account subdomain and native Android candidate
 
 Account workers.dev origin created, verified route/preview disabled; Billing Read remains denied. Recovered original V18 source and prepared separate V18.1 read-only cloud-memory candidate; Java/Node protocol fixture and six rejection checks passed, original Bridge preserved. Android SDK, actual device Keystore/signing, APK and real sync still pending. Added trusted Windows DPAPI-based approval CLI, test suite pending CI. Previous b6257e7 Cloud/Windows/integration CI approved. Do not mark Android, semantic recall, 24/7 agent, full mission/Heal restore, or physical Issue #9 complete. No release.
+
+## Final engineering — cloud review and agent preparation
+Added authenticated GET-only memory search (local embeddings optional, lexical fallback, local evidence intersection), mission/heal evidence review with resume explicitly denied, trusted Windows review CLI, and idempotent schema migration for four disabled scheduler jobs. Automated tests pending. This is not full Normal/Live semantic recall integration, executable recovery, activated 24/7 agent or physical certification. Android APK still blocked by missing SDK/network in current environment. No release.
