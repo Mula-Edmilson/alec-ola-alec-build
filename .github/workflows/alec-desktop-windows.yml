@@ -43,6 +43,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Verify real Windows process-tree cleanup before build
+        if: github.ref_name == 'alec-100-cognitive-intelligence'
+        shell: pwsh
+        run: ./desktop-redesign/native/releases/1.0.0/test-stop-alec-ci-process-tree.ps1
       - name: Checkout exact Roamies source
         shell: bash
         run: |
@@ -350,7 +354,7 @@ jobs:
             @{ state='unavailable'; variant='baseline-0.8.5'; reason=$_.Exception.Message } |
               ConvertTo-Json | Set-Content -LiteralPath $result -Encoding utf8NoBOM
           } finally {
-            if ($appProcess -and -not $appProcess.HasExited) { taskkill /PID $appProcess.Id /T /F | Out-Null }
+            if ($appProcess) { & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/stop-alec-ci-process-tree.ps1') -RootProcess $appProcess }
           }
       - name: Seed a representative 0.8.5 profile before in-place installation
         if: github.ref_name == 'alec-100-cognitive-intelligence'
@@ -614,7 +618,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw 'Installed Desktop did not persist conservative mission recovery' }
             }
           } finally {
-            if (-not $run.HasExited) { taskkill /PID $run.Id /T /F | Out-Null }
+            & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/stop-alec-ci-process-tree.ps1') -RootProcess $run
           }
           if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
             if (!$run.WaitForExit(15000)) { throw 'Installed Desktop did not exit' }
@@ -637,7 +641,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw 'Mission recovery not stable across Desktop restart' }
               Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'ALEC-installed-mission-recovery.json') -Destination (Join-Path $env:GITHUB_WORKSPACE 'candidate')
             } finally {
-              if (!$second.HasExited) { taskkill /PID $second.Id /T /F | Out-Null }
+              & (Join-Path $env:GITHUB_WORKSPACE 'desktop-redesign/native/releases/1.0.0/stop-alec-ci-process-tree.ps1') -RootProcess $second
             }
           }
           if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {

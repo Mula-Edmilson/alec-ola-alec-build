@@ -33,6 +33,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Verify real Windows process-tree cleanup
+        shell: pwsh
+        run: ./desktop-redesign/native/releases/1.0.0/test-stop-alec-ci-process-tree.ps1
       - name: Verify Windows LF and CRLF local write policy source preparation
         run: node --test desktop-redesign/native/releases/1.0.0/apply-local-write-policy.test.mjs
       - name: Verify fixed physical precision evidence gates (synthetic validator tests only)
