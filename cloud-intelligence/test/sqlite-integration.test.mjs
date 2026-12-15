@@ -11,6 +11,8 @@ import worker from '../src/worker.mjs';
 import {createCloudClient} from '../src/client.mjs';
 import {createDurableOutbox} from '../src/outbox.mjs';
 import {runScheduledAgent} from '../src/scheduled-agent.mjs';
+import {createCheckpointBackup,selectMissionCheckpoint,selectHealCheckpoint,validateCheckpoint,compareCheckpoint} from '../src/checkpoint-backup.mjs';
+import {createMissionEngine} from '../../desktop-redesign/native/releases/1.0.0/alec-mission-engine.mjs';
 
 function adapter(sqlite){
  function prepare(sql){
@@ -135,4 +137,41 @@ test('paired Android can only read assigned desktop snapshot and cannot write ev
  f.sqlite.prepare('UPDATE cloud_pair_grants SET revoked_at=1001 WHERE reader_id=?').run(phone);
  await assert.rejects(p.read('memory','desktop-'+owner),e=>e.status===403);
  assert.equal((await p.changes()).changes.length,0);
+});
+
+test('encrypted mission and heal checkpoints: real SQLite, isolated owners, no executable data, no automatic resume',async t=>{
+ const f=setup(t),deviceId='12345678-1234-1234-1234-123456789abc',other='abcdefab-abcd-abcd-abcd-abcdefabcdef',endpoint='https://alec-cloud-intelligence.example.workers.dev/';
+ const scopes=['memory:read','memory:write','mission:read','mission:write','heal:read','heal:write'];
+ const token=randomBytes(32).toString('hex'),otherToken=randomBytes(32).toString('hex'),key=randomBytes(32).toString('hex');
+ const insert=f.sqlite.prepare('INSERT INTO cloud_devices(device_id,token_digest,device_type,scopes,created_at) VALUES(?,?,?,?,?)');
+ for(const [id,secret] of [[deviceId,token],[other,otherToken]])insert.run(id,createHash('sha256').update(secret).digest('hex'),'desktop',JSON.stringify(scopes),1000);
+ const dir=mkdtempSync(join(tmpdir(),'alec-checkpoint-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ let allowed=true,requests=0;
+ const profile={endpoint,deviceId},credentialStore={load:async name=>name==='cloud-backup-token'?token:key};
+ const fetcher=(u,o)=>{requests++;return f.localFetch(u,o)};
+ const engine=createMissionEngine({file:join(dir,'missions.json'),operations:{fixture:{normalize:args=>args,effect:false,execute:async()=>({})}},authorize:()=>true});
+ engine.create('private goal fixture',[{id:'step-a',operation:'fixture',args:{path:'private-file'},dependsOn:[]}]);
+ const heal={scope:'approved_restricted_data_programs_and_javascript_modules',generalCodeRepair:false,state:'monitoring',enabled:true,authorized:true,auditAvailable:true,sandboxIntegrity:true,dispatchEnabled:true,configured:1,active:1,unavailable:0,javascriptModules:{modules:[{id:'private-module',state:'active',digest:'a'.repeat(64),code:'private-code'}]}};
+ const backup=(kind,file=kind)=>createCheckpointBackup({kind,profile,credentialStore,file:join(dir,file+'.json'),getSnapshot:()=>kind==='mission'?engine.list():heal,authorize:()=>allowed,audit:()=>{},fetcher});
+ assert.equal((await backup('mission').run()).status,'backed_up');
+ assert.equal((await backup('heal').run()).status,'backed_up');
+ assert.equal((await backup('mission').run()).status,'current');
+ const client=secret=>createCloudClient({endpoint,enabled:()=>true,authorize:()=>true,getToken:()=>secret,getKey:()=>Buffer.from(key,'hex'),fetcher});
+ const a=client(token),b=client(otherToken);
+ const mission=(await a.read('mission','desktop-'+deviceId)).payload,remoteHeal=(await a.read('heal','desktop-'+deviceId)).payload;
+ assert.deepEqual(mission,selectMissionCheckpoint(engine.list()).payload);
+ assert.deepEqual(remoteHeal,selectHealCheckpoint(heal).payload);
+ assert.deepEqual(compareCheckpoint('mission',mission,engine.list()),{status:'matches_local',resumeAuthorized:false});
+ assert.deepEqual(compareCheckpoint('mission',mission,[]),{status:'review_required',resumeAuthorized:false});
+ assert.throws(()=>validateCheckpoint('heal',{...remoteHeal,code:'private-code'},null));
+ assert.doesNotMatch(JSON.stringify([mission,remoteHeal]),/private-|step-a|fixture/);
+ for(const kind of ['mission','heal']){
+  await assert.rejects(b.read(kind,'desktop-'+deviceId),e=>e.status===403);
+  await assert.rejects(b.submit(await b.seal({kind,id:'desktop-'+deviceId,baseRevision:1,payload:{}})),e=>e.status===403);
+ }
+ assert.equal((await b.changes()).changes.length,0);
+ engine.cancel(engine.list()[0].id);
+ assert.equal((await backup('mission','fresh').run()).status,'review_required');
+ assert.equal((await backup('mission').run()).status,'backed_up');
+ const before=requests;allowed=false;assert.equal((await backup('heal').run()).status,'disabled');assert.equal(requests,before);
 });

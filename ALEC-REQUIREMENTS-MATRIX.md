@@ -202,3 +202,7 @@ Revisão de código testada: `db2e179479caa47aacadd4768a5651744afd7179`. [Regres
 ## Final Engineering Completion & Certification — cloud continuation
 
 Adds observed-revision fencing against loss of an existing encrypted backup, explicit recovery of missing local memory using the original DPAPI key, and owner isolation of reserved Desktop cloud memory records. CI and physical evidence pending for this continuation. See [cloud checkpoint](cloud-intelligence/README.md). Cloudflare activation blocked: Billing Read 403, account subdomain absent; Worker flags 0 and no Cron. Android native source unavailable in this repo; no registered device or end-to-end sync. Do not infer full 24/7 semantic intelligence, cloud mission/Auto-Heal persistence or release acceptance. Issue #9 approved evidence remains tied to its tested revision.
+
+## Final Engineering — mission and heal cloud checkpoint substrate
+
+Added bounded encrypted mission-state and restricted Auto-Heal evidence snapshots, shared durable revision fencing, owner-isolated reserved Desktop records, optional exact checkpoint enrollment scopes, and advisory comparison that never authorizes resume. Tests use actual mission engine and SQLite adapter; CI pending. Host timer integration, real Worker deployment/activation, full plan/checkpoint recovery and device acceptance remain open. No claim of complete mission persistence or general-code Auto-Heal. No release.
