@@ -32,6 +32,7 @@ const glue = readFileSync(new URL('./mission-sidekick.inc', import.meta.url), 'u
 source = "import { createApprovedGitHubReader } from './alec-github-reader.mjs';\n" +
   "import { createPersistentCognitiveProfile } from './alec-cognitive-profile.mjs';\n" +
   "import { reflectAuthorized } from './alec-cloud-reflection.mjs';\n" +
+  "import { parseBackupProfile, createMemoryBackup } from './alec-cloud/memory-backup.mjs';\n" +
   "import { recallSavedConversations, normalConversationContext } from './alec-conversation-store.mjs';\nimport { captureConversationMemory, saveExplicitConversationMemory } from './alec-conversation-learning.mjs';\n" +
   "import { createTurnEvidence, planProviderHandoff, resolveProviderHandoff, localMissionStatusRequest, localMissionStatus, localCognitiveStatusRequest, localCognitiveStatus, localAutoHealStatusRequest, localAutoHealStatus, adaptNormalToolResults } from './alec-unified-intelligence.mjs';\n" +
   "import { createGitHubWorkBroker, readGitHubWriteProfile, gitHubWriteCredentialTarget } from './alec-github-work.mjs';\n" +
@@ -379,6 +380,9 @@ dashboard = replaceOnce(dashboard, renderer, [
   "      p.learn?btn(p.share?'Suspender partilha cognitiva':'Autorizar estatísticas ao modelo',()=>alecConfirm(p.share?'Suspender partilha de estatísticas?':'Enviar apenas contagens e resultados por tipo de operação ao modelo activo?',()=>policy(true,!p.share)),{disabled:!p.share&&!cloud}):null,",
   "      !cloud?el('small',{textContent:'A partilha de estatísticas operacionais exige autorização geral cloud. A recordação de conversas tem autorização própria.'}):null,",
   "      ...d.lessons.map(x=>el('small',{textContent:x.operation+' · '+x.verified+' verificadas / '+x.failed+' falhas / '+x.uncertain+' por confirmar'})),",
+  "      el('h3',{textContent:'Backup cifrado Cloud Intelligence'}),",
+  "      el('small',{textContent:({disabled:'Desactivado',configuration_required:'Perfil cloud necessário',not_started:'A aguardar primeira sincronização',running:'A sincronizar',current:'Backup actualizado',backed_up:'Backup confirmado',empty:'Sem memórias elegíveis',unverified:'Sincronização por confirmar',review_required:'Revisão necessária',source_changed:'Memória alterada; nova verificação necessária',idle:'A aguardar nova tentativa',conflict:'Conflito de revisão',reconcile:'Reconciliação necessária'})[d.cloudBackup?.status]||'Indisponível'}),",
+  "      el('small',{textContent:'O backup necessita de configuração local própria. A memória local continua a ser a fonte principal; não restaura automaticamente.'}),",
   "      d.reflection?.available?el('h3',{textContent:'Sugestões do ALEC'}):null,",
   "      d.reflection?.available&&!d.reflection.items.length?el('small',{textContent:'Nenhuma sugestão baseada em evidência neste momento.'}):null,",
   "      ...(d.reflection?.available?d.reflection.items:[]).map(x=>el('p',{textContent:x.message})),",
@@ -542,6 +546,9 @@ copyFileSync(new URL('./alec-github-work.mjs', import.meta.url), resolve(root, '
 copyFileSync(new URL('./alec-cognitive-profile.mjs', import.meta.url), resolve(root, 'alec-cognitive-profile.mjs'));
 // Single source of truth: the cloud project and packaged desktop use the same module.
 copyFileSync(new URL('../../../../cloud-intelligence/src/reflection.mjs', import.meta.url), resolve(root,'alec-cloud-reflection.mjs'));
+mkdirSync(resolve(root,'alec-cloud'),{recursive:true});
+for(const file of ['client.mjs','outbox.mjs','memory-backup.mjs'])
+  copyFileSync(new URL('../../../../cloud-intelligence/src/'+file,import.meta.url),resolve(root,'alec-cloud',file));
 for(const file of ['alec-conversation-recall','alec-conversation-store','alec-conversation-learning','alec-conversation-association','alec-conversation-consolidation','alec-conversation-embeddings']){
   copyFileSync(new URL('./'+file+'.mjs',import.meta.url),resolve(root,file+'.mjs'));
   const spec=readFileSync(new URL('./'+file+'.test.mjs',import.meta.url),'utf8');

@@ -74,6 +74,10 @@ async function mutate(request,db,auth) {
   let value;
   try {value=normalizeMutation(await bodyLimited(request));}
   catch(e){return error(e.message==='body_too_large'?413:400,'invalid_body');}
+  if(value.kind==='memory'&&value.id.startsWith('desktop-')&&
+     value.id!=='desktop-'+auth.id){
+    await audit(db,auth,'record_write','denied');return error(403,'owner_denied');
+  }
   if(!auth.scopes.includes(value.kind+':write')){await audit(db,auth,'record_write','denied');return error(403,'scope_denied');}
   // Deterministic idempotency key binds the exact normalized request.
   const requestId=await sha256(JSON.stringify(value));

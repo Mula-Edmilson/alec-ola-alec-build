@@ -299,6 +299,54 @@ async function alecLiveRecall(context,query,authorized,signal){
   if(!permitted())return {available:false,reason:'conversation_recall_not_authorized',conversation_history:{available:false,conversations:[]}};
   return {...current,available:!!current.context||current.available||history.available,conversation_history:history};
 }
+// Startup-provisioned Cloudflare backup profile. This is deliberately separate
+// from provider memory-sharing consent; local learning alone never enables it.
+const alecCloudBackupProfileAtStartup=(()=>{
+  try{return parseBackupProfile(process.env.ALEC_CLOUD_BACKUP_PROFILE);}catch{return null;}
+})();
+const alecCloudBackupOptIn=process.env.ALEC_CLOUD_BACKUP_ENABLED==='1';
+let alecCloudBackupStore,alecCloudBackupTimer,alecCloudBackupLast='not_started',alecCloudBackupRunning=false;
+function alecCloudBackupAuthorized(){
+  return alecCloudBackupOptIn&&!!alecCloudBackupProfileAtStartup&&alecMissionAuthorized()&&
+    config.alecUnifiedMemory===true&&alecSecurityAvailable();
+}
+function alecCloudBackup(){
+  if(!alecCloudBackupAuthorized())throw Error('cloud_backup_not_authorized');
+  const p=alecCloudBackupProfileAtStartup,dir=alecPath.dirname(CONFIG_PATH);
+  let correlation;
+  return alecCloudBackupStore??=createMemoryBackup({
+    profile:p,credentialStore:createWindowsMcpCredentialStore(alecPath.join(dir,'alec-cloud-credentials')),
+    file:alecPath.join(dir,'alec-cloud-backup-'+p.deviceId+'.json'),
+    getSnapshot:()=>alecMemory().snapshot(),authorize:alecCloudBackupAuthorized,
+    audit:outcome=>{
+      if(outcome==='started')correlation=alecLiveUUID();
+      alecSecurityJournal().append({action:'run',resource:'cloud-memory-backup',correlation,outcome});
+    }
+  });
+}
+async function alecCloudBackupTick(){
+  if(alecCloudBackupRunning||!alecCloudBackupAuthorized()||busy||queued||alecLivePlayback||alecLiveCoreInFlight)return;
+  alecCloudBackupRunning=true;
+  try{
+    const receipt=await alecCloudBackup().run();
+    if(alecCloudBackupAuthorized())alecCloudBackupLast=receipt.status;
+  }catch{alecCloudBackupLast='unverified';}
+  finally{alecCloudBackupRunning=false;}
+}
+function alecCloudBackupPanelData(){
+  if(!alecCloudBackupOptIn)return {status:'disabled'};
+  if(!alecCloudBackupProfileAtStartup)return {status:'configuration_required'};
+  if(!alecCloudBackupAuthorized())return {status:'disabled'};
+  if(!alecCloudBackupTimer){
+    // No credentials or network until the local host's gates pass; schedule
+    // asynchronously outside the current render. Never block Normal or Live.
+    alecCloudBackupTimer=setInterval(()=>{void alecCloudBackupTick();},300000);
+    alecCloudBackupTimer.unref?.();
+    const first=setTimeout(()=>{void alecCloudBackupTick();},15000);
+    first.unref?.();
+  }
+  return {status:alecCloudBackupRunning?'running':alecCloudBackupLast};
+}
 function alecCloudReflectionPanelData(cognitive){
   // Local advisory view, not an authority or a model context. Reuse existing
   // learning consent and deny Remote, update and unavailable audit paths.
@@ -314,7 +362,7 @@ function alecCloudReflectionPanelData(cognitive){
 }
 function alecCognitivePanelData(){
   if(process.platform!=='win32'||alecContext.getStore())return null;
-  try{const cognitive=alecCognitiveProfile().snapshot();return {...cognitive,reflection:alecCloudReflectionPanelData(cognitive),conversationRecall:alecConversationRecallAllowed('live'),conversationRecallNormal:alecConversationRecallAllowed('normal'),conversationLearning:config.alecUnifiedMemory===true||(config.alecUnifiedMemory===undefined&&config.alecConversationLearning===true),unifiedMemory:config.alecUnifiedMemory===true,paths:{
+  try{const cognitive=alecCognitiveProfile().snapshot();return {...cognitive,reflection:alecCloudReflectionPanelData(cognitive),cloudBackup:alecCloudBackupPanelData(),conversationRecall:alecConversationRecallAllowed('live'),conversationRecallNormal:alecConversationRecallAllowed('normal'),conversationLearning:config.alecUnifiedMemory===true||(config.alecUnifiedMemory===undefined&&config.alecConversationLearning===true),unifiedMemory:config.alecUnifiedMemory===true,paths:{
     profile:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-cognitive-profile-v1.json'),
     semantic:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-adaptive-memory.json'),
     missions:alecPath.join(alecPath.dirname(CONFIG_PATH),'alec-missions-v1.json'),
