@@ -55,12 +55,12 @@ updated = replaceOnce(updated, memoryReview, memoryReview +
 const pressureTimer = "setInterval(()=>{void alecProactive.tick();},60000).unref?.();";
 updated = replaceOnce(updated, pressureTimer, pressureTimer + "\nsetInterval(()=>{void alecProactive.tickPressure();},5000).unref?.();");
 // Explicit system alert voice and quiet controls; never send process names to TTS.
-updated = replaceOnce(updated, "import {createProactive,createConnections,", "import {monitorNotice,resolveLiveNotice,createProactive,createConnections,");
-updated = replaceOnce(updated, "if(alecLiveLocalAlerts.length){const text=alecLiveLocalAlerts.shift();send({type:'ui',msg:{kind:'say',text,mood:'concerned'}});alecLiveLastAudio=now;return;}", "if(alecLiveLocalAlerts.length){const text=resolveLiveNotice(alecLiveLocalAlerts.shift(),config.alecProactive,now);if(text){send({type:'ui',msg:{kind:'say',text,mood:'concerned'}});alecLiveLastAudio=now;}return;}");
+updated = replaceOnce(updated, "import {createProactive,createConnections,", "import {monitorNotice,resolveLiveNotice,liveMonitorKind,createProactive,createConnections,");
+updated = replaceOnce(updated, "if(alecLiveLocalAlerts.length){const text=alecLiveLocalAlerts.shift();send({type:'ui',msg:{kind:'say',text,mood:'concerned'}});alecLiveLastAudio=now;return;}", "if(alecLiveLocalAlerts.length){const entry=alecLiveLocalAlerts.shift();const text=resolveLiveNotice(entry,config.alecProactive,now);if(text){send({type:'ui',msg:{kind:'say',text,mood:'concerned'}});const kind=liveMonitorKind(entry,config.alecProactive,now);if(kind&&alecLiveTurnEnded&&!alecLiveCoreInFlight&&!alecLiveActions?.pending&&alecLiveSession?.announceMonitor(kind)){alecLiveTurnEnded=false;alecLiveMode='think';alecNativeEvent({type:'thinking'});}alecLiveLastAudio=now;}return;}");
 
 updated = replaceOnce(updated, 'notify:alecLiveProactiveNotice});', `notify:(text,meta)=>{
   if(alecLiveLocked&&meta?.system){
-    if(alecLiveLocalAlerts.length<5)alecLiveLocalAlerts.push(monitorNotice(text));
+    if(alecLiveLocalAlerts.length<5)alecLiveLocalAlerts.push(monitorNotice(text,{kind:meta.kind,voice:meta.voice}));
     return;
   }
   alecLiveProactiveNotice(text);
@@ -79,7 +79,7 @@ const panelPath = resolve(root, '../../panel/panel.js');
 let panelSource = readFileSync(panelPath, 'utf8');
 panelSource = replaceOnce(panelSource, 'Amostragem a cada minuto quando o ALEC está livre.', 'CPU e RAM a cada 5 segundos para alertas; outros indicadores a cada minuto.');
 panelSource = replaceOnce(panelSource, "alerts:['Alertas discretos','Notificações locais com intervalo mínimo; sem chamadas ao modelo.']",
- "alerts:['Alertas discretos','Notificações locais com intervalo mínimo; sem chamadas ao modelo.'],systemVoice:['Voz dos alertas de sistema','Usa o TTS configurado fora do Live; pode consumir créditos. Não envia nomes dos processos.'],quiet:['Modo silencioso','Regista alertas no painel sem interromper reuniões ou chamadas.'],meetingQuiet:['Silêncio em possíveis reuniões','Verifica apenas o nome da aplicação activa quando há pressão de CPU/RAM. Pode silenciar mesmo sem chamada; não detecta reuniões no navegador.']");
+ "alerts:['Alertas discretos','Notificações locais com intervalo mínimo; sem chamadas ao modelo.'],systemVoice:['Voz dos alertas de sistema','Usa o TTS configurado no Normal e a sessão de voz existente no Live. Pode consumir créditos. Não envia nomes dos processos.'],quiet:['Modo silencioso','Regista alertas no painel sem interromper reuniões ou chamadas.'],meetingQuiet:['Silêncio em possíveis reuniões','Verifica apenas o nome da aplicação activa quando há pressão de CPU/RAM. Pode silenciar mesmo sem chamada; não detecta reuniões no navegador.']");
 panelSource = replaceOnce(panelSource, "['enabled','foreground','clipboard','alerts'].includes(key)", "['enabled','foreground','clipboard','alerts','systemVoice','meetingQuiet'].includes(key)");
 panelSource = replaceOnce(panelSource, "...toggles,el('div',{className:'row-btns'},btn(p.running?", `...toggles,
       ...[['cpuThreshold','Limite CPU (%)',1,99],['ramThreshold','Limite RAM (%)',1,99],['cpuSeconds','Duração CPU (s)',5,3600],['ramSeconds','Duração RAM (s)',5,3600]].map(([key,label,min,max])=>

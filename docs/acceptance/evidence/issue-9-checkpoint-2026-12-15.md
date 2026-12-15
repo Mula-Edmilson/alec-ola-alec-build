@@ -19,3 +19,7 @@ All three CI workflows passed for c24cc06: [regressions](https://github.com/Mula
 ## Continuation — baseline 92fa375
 
 CI passed for [regressions](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49616626589), [integration](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49616626593) and [Windows candidate](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49616626485). Next change adds event-only opt-in foreground meeting heuristic and consent/expiry checks at Live queue delivery. It does not prove an active call, does not detect browser/background calls, and does not add audible Live output. Tests cover unknown context, suppression, legacy queue compatibility and revocation. New CI and device acceptance remain outstanding.
+
+## Consolidated continuation — baseline 3593a14
+
+All three baseline workflows passed. See [comparative inventory and one-campaign physical acceptance plan](../ISSUE-9-ACCEPTANCE.md). The 1.0 overlay adds a fixed category-only Live announcement on the same socket, revokes previous tool authority, suppresses announcement-interval input transcription, and uses the transcript's accumulated user text instead of blindly concatenating provider chunks in the sidecar. Added controlled tests; new CI and physical before/after metrics remain pending. No claim of acoustic acceptance. No merge/release.

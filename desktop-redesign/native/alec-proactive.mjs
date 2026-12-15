@@ -205,8 +205,11 @@ export async function sampleMeetingContext({query=queryWindows,platform=process.
 }
 // Existing Live queue entries may be strings (other integrations). Only local monitor
 // notices use this typed entry and are subject to the monitor's revocation and expiry.
-export function monitorNotice(text,{at=Date.now()}={}){
- return {type:'monitor',text:String(text).slice(0,300),at};
+export function monitorNotice(text,{at=Date.now(),kind=null,voice=false}={}){
+ return {type:'monitor',text:String(text).slice(0,300),at,kind:['cpu','ram'].includes(kind)?kind:null,voice:voice===true};
+}
+export function liveMonitorKind(entry,options,now=Date.now()){
+ return resolveLiveNotice(entry,options,now)&&entry?.type==='monitor'&&entry.voice===true&&settings(options).systemVoice&&['cpu','ram'].includes(entry.kind)?entry.kind:null;
 }
 export function resolveLiveNotice(entry,options,now=Date.now()){
  if(typeof entry==='string')return entry;
@@ -225,7 +228,7 @@ export function createProactive({sample=sampleSystem,pressureSample=samplePressu
   const a=eligible(candidates,t);
   if(!a)return false;
   lastGlobal=t;lastKind[a.kind]=t;alerts=[{...a,at:t,suppressed:s.quiet?'manual':suppression},...alerts].slice(0,5);
-  if(!s.quiet&&!suppression)notify(a.text,{system:true,voice:s.systemVoice&&(a.kind==='cpu'||a.kind==='ram'),voiceText:a.voiceText??a.text});
+  if(!s.quiet&&!suppression)notify(a.text,{system:true,kind:a.kind,voice:s.systemVoice&&(a.kind==='cpu'||a.kind==='ram'),voiceText:a.voiceText??a.text});
   return true;
  }
  async function tickPressure(){

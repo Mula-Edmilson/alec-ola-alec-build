@@ -126,3 +126,25 @@ test('generated host learns ordinary Normal and Live user input before any model
   assert.match(store.context('Latitude',{provider:'local'}),/Latitude 5420/);
  }finally{fs.rmSync(directory,{recursive:true,force:true});}
 });
+
+test('monitor speech revokes previous objective authority until fresh user input',async()=>{
+ let executions=0;
+ const core={catalog:n=>n?{name:n,description:n,schema:{type:'object'}}:{tools:[{name:'open'}]},execute:async()=>{executions++;return {status:'verified'}}};
+ const a=createDirectLiveActions({core,authorize:()=>true,requireUserInput:true,context:{memory:()=>({}),skillsList:()=>({skills:[]})}});
+ try{
+  a.beginObjective();a.suspendObjective();
+  assert.equal((await a.call({id:'monitor-tool',name:'alec_core_skills',args:{}})).error,'user_request_required');
+  assert.equal(executions,0);
+  a.noteVoiceInput();const reply=await a.call({id:'fresh-user',name:'alec_core_skills',args:{}});
+  assert.equal(reply.status,'native_result');
+ }finally{a.close();}
+});
+test('cumulative provider transcription is not appended twice to persisted user text',()=>{
+ const rows=[],tr=createLiveTranscript({commit:m=>rows.push(m)});
+ tr.event({type:'input',text:'Abre'});
+ tr.event({type:'input',text:'Abre o VLC'});
+ tr.event({type:'input',text:'Abre o VLC',final:true});
+ assert.equal(tr.currentUserText,'Abre o VLC');
+ tr.event({type:'turn_complete'});
+ assert.equal(rows.length,1);assert.equal(rows[0][0].content,'Abre o VLC');
+});

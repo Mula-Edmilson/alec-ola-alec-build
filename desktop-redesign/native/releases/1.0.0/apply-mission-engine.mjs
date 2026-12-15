@@ -580,6 +580,25 @@ source = replaceOnce(source, 'createLiveCore({registry:alecSharedTools,nativePol
 source = replaceOnce(source, 'createReliableRegistry({registry:raw,allowed:()=>!!config.allowActions,', 'createReliableRegistry({registry:raw,requestActions:alecRequestNativeActionPermission,allowed:()=>!!config.allowActions,');
 copyFileSync(new URL('./alec-conversational-approval.mjs',import.meta.url),resolve(root,'alec-conversational-approval.mjs'));
 copyFileSync(new URL('./alec-conversational-approval.test.mjs',import.meta.url),resolve(root,'test/alec-conversational-approval.test.mjs'));
+// Issue #9: fixed, non-user, no-tool Live announcements on the existing socket.
+// Suppress input transcription during the announcement; an interruption ends it.
+// Never carry a previous objective's authority into an autonomous announcement.
+transport = replaceOnce(transport, "const socketCalls=new Set();", "const socketCalls=new Set();let monitorActive=false;");
+transport = replaceOnce(transport, "if(c?.interrupted){actions?.endVoiceTurn?.();emit({type:'interrupt'});}", "const wasMonitor=monitorActive;if(c?.interrupted){monitorActive=false;actions?.endVoiceTurn?.();emit({type:'interrupt'});}");
+transport = replaceOnce(transport, "if(typeof c?.inputTranscription?.text==='string'&&c.inputTranscription.text.trim()){", "if(!wasMonitor&&typeof c?.inputTranscription?.text==='string'&&c.inputTranscription.text.trim()){");
+transport = replaceOnce(transport, "   if(actions.nativeDirect){", "   if(wasMonitor){\n    send({toolResponse:{functionResponses:calls.map(c=>({id:c.id,name:c.name,response:{error:'monitor_notice_no_tools',status:'blocked'}}))}});\n   }else if(actions.nativeDirect){");
+transport = replaceOnce(transport, "if(c.turnComplete){actions?.endVoiceTurn?.();emit({type:'turn_complete'});}", "if(c.turnComplete){monitorActive=false;actions?.endVoiceTurn?.();emit({type:'turn_complete'});}");
+transport = replaceOnce(transport, "text(value){if(state!=='ready'", `announceMonitor(kind){
+   if(state!=='ready'||monitorActive||!actions?.nativeDirect||actions.pending||typeof actions.suspendObjective!=='function'||!['cpu','ram'].includes(kind))return false;
+   const message=kind==='cpu'?'O processador tem estado sob carga elevada. Consulta o diagnóstico.':'A memória RAM tem estado sob carga elevada. Consulta o diagnóstico.';
+   if(!send({realtimeInput:{text:'ALEC_INTERNAL_MONITOR_NOTICE: comunica apenas este aviso, sem ferramentas nem perguntas: '+message}}))return false;
+   actions.suspendObjective();monitorActive=true;return true;
+  },text(value){if(monitorActive||state!=='ready'`);
+transport = replaceOnce(transport, "text:value=>state==='ready'&&!!current?.text(value),", "announceMonitor:kind=>state==='ready'&&!!current?.announceMonitor(kind),text:value=>state==='ready'&&!!current?.text(value),");
+transport = replaceOnce(transport, " function endVoiceTurn(){voiceTurn=false;}", " function endVoiceTurn(){voiceTurn=false;}\n function suspendObjective(){hasUserInput=false;voiceTurn=false;resetObjective();}");
+transport = replaceOnce(transport, "cancelCalls,beginObjective,noteVoiceInput,endVoiceTurn,", "cancelCalls,beginObjective,noteVoiceInput,endVoiceTurn,suspendObjective,");
+source = replaceOnce(source, "turnWords=(turnWords+event.text).slice(-8000);", "turnWords=(alecLiveTranscript?.currentUserText??turnWords).slice(-8000);");
+
 for (const [file, content] of [[side,source],[live,transport],[panel,dashboard],[rust,shell],[native,nativeUpdated]]) writeFileSync(file,content);
 
 const isolatedRuntime=resolve(root,'../sandbox-runtime');

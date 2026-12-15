@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createProactive,settings,cpuPercent,sampleSystem,diagnosticTimeout,diagnosticFailure,diagnosticScript,queryWindows,rankPressureProcesses,samplePressureProcesses,pressureSetting,PRESSURE_PROCESS_SCRIPT,meetingContext,sampleMeetingContext,monitorNotice,resolveLiveNotice} from './alec-proactive.mjs';
+import {createProactive,settings,cpuPercent,sampleSystem,diagnosticTimeout,diagnosticFailure,diagnosticScript,queryWindows,rankPressureProcesses,samplePressureProcesses,pressureSetting,PRESSURE_PROCESS_SCRIPT,meetingContext,sampleMeetingContext,monitorNotice,resolveLiveNotice,liveMonitorKind} from './alec-proactive.mjs';
 const q={cpu:95,ram:93,totalMiB:8192,freeMiB:500,diskFreeGiB:20,battery:12,ac:false,app:'Code',clipSeq:1,clipType:'text',processes:[],partial:false};
 test('default disabled, manual read-only sample and no clipboard without consent',async()=>{let calls=0;const e=createProactive({sample:async(s,o)=>{calls++;assert.equal(s.clipboard,false);assert.equal(s.foreground,false);assert.equal(o.details,true);return q;}});assert.equal(await e.tick(),false);assert.equal(calls,0);assert.equal(await e.tick(true),true);assert.equal(calls,1);assert.equal(e.snapshot().alerts.length,0);assert.equal(Object.hasOwn(e.snapshot().latest,'clipSeq'),false);});
 test('pressure duration, global and per-kind cooldown, no repeated alerts',async()=>{
@@ -214,4 +214,15 @@ test('Live monitor notices expire and are discarded after revocation or quiet mo
  assert.equal(resolveLiveNotice(notice,s,61001),null);
  assert.equal(resolveLiveNotice(notice,s,999),null);
  assert.equal(resolveLiveNotice('legacy integration notice',{},1001),'legacy integration notice');
+});
+
+test('spoken Live notices require current consent, a bounded lifetime and fixed CPU/RAM category',()=>{
+ const s={enabled:true,alerts:true,systemVoice:true};
+ const entry=monitorNotice('Code private local detail',{kind:'cpu',voice:true,at:1000});
+ assert.equal(liveMonitorKind(entry,s,1001),'cpu');
+ for(const opts of [{systemVoice:false},{quiet:true},{meetingQuiet:true},{enabled:false},{alerts:false}])
+  assert.equal(liveMonitorKind(entry,{...s,...opts},1001),null);
+ assert.equal(liveMonitorKind(entry,s,61001),null);
+ assert.equal(liveMonitorKind(monitorNotice('arbitrary',{kind:'clipboard',voice:true,at:1000}),s,1001),null);
+ assert.equal(liveMonitorKind(monitorNotice('CPU',{kind:'cpu',voice:false,at:1000}),s,1001),null);
 });
