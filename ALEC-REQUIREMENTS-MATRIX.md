@@ -223,3 +223,6 @@ Added shared cache integration in Normal/Live, default off, refreshed after succ
 
 ## Final engineering — explicit mission recovery archive
 Added owner-only encrypted full bounded mission store archive, independent DPAPI key, explicit local consent, revision fence, read-only exclusive staging, and integration tests. Unlike metadata checkpoints it may include approved personal paths/arguments, never uploaded automatically. Does not activate dispatch, restore executable Auto-Heal, or establish physical acceptance. CI and updated Worker deployment pending. Prior semantic Normal/Live integration CI passed. No release.
+
+## Final engineering — mission restoration and deployed Worker
+Approved 6543467 archive CI complete; matching Worker deployed with all activation flags off and D1 v4 preserved. Explicit missing-store recovery implemented using real built-in operation registry and mission engine; archived digest/revision review, exclusive publication, interrupted effect recovery and dispatch suspension. Automated checks pending; actual stopped-host and effect certification remain required. Auto-Heal full recovery, Android APK, actual sync/agent and physical acceptance remain open. Billing Read denied; no paid service or release.
