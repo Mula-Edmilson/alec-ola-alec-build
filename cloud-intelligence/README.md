@@ -28,9 +28,9 @@ O design e os testes não alteram os motores existentes, Normal, Live, memória,
 | Persistent Cloud Memory | PARCIAL | D1 + API + adaptador cifrado; falta outbox, pairing, deployment privado e teste de restauro real. |
 | Automatic Memory Extraction | PARCIAL | Extracção local existente na baseline; sincronizar apenas candidatos aprovados pela política local, sem texto bruto de conversas. |
 | Semantic Memory Retrieval | PARCIAL | Ranking coseno verificado; falta geração/versão de embeddings, índice persistente e recuperação real em Normal/Live. |
-| Continuous Reflection | PENDENTE | Implementar reflexão e correcção de contradições sobre memória autorizada; preservar proveniência e distinção entre facto/inferência. |
-| Proactive Intelligence | PENDENTE | Implementar sugestões úteis e deduplicadas com limitação e preferências, sem execução externa implícita. |
-| 24/7 Autonomous Cloud Agent | PENDENTE | Implementar scheduler e handlers limitados; não activar Cron até controlo de custos, limites, segurança e testes. |
+| Continuous Reflection | PARCIAL | Motor local interpreta sinais de conflito e evidência operacional; falta integrar no runtime e validar revisão/correcção de memórias. |
+| Proactive Intelligence | PARCIAL | Sugestões ordenadas, deduplicação e limites de entrega; falta persistência real no host e apresentação Normal/Live. |
+| 24/7 Autonomous Cloud Agent | PARCIAL | Scheduler ligado ao código do Worker, leases e observações de metadados testados em D1; deployment e Cron ainda desactivados, sem reflexão semântica cloud. |
 | Desktop & Android Sync | PARCIAL | Contrato de revisões/alterações e cliente Node; falta outbox durável, resolução de conflitos, cursores persistentes, Android Keystore, pairing e ensaios em dispositivos. |
 | Cloud Mission Persistence | PARCIAL | Tipo mission no esquema, sem integração; preservar fonte local, não despachar Windows remotamente, validar estado e efeito antes de retomar. |
 | Cloud Auto-Heal | PARCIAL | Tipo heal no esquema, sem integração; só checkpoints aprovados, digest, compatibilidade, testes e rollback; nunca chaves ou artefactos executáveis sem validação. |
@@ -46,3 +46,14 @@ O design e os testes não alteram os motores existentes, Normal, Live, memória,
 - Manter `ALEC_CLOUD_ENABLED` desactivado e serviço sem exposição até concluir os gates; validar API com D1 real, Node e Android; executar testes de regressão Normal/Live, missões e Auto-Heal. Nenhuma publicação de releases.
 
 Este checkpoint é uma fundação verificável, não certificação das dez capacidades. O trabalho seguinte é integração no host real, execução dos testes, revisão de segurança e activação controlada, sem release.
+
+## Continuação — 15 de Dezembro de 2026
+
+- `b0e317d`: reflexão local e sugestões proactivas sobre evidência autorizada; 12/12 verificações isoladas.
+- `6b55873`: migração D1 v2, 5/5 operações; índices e observações de tarefas. Não foram inscritas tarefas permanentes.
+- `a5f272f`: agendador de metadados, dois gates de activação, leases de 120 segundos, máximo de duas tarefas por execução, 100 registos por amostra (mais uma linha para indicar truncamento). 6/6 verificações isoladas.
+- 10/10 verificações SQL reais na D1: tarefa elegível, aquisição, duplicação rejeitada, lease activa/expirada, recuperação, fencing de tentativa anterior, commit de observação/reagendamento, limpeza. Dados sintéticos removidos.
+- `159ea07`: handler scheduled ligado ao Worker. Nenhum deploy, Cron ou serviço pago activado.
+- `10362af`: testes Node reproduzíveis em `test/cognitive.test.mjs`; executar `node --test cloud-intelligence/test/*.test.mjs`. A suite Node completa ainda não foi executada neste ambiente; as verificações isoladas e SQL não equivalem à validação ponta a ponta.
+
+O scheduler só observa metadados: não lê ciphertext, não executa Windows, não invoca IA e não gera reflexão semântica na nuvem. O motor de reflexão local só usa sinais autorizados já existentes. O host deve fornecer persistência serializada dos recibos de entrega, controlo de autorização e ligação aos pontos de apresentação Normal/Live. Ainda não foi feita integração Desktop/Android, activação segura do Worker ou validação de quotas/facturação. Sem publicação de release.
