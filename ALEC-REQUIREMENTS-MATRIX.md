@@ -226,3 +226,12 @@ Added owner-only encrypted full bounded mission store archive, independent DPAPI
 
 ## Final engineering — mission restoration and deployed Worker
 Approved 6543467 archive CI complete; matching Worker deployed with all activation flags off and D1 v4 preserved. Explicit missing-store recovery implemented using real built-in operation registry and mission engine; archived digest/revision review, exclusive publication, interrupted effect recovery and dispatch suspension. Automated checks pending; actual stopped-host and effect certification remain required. Auto-Heal full recovery, Android APK, actual sync/agent and physical acceptance remain open. Billing Read denied; no paid service or release.
+
+
+## Migração Roamies 0.1.64 — validação nativa Windows
+
+| Evidência / requisito | Estado |
+| --- | --- |
+| Reconciliação de fonte e 109 ficheiros de regressão | Aprovado no [run 49884189995](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49884189995), commit `fc84dddc3d23362dea632bbd29a79b0509af81bf`, artefacto 17040047078. Sintaxe Rust não equivale a compilação. |
+| Compilação x64 da integração 0.1.64, instalação interna, verificação do painel, integridade, migração/restauro e reinício | Pipeline isolado [alec-roamies-064-windows.yml](.github/workflows/alec-roamies-064-windows.yml) preparado; aguarda resultado real. Provas e critérios em [upgrade/windows-064/README.md](upgrade/windows-064/README.md). Não usar a compilação antiga 0.1.51 como evidência desta migração. |
+| Aceitação física dos cenários Normal/Live, OAuth Gmail, hardware e actualização assinada | Pendente; testes no runner não substituem as provas do Latitude nem autorizam release. |
