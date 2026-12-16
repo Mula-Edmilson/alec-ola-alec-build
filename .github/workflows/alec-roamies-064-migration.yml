@@ -64,7 +64,7 @@ jobs:
         run: |
           if [ -d roamies-upgrade-work/showcase/tauri/sidecar ]; then
             mkdir -p roamies-upgrade-evidence/generated-source
-            for f in sidekick.mjs speaker.mjs fish.mjs chat.mjs test/prefix-fixture.mjs test/chat.test.mjs test/panel.test.mjs test/efficiency.mjs test/fishlong.test.mjs test/startup.test.mjs; do
+            for f in sidekick.mjs speaker.mjs fish.mjs chat.mjs test/prefix-fixture.mjs test/chat.test.mjs test/panel.test.mjs test/efficiency.mjs test/fishlong.test.mjs test/startup.test.mjs test/claudecode.test.mjs test/speaker.test.mjs test/prefix.test.mjs lite.mjs; do
               if [ -f "roamies-upgrade-work/showcase/tauri/sidecar/$f" ]; then
                 cp "roamies-upgrade-work/showcase/tauri/sidecar/$f" "roamies-upgrade-evidence/generated-source/${f##*/}"
               fi

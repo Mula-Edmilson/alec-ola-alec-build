@@ -13,7 +13,7 @@ export const patches=[
   {
     "path": "showcase/tauri/sidecar/test/prefix-fixture.mjs",
     "from": "export { tools };",
-    "to": "export { tools };\n\n// Exercise the candidate's actual shared catalogue and tool-result adapter.\n// The fixture represents inherited tools without a connected native cognitive\n// store, using the real policy/registry implementations and fake effect sinks.\nexport function selectFixtureTools(config, input=tools, {local=false,cognitive=[]}={}){\n  const audit=()=>{};\n  const result=runInNewContext(\"let alecReliableRegistry=null;\\n\"+section('function alecSharedTools(){','setLiveProviderErrorObserver(')+\"\\n alecSharedTools()\",{\n    config, tools:input, LITE_TOOLS, createReliableRegistry,\n    alecAuditInherited: ts=>process.platform==='win32'?mediateInheritedTools({tools:ts,available:()=>true,actionsAllowed:()=>!!config.allowActions,audit,requestActions:async()=>false}):ts,\n    alecCognitiveToolList:()=>cognitive,alecLocalFiles:{local:()=>local},\n    SIGMA_TOOL_NAMES:new Set(),alecSigma:{available:()=>false},alecContext:{getStore:()=>null},\n    alecLiveLocked:false,alecRequestNativeActionPermission:async()=>false,alecRecordReceipt:audit,\n  });\n  return adaptNormalToolResults(result);\n}"
+    "to": "export { tools };\n\n// Exercise the candidate's actual shared catalogue and tool-result adapter.\n// The fixture represents inherited tools without a connected native cognitive\n// store, using the real policy/registry implementations and fake effect sinks.\nexport function selectFixtureTools(config, input=tools, {local=false,cognitive=[]}={}){\n  const audit=()=>{};\n  const result=runInNewContext(\"let alecReliableRegistry=null;\\n\"+section('function alecSharedTools(){','setLiveProviderErrorObserver(')+\"\\n alecSharedTools()\",{\n    config, tools:input, LITE_TOOLS, createReliableRegistry,\n    alecAuditInherited: ts=>process.platform==='win32'?mediateInheritedTools({tools:ts,available:()=>true,actionsAllowed:()=>!!config.allowActions,audit,requestActions:async()=>false}):ts,\n    alecCognitiveToolList:()=>cognitive,alecLocalFiles:{local:()=>local},\n    SIGMA_TOOL_NAMES:new Set(),alecSigma:{available:()=>false},alecContext:{getStore:()=>null},\n    alecLiveLocked:false,alecRequestNativeActionPermission:async()=>false,alecRecordReceipt:audit,\n  });\n  return adaptNormalToolResults(Array.from(result)); // normalize VM array into the test runner realm\n}"
   },
   {
     "path": "showcase/tauri/sidecar/test/prefix-fixture.mjs",
@@ -184,6 +184,11 @@ export const patches=[
     "path": "showcase/tauri/sidecar/test/fishlong.test.mjs",
     "from": "assert.ok(FISH_CHOICES[1].perM < FISH_CHOICES[0].perM);",
     "to": "assert.ok(FISH_CHOICES.find(c=>c.id==='s2.1-pro').perM < FISH_CHOICES.find(c=>c.id==='drama-3').perM);"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/speaker.test.mjs",
+    "from": "  sp.setModel('s2.1-pro-free'); sp.setModel('nope');\n  assert.equal(sp.pick, 's2.1-pro', 'the free tier and unknown names are not picks');",
+    "to": "  sp.setModel('s2.1-pro-free');\n  assert.equal(sp.pick, 's2.1-pro-free', 'explicit free selection is a real pick');\n  assert.equal(sp.model, 's2.1-pro-free');\n  sp.setModel('nope');\n  assert.equal(sp.pick, 's2.1-pro-free', 'unknown model does not change the pick');"
   }
 ];
 const sha=s=>createHash('sha256').update(s).digest('hex');
