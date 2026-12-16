@@ -26,6 +26,15 @@ jobs:
         run: node --test upgrade/roamies-0.1.64/reconcile.test.mjs upgrade/roamies-0.1.64/reviewed-hunks.test.mjs upgrade/roamies-0.1.64/final-adapters.test.mjs
       - name: Single pinned migration block, preserving existing ALEC
         run: node upgrade/roamies-0.1.64/migrate.mjs roamies-upgrade-work roamies-upgrade-evidence
+      - name: Test exact lock repair policy
+        run: node --test upgrade/roamies-0.1.64/repair-lock.test.mjs
+      - name: Prepare missing pinned MCP transitive dependencies
+        run: node upgrade/roamies-0.1.64/repair-lock.mjs prepare roamies-upgrade-work roamies-upgrade-evidence
+      - name: Resolve only missing lock entries without executing lifecycle scripts
+        working-directory: roamies-upgrade-work/showcase/tauri/sidecar
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+      - name: Verify all existing dependency identities and both new exact pins
+        run: node upgrade/roamies-0.1.64/repair-lock.mjs verify roamies-upgrade-work roamies-upgrade-evidence
       - name: Verify locked GG 8.3 and ALEC MCP dependencies
         working-directory: roamies-upgrade-work/showcase/tauri/sidecar
         run: npm ci --ignore-scripts --no-audit --no-fund
