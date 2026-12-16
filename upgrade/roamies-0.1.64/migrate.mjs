@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {buildVioletGyroscope,verifyVioletGyroscope} from './violet-gyro.mjs';
 import {reconcileKnown} from './reconcile.mjs';
 import {reconcileReviewedHunks} from './reviewed-hunks.mjs';
+import {reconcileStructure} from './structure.mjs';
 const repo=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const base='362645466349f4c520ad453d94a94c2481776c2f',target='ce779ad68899a3ce0b17afbecf060a8f7885177e';
 const [workspaceArg='roamies-upgrade-work',reportArg='roamies-upgrade-evidence']=process.argv.slice(2);
@@ -50,7 +51,8 @@ try{
  evidence.initialConflicts=initialConflicts;evidence.resolved=[];
  for(const path of initialConflicts){
   const stages={base:git('show',':1:'+path),ours:git('show',':2:'+path),theirs:git('show',':3:'+path)};
-  const resolved=reconcileKnown(path,stages)??reconcileReviewedHunks(path,readFileSync(join(workspace,path),'utf8'));
+  const conflictText=readFileSync(join(workspace,path),'utf8');
+  const resolved=reconcileKnown(path,stages)??reconcileReviewedHunks(path,conflictText)??reconcileStructure(path,conflictText);
   if(!resolved)continue;
   writeFileSync(join(workspace,path),resolved.text);git('add','--',path);
   evidence.resolved.push({path,rule:resolved.rule});
