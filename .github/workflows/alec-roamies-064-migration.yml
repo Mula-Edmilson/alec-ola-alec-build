@@ -1,0 +1,34 @@
+name: ALEC Roamies 0.1.64 unified migration
+on:
+  push:
+    branches: [alec-100-cognitive-intelligence]
+    paths:
+      - 'upgrade/roamies-0.1.64/**'
+      - '.github/workflows/alec-roamies-064-migration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: alec-roamies-064-migration
+  cancel-in-progress: true
+jobs:
+  migrate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Single pinned migration block, preserving existing ALEC
+        run: node upgrade/roamies-0.1.64/migrate.mjs roamies-upgrade-work roamies-upgrade-evidence
+      - name: Upload source migration evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ALEC-Roamies-064-migration-evidence
+          path: roamies-upgrade-evidence/
+          if-no-files-found: error
+          retention-days: 14
