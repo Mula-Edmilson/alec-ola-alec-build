@@ -8,7 +8,7 @@ export const patches=[
   {
     "path": "showcase/tauri/sidecar/test/prefix-fixture.mjs",
     "from": "import { leanTools } from '../lean.mjs';",
-    "to": "import { leanTools } from '../lean.mjs';\nimport { createReliableRegistry } from '../alec-live-transport.mjs';\nimport { adaptNormalToolResults } from '../alec-unified-intelligence.mjs';\nimport { mediateInheritedTools } from '../alec-evolution-boundary.mjs';\nimport { aboutAlec } from '../alec-voice-preference.mjs';\nimport { compactAlecGuide } from '../alec-local-context.mjs';"
+    "to": "import { leanTools } from '../lean.mjs';\nimport { createReliableRegistry } from '../alec-live-transport.mjs';\nimport { adaptNormalToolResults } from '../alec-unified-intelligence.mjs';\nimport { mediateInheritedTools } from '../alec-evolution-boundary.mjs';\nimport { createVoicePreference, aboutAlec } from '../alec-voice-preference.mjs';\nimport { compactAlecGuide } from '../alec-local-context.mjs';"
   },
   {
     "path": "showcase/tauri/sidecar/test/prefix-fixture.mjs",
@@ -28,7 +28,7 @@ export const patches=[
   {
     "path": "showcase/tauri/sidecar/test/prefix-fixture.mjs",
     "from": "DEFAULT_VOICE: '', VERSION: '1.0.0',",
-    "to": "aboutAlec, compactAlecGuide, WAKE_OK:true, SNAP_OK:true, DEFAULT_VOICE: '', VERSION: '1.0.0',"
+    "to": "createVoicePreference, alecLegacyProfile:null, aboutAlec, compactAlecGuide, WAKE_OK:true, SNAP_OK:true, DEFAULT_VOICE: '', VERSION: '1.0.0',"
   },
   {
     "path": "showcase/tauri/sidecar/test/prefix-fixture.mjs",
@@ -63,7 +63,7 @@ export const patches=[
   {
     "path": "showcase/tauri/sidecar/test/efficiency.mjs",
     "from": "config: { onboarded: true }, signedIn: new Map([['local', true]]), updateModelPicks: noop,",
-    "to": "config: { onboarded: true }, alecLiveLocked:false, signedIn: new Map([['local', true]]), updateModelPicks: noop,"
+    "to": "config: { onboarded: true }, alecLiveLocked:false, alecReady:false, setInterval:(fn,ms)=>({unref(){return this;}}), setTimeout:(fn,ms)=>({unref(){return this;}}), signedIn: new Map([['local', true]]), updateModelPicks: noop,"
   },
   {
     "path": "showcase/tauri/sidecar/test/startup.test.mjs",
@@ -93,7 +93,7 @@ export const patches=[
   {
     "path": "showcase/tauri/sidecar/test/panel.test.mjs",
     "from": "requestAnimationFrame: noop, matchMedia: () => ({ matches: true }),",
-    "to": "queueMicrotask, requestAnimationFrame: noop, matchMedia: () => ({ matches: true }),"
+    "to": "queueMicrotask, requestAnimationFrame: fn=>{frames.push(fn);return ++frameId;}, matchMedia: () => ({ matches: true }),"
   },
   {
     "path": "showcase/tauri/sidecar/test/panel.test.mjs",
@@ -133,12 +133,57 @@ export const patches=[
   {
     "path": "showcase/tauri/sidecar/test/fishlong.test.mjs",
     "from": "import { readFileSync } from 'node:fs';\nimport { createSpeaker } from '../speaker.mjs';\nimport { FISH_CHOICES, FISH_LONG_AFTERS } from '../fish.mjs';",
-    "to": "import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';\nimport { fileURLToPath, pathToFileURL } from 'node:url';\nimport path from 'node:path';\nimport { createSpeaker as createFreeSpeaker } from '../speaker.mjs';\nimport { FISH_MODELS as freeModels, FISH_CHOICES as freeChoices, FISH_LONG_AFTERS } from '../fish.mjs';\n// ALEC is deliberately free-only. Test all upstream paid-model transition\n// scenarios with the actual integrated speaker in an isolated, test-only\n// copy, substituting only catalogue data; all voice/account effects are fakes.\n// Never expose the simulated paid catalogue to the installed application.\nconst fixtureRoot=mkdtempSync(fileURLToPath(new URL('../.fishlong-test-',import.meta.url)));\nprocess.once('exit',()=>rmSync(fixtureRoot,{recursive:true,force:true,maxRetries:3,retryDelay:100}));\nconst catalogPath=path.join(fixtureRoot,'fish.mjs');\nwriteFileSync(catalogPath,\"export * from '../fish.mjs';\\nexport const FISH_MODELS = ['drama-3', 's2.1-pro', 's2.1-pro-free'];\\nexport const FISH_CHOICES = [\\n  { id: 'drama-3', name: 'Drama 3', perM: 50, promo: { perM: 10, until: '2026-12-01T08:00:00Z' } },\\n  { id: 's2.1-pro', name: 'S2.1 Pro', perM: 15 },\\n];\\n\");\nconst realSpeaker=readFileSync(new URL('../speaker.mjs',import.meta.url),'utf8');\nassert.equal(realSpeaker.split(\"from './fish.mjs'\").length,2);\nconst fixtureSpeaker=realSpeaker.replaceAll(\"from './\",\"from '../\").replace(\"from '../fish.mjs'\",\"from './fish.mjs'\");\nconst speakerPath=path.join(fixtureRoot,'speaker.mjs');writeFileSync(speakerPath,fixtureSpeaker);\nconst {createSpeaker}=await import(pathToFileURL(speakerPath).href);\nconst {FISH_CHOICES}=await import(pathToFileURL(catalogPath).href);"
+    "to": "import { readFileSync } from 'node:fs';\nimport { createSpeaker } from '../speaker.mjs';\nimport { FISH_CHOICES, FISH_MODELS, FREE_MODEL, FISH_LONG_AFTERS } from '../fish.mjs';"
   },
   {
     "path": "showcase/tauri/sidecar/test/fishlong.test.mjs",
     "from": "const LONG = ['Hello there.', 'This one takes it past twenty.'];",
-    "to": "// Real ALEC production selection may never enter a paid tier, even with credit.\n{\n  assert.deepEqual(freeModels,['s2.1-pro-free']);\n  assert.deepEqual(freeChoices.map(x=>[x.id,x.perM]),[['s2.1-pro-free',0]]);\n  made.length=0;\n  const real=createFreeSpeaker({emit:()=>{},onProblem:()=>{},log:()=>{},FishVoiceImpl:FakeVoice,account:async()=>({ok:true,credit:100}),beatPhrases:[],bundled:()=>null});\n  real.setKey('fixture-key');await tick();real.setModel('drama-3');real.setLong({model:'s2.1-pro',after:20});\n  assert.equal(real.long,null);const reply=real.start();reply.say('A long test reply. '.repeat(10));reply.end();\n  assert.equal(made.length,1);assert.equal(made[0].model,'s2.1-pro-free');real.stop();\n}\nconst LONG = ['Hello there.', 'This one takes it past twenty.'];"
+    "to": "// Fresh public profiles expose the existing optional paid models, but the\n// configured ALEC default is free. All service operations below use FakeVoice.\n{\n  assert.equal(FISH_CHOICES[0].id,FREE_MODEL);\n  assert.equal(FISH_CHOICES[0].perM,0);\n  assert.ok(FISH_MODELS.includes(FREE_MODEL));\n  const {sp}=await setup({pick:FREE_MODEL});\n  assert.equal(sp.pick,FREE_MODEL);\n  assert.equal(sp.model,FREE_MODEL);\n  const reply=sp.start({long:true});reply.say('A long free test reply. '.repeat(10));reply.end();\n  assert.equal(made.length,1);assert.equal(made[0].model,FREE_MODEL);\n  sp.stop();\n  const paid=await setup({pick:'drama-3'});\n  assert.equal(paid.sp.model,'drama-3');\n  paid.sp.setModel(FREE_MODEL);\n  assert.equal(paid.sp.pick,FREE_MODEL);assert.equal(paid.sp.model,FREE_MODEL);\n  await paid.sp.check();const free=paid.sp.start({long:true});free.say('Still free. '.repeat(10));free.end();\n  assert.equal(made.at(-1).model,FREE_MODEL);\n  paid.sp.stop();\n}\nconst LONG = ['Hello there.', 'This one takes it past twenty.'];"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/chat.test.mjs",
+    "from": "assert.equal(requests[1].tools.filter(t => t === jobs).length, 1);",
+    "to": "assert.equal(requests[1].tools.filter(t => t.name === jobs.name).length, 1, 'one registered wrapper for the requested job tool');\n    assert.deepEqual(resolveToolSchema(requests[1].tools.find(t=>t.name===jobs.name)), resolveToolSchema(jobs));"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/chat.test.mjs",
+    "from": "assert.equal(requests[1].tools.find(t => t.name === 'draw'), all.find(t => t.name === 'draw'));",
+    "to": "assert.deepEqual(resolveToolSchema(requests[1].tools.find(t=>t.name==='draw')), resolveToolSchema(all.find(t=>t.name==='draw')), 'audited draw wrapper preserves its schema');"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/chat.test.mjs",
+    "from": "assert.ok(!other.options.tools.includes(jobs));",
+    "to": "assert.ok(!other.options.tools.some(t=>t.name===jobs.name), 'loading one agent must not load the other agent');"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/chat.test.mjs",
+    "from": "assert.deepEqual(requests[4].tools, all.filter(t => LITE_TOOLS.has(t.name)));",
+    "to": "assert.deepEqual(requests[4].tools.map(t=>[t.name,resolveToolSchema(t)]), all.filter(t=>LITE_TOOLS.has(t.name)).map(t=>[t.name,resolveToolSchema(t)]));"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/panel.test.mjs",
+    "from": "const timers = [];",
+    "to": "const timers = [];\nconst frames=[];let frameId=0;\nconst flushFrames=()=>{const batch=frames.splice(0);for(const frame of batch)frame(0);};"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/panel.test.mjs",
+    "from": "  timers.splice(index, 1)[0].fn();",
+    "to": "  timers.splice(index, 1)[0].fn();flushFrames();"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/panel.test.mjs",
+    "from": "const refresh = changes => deliver({ kind: 'state', state: { ...state, ...changes } });",
+    "to": "const refresh = changes => {deliver({kind:'state',state:{...state,...changes}});flushFrames();};"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/panel.test.mjs",
+    "from": "  deliver(msg);\n};",
+    "to": "  deliver(msg);flushFrames();\n};"
+  },
+  {
+    "path": "showcase/tauri/sidecar/test/fishlong.test.mjs",
+    "from": "assert.ok(FISH_CHOICES[1].perM < FISH_CHOICES[0].perM);",
+    "to": "assert.ok(FISH_CHOICES.find(c=>c.id==='s2.1-pro').perM < FISH_CHOICES.find(c=>c.id==='drama-3').perM);"
   }
 ];
 const sha=s=>createHash('sha256').update(s).digest('hex');

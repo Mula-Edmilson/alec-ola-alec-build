@@ -39,7 +39,7 @@ jobs:
         working-directory: roamies-upgrade-work/showcase/tauri/sidecar
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify exact regression fixture adaptation rules
-        run: node --test upgrade/roamies-0.1.64/regression-repair.test.mjs
+        run: node --test upgrade/roamies-0.1.64/regression-repair.test.mjs upgrade/roamies-0.1.64/runtime-repair.test.mjs
       - name: Restore existing isolated ALEC document runtime
         shell: bash
         run: |
@@ -58,6 +58,20 @@ jobs:
         run: |
           rustfmt --edition 2021 --emit stdout --config skip_children=true roamies-upgrade-work/showcase/tauri/src-tauri/src/main.rs >/dev/null
           rustfmt --edition 2021 --emit stdout --config skip_children=true roamies-upgrade-work/showcase/tauri/src-tauri/src/voice.rs >/dev/null
+      - name: Retain exact generated source for failure diagnosis
+        if: always()
+        shell: bash
+        run: |
+          if [ -d roamies-upgrade-work/showcase/tauri/sidecar ]; then
+            mkdir -p roamies-upgrade-evidence/generated-source
+            for f in sidekick.mjs speaker.mjs fish.mjs chat.mjs test/prefix-fixture.mjs test/chat.test.mjs test/panel.test.mjs test/efficiency.mjs test/fishlong.test.mjs test/startup.test.mjs; do
+              if [ -f "roamies-upgrade-work/showcase/tauri/sidecar/$f" ]; then
+                cp "roamies-upgrade-work/showcase/tauri/sidecar/$f" "roamies-upgrade-evidence/generated-source/${f##*/}"
+              fi
+            done
+            cp roamies-upgrade-work/showcase/panel/panel.js roamies-upgrade-evidence/generated-source/panel.js
+            cp roamies-upgrade-work/showcase/panel/index.html roamies-upgrade-evidence/generated-source/index.html
+          fi
       - name: Upload source migration evidence only
         if: always()
         uses: actions/upload-artifact@v4
