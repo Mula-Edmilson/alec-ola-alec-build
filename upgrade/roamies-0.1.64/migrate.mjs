@@ -11,6 +11,7 @@ import {reconcileStructure} from './structure.mjs';
 import {reconcileCore} from './core.mjs';
 import {reconcilePanel} from './panel.mjs';
 import {applyUpgradeGuards} from './upgrade-guards.mjs';
+import {applyRegressionRepairs} from './regression-repair.mjs';
 const repo=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const base='362645466349f4c520ad453d94a94c2481776c2f',target='ce779ad68899a3ce0b17afbecf060a8f7885177e';
 const [workspaceArg='roamies-upgrade-work',reportArg='roamies-upgrade-evidence']=process.argv.slice(2);
@@ -81,6 +82,7 @@ try{
   save();process.exitCode=1;
  }else{
   evidence.authorizedSourceAdaptations=applyUpgradeGuards(workspace);
+  evidence.regressionFixtureAdaptations=applyRegressionRepairs(workspace);
   const jarvis=join(workspace,'showcase/roamies/jarvis.js');
   const current=readFileSync(jarvis,'utf8');
   if(!current.includes('alecOrb'))throw Error('alec_orb_contract_missing');

@@ -38,6 +38,19 @@ jobs:
       - name: Verify locked GG 8.3 and ALEC MCP dependencies
         working-directory: roamies-upgrade-work/showcase/tauri/sidecar
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify exact regression fixture adaptation rules
+        run: node --test upgrade/roamies-0.1.64/regression-repair.test.mjs
+      - name: Restore existing isolated ALEC document runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p roamies-upgrade-work/showcase/tauri/document-runtime/lang
+          cp desktop-redesign/native/document-runtime-package.json roamies-upgrade-work/showcase/tauri/document-runtime/package.json
+          cp desktop-redesign/native/alec-document-worker.mjs roamies-upgrade-work/showcase/tauri/document-runtime/
+          npm install --prefix roamies-upgrade-work/showcase/tauri/document-runtime --omit=dev --ignore-scripts --no-audit --no-fund
+          cp roamies-upgrade-work/showcase/tauri/document-runtime/node_modules/@tesseract.js-data/por/4.0.0_best_int/por.traineddata.gz roamies-upgrade-work/showcase/tauri/document-runtime/lang/
+          cp roamies-upgrade-work/showcase/tauri/document-runtime/node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz roamies-upgrade-work/showcase/tauri/document-runtime/lang/
+          node desktop-redesign/native/testar-documentos.mjs roamies-upgrade-work/showcase/tauri
       - name: Run every sidecar regression against the integrated candidate
         run: node desktop-redesign/native/executar-testes.mjs roamies-upgrade-work/showcase/tauri/sidecar/test
       - name: Verify native Rust syntax
