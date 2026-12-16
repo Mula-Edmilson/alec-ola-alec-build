@@ -40,6 +40,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify exact regression fixture adaptation rules
         run: node --test upgrade/roamies-0.1.64/regression-repair.test.mjs upgrade/roamies-0.1.64/runtime-repair.test.mjs
+      - name: Verify measured memory pagination against actual generated panel
+        run: node upgrade/roamies-0.1.64/pagination-regression.mjs roamies-upgrade-work/showcase/panel/panel.js
       - name: Restore existing isolated ALEC document runtime
         shell: bash
         run: |
