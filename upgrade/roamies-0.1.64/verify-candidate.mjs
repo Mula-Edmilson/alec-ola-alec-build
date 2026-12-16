@@ -3,6 +3,17 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 const root=resolve(process.argv[2]);
+// Syntax-check every generated JS/MJS source in the affected application trees,
+// not merely the two main files. The checks run before dependency installation.
+function checkTree(dir){
+ for(const ent of readdirSync(dir,{withFileTypes:true})){
+  if(['node_modules','dist','.git'].includes(ent.name))continue;
+  const p=join(dir,ent.name);
+  if(ent.isDirectory())checkTree(p);
+  else if(ent.isFile()&&/\.(?:js|mjs|cjs)$/.test(ent.name))execFileSync(process.execPath,['--check',p],{stdio:'inherit'});
+ }
+}
+for(const dir of ['showcase/tauri/sidecar','showcase/panel','showcase/roamies'])checkTree(join(root,dir));
 for(const p of ['showcase/tauri/sidecar/sidekick.mjs','showcase/tauri/sidecar/mcp.mjs','showcase/panel/panel.js','showcase/roamies/jarvis.js','showcase/tauri/sidecar/alec-live-transport.mjs']){
  const path=join(root,p),s=readFileSync(path,'utf8');
  if(/^(?:<{7}|={7}|>{7}) /m.test(s))throw Error('conflict_marker: '+p);

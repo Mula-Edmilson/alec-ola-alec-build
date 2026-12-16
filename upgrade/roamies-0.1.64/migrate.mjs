@@ -8,6 +8,9 @@ import {buildVioletGyroscope,verifyVioletGyroscope} from './violet-gyro.mjs';
 import {reconcileKnown} from './reconcile.mjs';
 import {reconcileReviewedHunks} from './reviewed-hunks.mjs';
 import {reconcileStructure} from './structure.mjs';
+import {reconcileCore} from './core.mjs';
+import {reconcilePanel} from './panel.mjs';
+import {applyUpgradeGuards} from './upgrade-guards.mjs';
 const repo=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const base='362645466349f4c520ad453d94a94c2481776c2f',target='ce779ad68899a3ce0b17afbecf060a8f7885177e';
 const [workspaceArg='roamies-upgrade-work',reportArg='roamies-upgrade-evidence']=process.argv.slice(2);
@@ -52,7 +55,7 @@ try{
  for(const path of initialConflicts){
   const stages={base:git('show',':1:'+path),ours:git('show',':2:'+path),theirs:git('show',':3:'+path)};
   const conflictText=readFileSync(join(workspace,path),'utf8');
-  const resolved=reconcileKnown(path,stages)??reconcileReviewedHunks(path,conflictText)??reconcileStructure(path,conflictText);
+  const resolved=reconcileKnown(path,stages)??reconcileReviewedHunks(path,conflictText)??reconcileStructure(path,conflictText)??reconcilePanel(path,conflictText)??reconcileCore(path,conflictText);
   if(!resolved)continue;
   writeFileSync(join(workspace,path),resolved.text);git('add','--',path);
   evidence.resolved.push({path,rule:resolved.rule});
@@ -77,6 +80,7 @@ try{
   const stages=git('ls-files','-u');writeFileSync(join(report,'conflict-stages.txt'),stages);
   save();process.exitCode=1;
  }else{
+  evidence.authorizedSourceAdaptations=applyUpgradeGuards(workspace);
   const jarvis=join(workspace,'showcase/roamies/jarvis.js');
   const current=readFileSync(jarvis,'utf8');
   if(!current.includes('alecOrb'))throw Error('alec_orb_contract_missing');

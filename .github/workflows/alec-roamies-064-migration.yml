@@ -14,7 +14,7 @@ concurrency:
 jobs:
   migrate:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,9 +23,19 @@ jobs:
         with:
           node-version: 24
       - name: Test semantic conflict reconciliation
-        run: node --test upgrade/roamies-0.1.64/reconcile.test.mjs upgrade/roamies-0.1.64/reviewed-hunks.test.mjs
+        run: node --test upgrade/roamies-0.1.64/reconcile.test.mjs upgrade/roamies-0.1.64/reviewed-hunks.test.mjs upgrade/roamies-0.1.64/final-adapters.test.mjs
       - name: Single pinned migration block, preserving existing ALEC
         run: node upgrade/roamies-0.1.64/migrate.mjs roamies-upgrade-work roamies-upgrade-evidence
+      - name: Verify locked GG 8.3 and ALEC MCP dependencies
+        working-directory: roamies-upgrade-work/showcase/tauri/sidecar
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run every sidecar regression against the integrated candidate
+        run: node desktop-redesign/native/executar-testes.mjs roamies-upgrade-work/showcase/tauri/sidecar/test
+      - name: Verify native Rust syntax
+        shell: bash
+        run: |
+          rustfmt --edition 2021 --emit stdout --config skip_children=true roamies-upgrade-work/showcase/tauri/src-tauri/src/main.rs >/dev/null
+          rustfmt --edition 2021 --emit stdout --config skip_children=true roamies-upgrade-work/showcase/tauri/src-tauri/src/voice.rs >/dev/null
       - name: Upload source migration evidence only
         if: always()
         uses: actions/upload-artifact@v4
