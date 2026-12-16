@@ -5,6 +5,7 @@ import {mkdirSync,existsSync,writeFileSync,readFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildVioletGyroscope,verifyVioletGyroscope} from './violet-gyro.mjs';
+import {reconcileKnown} from './reconcile.mjs';
 const repo=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const base='362645466349f4c520ad453d94a94c2481776c2f',target='ce779ad68899a3ce0b17afbecf060a8f7885177e';
 const [workspaceArg='roamies-upgrade-work',reportArg='roamies-upgrade-evidence']=process.argv.slice(2);
@@ -44,12 +45,30 @@ try{
  if(git('rev-parse',synthetic+'^{tree}').trim()!==targetTree)throw Error('synthetic_tree_mismatch');
  const merge=spawnSync('git',['-C',workspace,'-c','merge.conflictStyle=diff3','merge','--no-commit','--no-ff',synthetic],{encoding:'utf8',maxBuffer:64*1024*1024});
  writeFileSync(join(report,'merge.log'),(merge.stdout??'')+'\n'+(merge.stderr??''));
+ const initialConflicts=git('diff','--name-only','--diff-filter=U').trim().split('\n').filter(Boolean);
+ evidence.initialConflicts=initialConflicts;evidence.resolved=[];
+ for(const path of initialConflicts){
+  const stages={base:git('show',':1:'+path),ours:git('show',':2:'+path),theirs:git('show',':3:'+path)};
+  const resolved=reconcileKnown(path,stages);
+  if(!resolved)continue;
+  writeFileSync(join(workspace,path),resolved.text);git('add','--',path);
+  evidence.resolved.push({path,rule:resolved.rule});
+ }
  evidence.conflicts=git('diff','--name-only','--diff-filter=U').trim().split('\n').filter(Boolean);
+ // Publish exact conflict hunks from this public, synthetic build only.
+ // Never include credentials, installed profiles or arbitrary workspace data.
+ const remaining=join(report,'remaining-conflicts');mkdirSync(remaining,{recursive:true});
+ for(const path of evidence.conflicts){
+  const name=path.replaceAll('/','__');
+  const text=readFileSync(join(workspace,path),'utf8');
+  writeFileSync(join(remaining,name+'.diff3.txt'),text);
+ }
+ console.log(JSON.stringify({initial:initialConflicts.length,resolved:evidence.resolved,remaining:evidence.conflicts,orb:evidence.orb},null,2));
  evidence.preserved=added.map(path=>({path,preserved:existsSync(join(workspace,path))&&!evidence.conflicts.includes(path),unchanged:!evidence.conflicts.includes(path)&&git('ls-files','-s','--',path).split('\t')[0].split(' ')[1]===git('rev-parse',alec+':'+path).trim()}));
  evidence.missingAlecFiles=evidence.preserved.filter(x=>!x.preserved||!x.unchanged).map(x=>x.path);
  // Never resolve a conflict with ours/theirs globally. Record paths and stages;
  // a qualified human/agent must reconcile each overlapping behavior.
- if(merge.status!==0||evidence.conflicts.length||evidence.missingAlecFiles.length){
+ if((merge.status!==0&&initialConflicts.length===0)||evidence.conflicts.length||evidence.missingAlecFiles.length){
   evidence.status='manual_reconciliation_required';
   evidence.warnings.push('Do not build or install unresolved source. Preserve every ALEC feature.');
   const stages=git('ls-files','-u');writeFileSync(join(report,'conflict-stages.txt'),stages);
