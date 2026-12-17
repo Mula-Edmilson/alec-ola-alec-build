@@ -53,6 +53,12 @@ jobs:
           node upgrade/windows-064/fine-polish.mjs upstream roamies-upgrade-evidence/fine-polish-receipt.json
           node upgrade/windows-064/test-fine-polish.mjs upstream
           node --test upgrade/windows-064/panel-geometry.test.mjs
+      - name: Integrate Live Visual Intelligence and verify local event protocol
+        run: |
+          node upgrade/windows-064/live-visual.mjs upstream roamies-upgrade-evidence/live-visual-receipt.json
+          node --test upgrade/windows-064/live-visual.test.mjs
+          node --check upstream/showcase/tauri/sidecar/sidekick.mjs
+          node --check upstream/showcase/roamies/host.js
       - name: Verify both renderers and appearance persistence wiring
         run: node upgrade/windows-064/test-ui-polish.mjs upstream
       - name: Test exact lock repair policy
@@ -150,6 +156,8 @@ jobs:
         run: node upgrade/windows-064/audit-ui-polish.mjs upstream roamies-upgrade-evidence/ui-visual
       - name: Certify actual Overlay feedback, Orb return and panel routes at multiple DPI settings
         run: node upgrade/windows-064/audit-fine-polish.mjs upstream roamies-upgrade-evidence/fine-ui-visual
+      - name: Verify Live Visual Intelligence in real Edge and record visual receipts
+        run: node upgrade/windows-064/audit-live-visual.mjs upstream roamies-upgrade-evidence/live-visual
       - name: Verify the bundled Playwright MCP using the Windows browser profile with an isolated browser context
         if: github.ref_name == 'alec-100-cognitive-intelligence'
         shell: pwsh
@@ -610,6 +618,7 @@ jobs:
           cp roamies-upgrade-evidence/native-acceptance-source.json candidate/
           cp roamies-upgrade-evidence/ui-polish-receipt.json candidate/
           cp roamies-upgrade-evidence/fine-polish-receipt.json candidate/
+          cp roamies-upgrade-evidence/live-visual-receipt.json candidate/
           cp roamies-upgrade-evidence/verified-package-lock.json candidate/
           printf 'Roamies base: %s\nRoamies target: %s\nApproved source generator: %s\nBuild commit: %s\n' 362645466349f4c520ad453d94a94c2481776c2f ce779ad68899a3ce0b17afbecf060a8f7885177e fc84dddc3d23362dea632bbd29a79b0509af81bf "$GITHUB_SHA" > candidate/SOURCE.txt
       - name: Retain internal candidate only after native acceptance passes
@@ -624,7 +633,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p roamies-upgrade-evidence/native-source
-          for f in showcase/tauri/src-tauri/Cargo.toml showcase/tauri/src-tauri/Cargo.lock showcase/tauri/src-tauri/tauri.conf.json showcase/tauri/src-tauri/src/main.rs showcase/tauri/src-tauri/src/voice.rs showcase/tauri/build.sh showcase/tauri/sidecar/bundle.sh showcase/panel/panel.js showcase/panel/alec-theme.css showcase/roamies/jarvis.js showcase/roamies/10-dither.js showcase/roamies/agent.js showcase/roamies/host.js showcase/roamies/ask-bar.js showcase/roamies/notch.js showcase/onboarding/onboarding.css showcase/tauri/sidecar/sidekick.mjs; do
+          for f in showcase/tauri/src-tauri/Cargo.toml showcase/tauri/src-tauri/Cargo.lock showcase/tauri/src-tauri/tauri.conf.json showcase/tauri/src-tauri/src/main.rs showcase/tauri/src-tauri/src/voice.rs showcase/tauri/build.sh showcase/tauri/sidecar/bundle.sh showcase/panel/panel.js showcase/panel/alec-theme.css showcase/roamies/jarvis.js showcase/roamies/10-dither.js showcase/roamies/agent.js showcase/roamies/host.js showcase/desktop.html showcase/roamies/alec-live-visual.js showcase/roamies/alec-live-visual.css showcase/tauri/sidecar/alec-live-visual.mjs showcase/roamies/ask-bar.js showcase/roamies/notch.js showcase/onboarding/onboarding.css showcase/tauri/sidecar/sidekick.mjs; do
             if [ -f "upstream/$f" ]; then mkdir -p "roamies-upgrade-evidence/native-source/$(dirname "$f")"; cp "upstream/$f" "roamies-upgrade-evidence/native-source/$f"; fi
           done
           if [ -d candidate ]; then
