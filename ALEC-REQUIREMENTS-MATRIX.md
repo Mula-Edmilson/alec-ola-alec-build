@@ -290,3 +290,13 @@ Baseline: `a2a8e112491f1f205f82c13b88f43f848da1b969` (Windows 50058010931). Adap
 | Aceitação | SHA da base acima; `node --test upgrade/windows-064/live-visual.test.mjs` (Node 24, Linux: 13/13), adaptação aplicada às fontes exactas recuperadas do artefacto certificado e HTML upstream fixo, sintaxe validada. Próximo passo: workflow Windows e validação física Normal/Live, sem release. |
 
 Ver [nota técnica](upgrade/windows-064/LIVE-VISUAL.md) e artefactos `live-visual-receipt.json`, `live-visual/live-visual-report.json` do novo workflow. Nenhuma conclusão do CI foi presumida.
+
+### Correcção de aceitação visual — 17/12/2026
+
+Base confirmada: `06839f98ab338cdc38717e66c4b8c67d8e92a33e`, workflow 50076070972 e fontes nativas do artefacto 17129031279. O utilizador rejeitou a implementação anterior apesar do CI verde: repetição de permissões, imagens em falta, launcher fixo e abas manuais. Os estados históricos acima não representam aceitação deste candidato.
+
+- Cartões Resposta visual e Em execução independentes, automáticos, sem launcher persistente nem separadores; posicionamento ancorado ao Orb, controlos fixos, apresentação durante execução, pausa por IPC local com mediação e auditoria.
+- Pesquisa pública explícita local por pedido original (Normal e Live), sem nova aprovação por chamada quando acções já activas; mantém Trust Kernel, autorização Live, auditoria e bloqueio remoto. Consulta e thumbnails da Wikimedia apenas; permitido o novo domínio oficial `thumb.wikimedia.org`, redirects estritamente restritos; retry limitado para indisponibilidade. Não utiliza conteúdo privado ou argumentos gerados pelo modelo.
+- Linux, Node 24: `node --test upgrade/windows-064/live-visual.test.mjs` 19 testes; adaptador exacto aplicado ao artefacto acima e sintaxe JS verificada. `node upgrade/windows-064/visual-experience-network.mjs /tmp/lvi-network` devolveu **3 imagens reais** com bytes e licenças; consulta inicial sem vírgula devolveu erro CirrusSearch temporário.
+- CI exige pesquisa real, imagens descodificadas no Edge e screenshots dos dois cartões simultâneos em três tamanhos/DPI, antes do candidato Windows; não é aceitação física do Latitude nem teste de voz real. Progresso de missões é contagem real de checkpoints, e excertos de terminal são limitados a comandos conhecidos e resultados seguros; não há stream contínuo nem diffs brutos.
+- Próximo passo: verificar o novo workflow Windows e executar os testes Normal/Live no Latitude. Não publicar releases.

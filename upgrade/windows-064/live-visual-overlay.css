@@ -1,29 +1,37 @@
-#alec-visual{position:fixed;right:clamp(12px,14vw,228px);top:16px;width:min(390px,calc(100vw - 24px));max-height:calc(100vh - 32px);z-index:2147483000;color:#ebf1fa;font:13px/1.45 "Segoe UI",sans-serif;pointer-events:auto;box-sizing:border-box;text-align:left;isolation:isolate;user-select:text}
+#alec-visual{position:fixed;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 24px);z-index:2147483000;color:#e9f0fa;font:13px/1.4 "Segoe UI",sans-serif;pointer-events:auto;text-align:left;isolation:isolate;user-select:text}
 #alec-visual[hidden],#alec-visual [hidden]{display:none!important}
 #alec-visual *{box-sizing:border-box}
-#alec-visual.alec-visual-expanded{width:min(680px,calc(100vw - 24px))}
-#alec-visual.alec-visual-chip{width:max-content;max-width:calc(100vw - 24px)}
-#alec-visual .av-card{display:flex;flex-direction:column;max-height:calc(100vh - 32px);overflow:hidden;background:#101722f5;border:1px solid #3b536b;border-radius:17px;box-shadow:0 12px 40px #0008}
-#alec-visual .av-head{display:flex;align-items:center;gap:8px;padding:12px;flex-wrap:wrap;border-bottom:1px solid #354354}
-#alec-visual .av-heading{font-size:14px;font-weight:650;flex:1;min-width:120px}
-#alec-visual button{font:inherit;color:inherit;border:1px solid #46586c;background:#1b2736;border-radius:8px;padding:6px 9px;min-height:32px;cursor:pointer;white-space:normal}
-#alec-visual button:hover,#alec-visual button:focus-visible{border-color:#70d7f5;background:#273c4c;outline:2px solid #70d7f5;outline-offset:1px}
-#alec-visual .av-tabs{display:flex;gap:6px;padding:9px 12px 0;flex-wrap:wrap}
-#alec-visual .av-tabs button[aria-selected=true]{background:#20445b;border-color:#76d6f8;color:white}
-#alec-visual .av-content{overflow:auto;overscroll-behavior:contain;min-height:0;padding:12px;max-height:calc(100vh - 154px)}
-#alec-visual .av-muted{color:#a9b9c9;font-size:12px;overflow-wrap:anywhere}
-#alec-visual .av-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #273646}
-#alec-visual .av-line>span:first-child{min-width:0;overflow-wrap:anywhere}
+#alec-visual.av-busy{pointer-events:none}
+#alec-visual .av-card{display:flex;flex-direction:column;min-height:0;overflow:hidden;background:linear-gradient(150deg,#172337f7,#101c2cf7);border:1px solid #486782;border-radius:16px;box-shadow:0 15px 40px #0006;backdrop-filter:blur(18px)}
+#alec-visual .av-head,#alec-visual .av-foot{display:flex;align-items:center;gap:8px;padding:12px 15px;flex:0 0 auto;flex-wrap:wrap}
+#alec-visual .av-head{border-bottom:1px solid #38506a}
+#alec-visual .av-foot{border-top:1px solid #30455e}
+#alec-visual .av-heading{font-size:16px;font-weight:650;flex:1;min-width:110px}
+#alec-visual button{font:inherit;color:inherit;border:1px solid #45617d;background:#20354d;border-radius:9px;padding:6px 10px;min-height:30px;cursor:pointer}
+#alec-visual button:hover,#alec-visual button:focus-visible{border-color:#75d7ff;background:#2b4d69;outline:2px solid #75d7ff;outline-offset:1px}
+#alec-visual .av-content{overflow:auto;overscroll-behavior:contain;min-height:0;padding:12px 15px}
+#alec-visual .av-muted{color:#aabbd0;font-size:12px;overflow-wrap:anywhere}
+#alec-visual .av-foot .av-muted{flex:1}
+#alec-visual .av-intro{margin:0 0 10px;color:#becbe0}
+#alec-visual .av-line{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid #2b4054}
+#alec-visual .av-step{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:550}
+#alec-visual .av-dot{width:16px;height:16px;flex:0 0 16px;border:1px solid #738ba3;border-radius:50%;text-align:center;font-size:11px;margin-top:2px}
+#alec-visual .av-dot[data-state=running]{border:2px solid #38e6b2;box-shadow:0 0 8px #38e6b255}
+#alec-visual .av-dot[data-state=verified],#alec-visual .av-dot[data-state=completed]{background:#47e5b1;color:#10291e;border-color:#47e5b1}
 #alec-visual .av-status{font-size:11px;flex-shrink:0;color:#bcc9d7}
 #alec-visual [data-state=verified],#alec-visual [data-state=completed]{color:#83e2b1}
 #alec-visual [data-state=running]{color:#81dafa}
 #alec-visual [data-state=failed],#alec-visual [data-state=uncertain]{color:#ffc58c}
-#alec-visual .av-mission{border:1px solid #344b5e;border-radius:12px;padding:10px;margin-bottom:12px}
-#alec-visual progress{display:block;width:100%;height:8px;margin:7px 0;accent-color:#64d5af}
-#alec-visual .av-images{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}
-#alec-visual figure{margin:0;min-width:0;background:#172333;border-radius:10px;overflow:hidden;border:1px solid #344b5e}
-#alec-visual img{display:block;width:100%;max-height:320px;object-fit:contain;background:#080e16}
-#alec-visual figcaption{padding:8px;font-size:12px;overflow-wrap:anywhere}
-#alec-visual .av-source{white-space:normal;overflow-wrap:anywhere;word-break:break-all;user-select:text;font-size:10px;color:#aabcce}
-#alec-visual .av-chip{border-radius:24px;padding:9px 16px;background:#152b39;border-color:#63b5d4;box-shadow:0 8px 22px #0006}
-@media(max-width:760px){#alec-visual{right:12px;top:12px;max-height:calc(100vh - 24px)}#alec-visual .av-card{max-height:calc(100vh - 24px)}#alec-visual .av-content{max-height:calc(100vh - 142px)}}
+#alec-visual .av-mission{margin-bottom:12px}
+#alec-visual progress{display:block;width:100%;height:9px;margin:9px 0;accent-color:#42e0af}
+#alec-visual .av-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1927;border:1px solid #30455e;border-radius:7px;padding:8px;font:11px/1.4 Consolas,monospace;color:#81dfa9;margin:6px 0 0}
+#alec-visual .av-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#alec-visual figure{margin:0;min-width:0;border-radius:10px;overflow:hidden;background:#142336;border:1px solid #354b61}
+#alec-visual figure:first-child,#alec-visual .av-images>img{grid-column:1/-1}
+#alec-visual img{display:block;width:100%;aspect-ratio:2.4;object-fit:cover;background:#080e16}
+#alec-visual figure:first-child img{aspect-ratio:2.05}
+#alec-visual .av-images>img{object-fit:contain;aspect-ratio:auto;max-height:400px}
+#alec-visual figcaption{padding:5px 8px;font-size:11px;overflow-wrap:anywhere}
+#alec-visual summary{cursor:pointer;color:#afc6de}
+#alec-visual .av-source{overflow-wrap:anywhere;font-size:10px;color:#aabcce}
+@media(max-width:760px){#alec-visual .av-head,#alec-visual .av-foot{padding:8px 10px;gap:5px}#alec-visual .av-content{padding:8px 10px}#alec-visual .av-heading{font-size:14px}#alec-visual button{padding:5px 7px}}

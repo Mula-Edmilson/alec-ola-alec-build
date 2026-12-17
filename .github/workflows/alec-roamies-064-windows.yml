@@ -56,6 +56,7 @@ jobs:
       - name: Integrate Live Visual Intelligence and verify local event protocol
         run: |
           node upgrade/windows-064/live-visual.mjs upstream roamies-upgrade-evidence/live-visual-receipt.json
+          node upgrade/windows-064/visual-experience.mjs upstream roamies-upgrade-evidence/visual-experience-receipt.json
           node --test upgrade/windows-064/live-visual.test.mjs
           node --check upstream/showcase/tauri/sidecar/sidekick.mjs
           node --check upstream/showcase/roamies/host.js
@@ -156,8 +157,10 @@ jobs:
         run: node upgrade/windows-064/audit-ui-polish.mjs upstream roamies-upgrade-evidence/ui-visual
       - name: Certify actual Overlay feedback, Orb return and panel routes at multiple DPI settings
         run: node upgrade/windows-064/audit-fine-polish.mjs upstream roamies-upgrade-evidence/fine-ui-visual
-      - name: Verify Live Visual Intelligence in real Edge and record visual receipts
-        run: node upgrade/windows-064/audit-live-visual.mjs upstream roamies-upgrade-evidence/live-visual
+      - name: Verify actual public Wikimedia image downloads
+        run: node upgrade/windows-064/visual-experience-network.mjs roamies-upgrade-evidence/visual-experience-network
+      - name: Verify independent automatic cards in real Edge with actual images
+        run: node upgrade/windows-064/audit-live-visual.mjs upstream roamies-upgrade-evidence/live-visual roamies-upgrade-evidence/visual-experience-network
       - name: Verify the bundled Playwright MCP using the Windows browser profile with an isolated browser context
         if: github.ref_name == 'alec-100-cognitive-intelligence'
         shell: pwsh
@@ -619,6 +622,7 @@ jobs:
           cp roamies-upgrade-evidence/ui-polish-receipt.json candidate/
           cp roamies-upgrade-evidence/fine-polish-receipt.json candidate/
           cp roamies-upgrade-evidence/live-visual-receipt.json candidate/
+          cp roamies-upgrade-evidence/visual-experience-receipt.json candidate/
           cp roamies-upgrade-evidence/verified-package-lock.json candidate/
           printf 'Roamies base: %s\nRoamies target: %s\nApproved source generator: %s\nBuild commit: %s\n' 362645466349f4c520ad453d94a94c2481776c2f ce779ad68899a3ce0b17afbecf060a8f7885177e fc84dddc3d23362dea632bbd29a79b0509af81bf "$GITHUB_SHA" > candidate/SOURCE.txt
       - name: Retain internal candidate only after native acceptance passes
@@ -647,3 +651,4 @@ jobs:
           path: roamies-upgrade-evidence/
           if-no-files-found: error
           retention-days: 14
+
