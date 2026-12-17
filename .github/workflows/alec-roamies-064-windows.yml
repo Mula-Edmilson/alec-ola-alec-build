@@ -74,6 +74,9 @@ jobs:
       - name: Verify locked GG 8.3 and ALEC MCP dependencies
         working-directory: upstream/showcase/tauri/sidecar
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify actual full and Lite prompt prefix budgets before remaining regressions
+        working-directory: upstream/showcase/tauri/sidecar
+        run: node test/prefix.test.mjs
       - name: Verify exact regression fixture adaptation rules
         run: node --test upgrade/roamies-0.1.64/regression-repair.test.mjs upgrade/roamies-0.1.64/runtime-repair.test.mjs
       - name: Verify measured memory pagination against actual generated panel

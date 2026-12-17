@@ -36,9 +36,15 @@ for(const lite of [true,false]){
   config:{lite,look:'jarvis'},litePrompt:()=> 'LITE',stablePrompt:()=> 'STABLE',alecPersonaText:()=> 'PERSONA',alecGuide:()=> 'GUIDE'
  });
  assert.ok(prompt.startsWith(lite?'LITE':'STABLE'));
- const {ASSISTANCE_GUIDANCE}=await load('alec-live-assistance-runtime.mjs');
+ const {ASSISTANCE_GUIDANCE,LITE_ASSISTANCE_GUIDANCE}=await load('alec-live-assistance-runtime.mjs');
  const {LOCATION_GUIDANCE}=await load('alec-location-runtime.mjs');
- assert.ok(prompt.includes(ASSISTANCE_GUIDANCE));assert.ok(prompt.includes(LOCATION_GUIDANCE));
+ if(lite){
+  assert.ok(prompt.includes(LITE_ASSISTANCE_GUIDANCE));assert.ok(!prompt.includes(ASSISTANCE_GUIDANCE));
+  // Budget recorded from the failed Windows prefix test: 5579 baseline chars without extra guidance.
+  // Keep at least 270 chars margin, while the unchanged upstream prefix test checks all four real modes.
+  assert.ok(LITE_ASSISTANCE_GUIDANCE.length+1<=650,'Lite guidance exceeds reserved prefix budget');
+ }else{assert.ok(prompt.includes(ASSISTANCE_GUIDANCE));assert.ok(prompt.includes(LOCATION_GUIDANCE));}
+
 }
 // Real shared boundary + registry + Live dispatcher; effects are simulated, never OS commands.
 let actions=false,grant=false,requests=0,livePrompts=0,effects=0;
@@ -74,5 +80,5 @@ if(process.platform==='win32'){
  const output=execFileSync(exe,['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8',windowsHide:true,timeout:15000});
  assert.match(output,/location_api_ready/);nativeApi='script_and_api_verified_without_location_request';
 }
-fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,JSON.stringify({normal:'pass',live:'pass',consent:'pass',revocation:'pass',extraConfirmationCount:confirms,provider:'controlled fixture',promptVm:'pass',sharedCommandPolicy:'pass',sharedCommandRequests:requests,liveCommandExtraConfirmationCount:livePrompts,nativeApi,physicalLocation:'not tested'},null,2)+'\n');
+fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,JSON.stringify({normal:'pass',live:'pass',consent:'pass',revocation:'pass',extraConfirmationCount:confirms,provider:'controlled fixture',promptVm:'pass',liteGuidanceBudget:'pass',sharedCommandPolicy:'pass',sharedCommandRequests:requests,liveCommandExtraConfirmationCount:livePrompts,nativeApi,physicalLocation:'not tested'},null,2)+'\n');
 console.log('Location normal/live policy integration passed; physical location not acquired');

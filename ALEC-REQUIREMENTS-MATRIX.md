@@ -295,3 +295,10 @@ Base `3a68047d66a0b4759396b7938bd8d0fe3b466e34`, rollback confirmado; não reint
 | Falha no CI 50148135769 / job 154638213482 | Causa comum: quatro suites falham na avaliação isolada do prompt. Literais gerados eliminam as referências livres; VM Normal/Lite passa localmente. Regresso integral pendente no Windows. |
 | Autorização de comandos Normal/Live | Prova controlada com as funções integradas: mesmo objecto de ferramenta, autorização nativa concedida/negada, zero confirmação adicional Live, auditoria preservada. 14/14 testes independentes. |
 | Limites e excepções | Revisão específica de stage/close, verificação de escrita, Trust Kernel, limites de objectivo e cancelamento preservados. Não certificada equivalência integral com Jarvis nem execução física Windows. |
+
+### Orçamento de prefixo Lite — 17/12/2026
+
+| Critério | Estado / evidência |
+| --- | --- |
+| Regressão CI 50151585213 / job 154650413749 | Referências indefinidas resolvidas; falha remanescente de orçamento Lite 7278/6500. Orientação compacta prevê 6099/6500; orientações completas preservadas em Normal completo e Live. |
+| Provas | 14/14 testes locais e integração controlada passam; novo teste precoce do prefixo real no CI, sem alterar limite. Aceitação nativa pendente, nenhuma publicação. |
