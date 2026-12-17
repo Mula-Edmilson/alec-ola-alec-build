@@ -262,3 +262,15 @@ Baseline: `ce4a0166c20e201e2e842383b37a4a7c5c0af95a`, [execução Windows 500348
 | Instalador e validação física | Compilação, instalação e restantes gates Windows obrigatórios; teste no Latitude e autorização do utilizador ainda pendentes. Não publicar release. |
 
 Evidência e comandos: [pente fino](upgrade/windows-064/FINE-POLISH.md). O relatório `fine-ui-visual/fine-report.json` e a captura das fontes exactas ficam no artefacto de diagnóstico incluindo em falha. Nenhum resultado pendente representa certificação concluída.
+
+
+### Correcção da auditoria de scroll e confirmação de Memória — 17/12/2026
+
+O [run 50055277426](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/50055277426), commit `3b5ace0ea18508159c23fa3c8c5c035edc0d1b85`, verificou 109 suites de regressão (0 falhas), 90 capturas da auditoria anterior e os dois estados reais da overlay reforçada (Normal 55 / XL 110, com e sem movimento reduzido, retorno da ferramenta, Yes/No estáveis e callbacks únicos). Dos 98 registos da auditoria reforçada, oito sinalizaram intersecção de rectângulos brutos entre conteúdo fora do scrollport e o rodapé de Memória/Habilidades. A revisão das capturas confirmou o recorte visual; o teste anterior confundiu área fora do scrollport com sobreposição pintada. Evidência [17117057605](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/50055277426/artifacts/17117057605), SHA-256 do ZIP `981663ba043593ab8e3393bf045f3dfa7cdd21e1eb764a64b97dd29182a9ba90`.
+
+| Requisito | Estado |
+|---|---|
+| Controlo de sobreposição, scroll e rodapé | Auditoria usa intersecção com os scrollports reais, conserva verificação horizontal, percorre todos os controlos, exige acesso por hit-test e independência do rodapé. 4 regressões controladas aprovadas localmente, incluindo colisão verdadeira fora da dobra, rodapé sobreposto e botão bloqueado. CI pendente. |
+| Confirmações da Memória | CSS garante estados mutuamente exclusivos do ícone e legenda; primeira pressão e Escape são verificados no Edge, sem apagar dados. Aceitação Windows pendente. |
+| Compilação, instalação nativa e testes no Latitude | Mantêm-se obrigatórios. Sem redução de critérios, sem release. |
+

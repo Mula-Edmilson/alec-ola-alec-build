@@ -4,6 +4,7 @@ import path from 'node:path';
 import http from 'node:http';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {auditPane} from './panel-geometry.mjs';
 const root=path.resolve(process.argv[2]||'upstream','showcase'),out=path.resolve(process.argv[3]||'fine-ui-evidence');
 const {chromium}=createRequire(path.join(root,'tauri','agent-runtime','package.json'))('playwright');
 fs.mkdirSync(out,{recursive:true});
@@ -17,26 +18,7 @@ let browser;
 const record=(name,details)=>{results.push({name,...details});if(details.errors?.length)failures.push({name,errors:details.errors});};
 async function visual(page,name,route){
  await page.waitForTimeout(100);
- const details=await page.evaluate(route=>{
-  const pane=document.querySelector('#pane-'+route),errors=[];
-  if(!pane||pane.hidden)return {errors:['Route did not open']};
-  const rect=e=>e.getBoundingClientRect(),box=rect(pane);
-  const visible=e=>{const r=rect(e),s=getComputedStyle(e);return r.width>2&&r.height>2&&s.visibility==='visible'&&s.display!=='none'&&!e.closest('[hidden]');};
-  const id=e=>e.id||e.dataset.k||e.getAttribute('aria-label')||e.textContent.trim().slice(0,45)||e.tagName;
-  if(!pane.innerText.trim()||!pane.children.length)errors.push('Blank route '+route);
-  const controls=[...pane.querySelectorAll('button,input:not([type=hidden]),select,textarea,a[href],summary,[role=button]')].filter(visible);
-  const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>3&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>3;
-  for(let i=0;i<controls.length;i++){
-   const a=controls[i],r=rect(a);
-   if(r.left<box.left-3||r.right>box.right+3)errors.push('Control outside pane '+id(a));
-   for(const b of controls.slice(i+1))if(!a.contains(b)&&!b.contains(a)&&overlap(r,rect(b)))errors.push('Control overlap '+id(a)+' / '+id(b));
-  }
-  // A route is not healthy simply because it has zero controls. Prove the conversation content actually rendered.
-  if(route==='conversations'&&pane.querySelectorAll('.alec-history article').length!==2)errors.push('Missing rendered conversation fixture');
-  const scroller=pane.querySelector('.page-body')||pane;
-  if(scroller.scrollHeight>scroller.clientHeight+3&&!['auto','scroll'].includes(getComputedStyle(scroller).overflowY))errors.push('Content clipped without vertical scroll');
-  return {controls:controls.length,scrollHeight:scroller.scrollHeight,clientHeight:scroller.clientHeight,errors:[...new Set(errors)]};
- },route);
+ const details=await page.evaluate(auditPane,route);
  record(name,details);
  await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});
  const scroller=page.locator('#pane-'+route);
@@ -46,6 +28,23 @@ async function visual(page,name,route){
   await page.screenshot({path:path.join(out,name+'-bottom.png'),animations:'disabled'});
   await scroller.evaluate(n=>{const e=n.querySelector('.page-body')||n;e.scrollTop=0;});
  }
+}
+// First press must show just the confirmation; Escape must restore the icon without deleting anything.
+async function verifyMemoryConfirmation(page,tag){
+ const control=page.locator('#pane-memory .ibtn[data-k^="forget:"]').first();
+ const state=()=>control.evaluate(b=>{
+  const shown=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return s.visibility==='visible'&&s.display!=='none'&&Number(s.opacity)>0&&r.width>0&&r.height>0;};
+  return {armed:b.getAttribute('aria-pressed'),icon:shown(b.querySelector('.no')),caption:shown(b.querySelector('.yes'))};
+ });
+ await control.scrollIntoViewIfNeeded();
+ assert.deepEqual(await state(),{armed:'false',icon:true,caption:false});
+ await control.click();
+ assert.deepEqual(await state(),{armed:'true',icon:false,caption:true});
+ await page.screenshot({path:path.join(out,tag+'-memory-confirmation.png'),animations:'disabled'});
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.querySelector('#pane-memory .ibtn[data-k^="forget:"]')?.getAttribute('aria-pressed')==='false');
+ assert.deepEqual(await state(),{armed:'false',icon:true,caption:false});
+ record(tag+'-memory-confirmation',{errors:[]});
 }
 async function overlay(motion,width,height,dpr){
  const tag='overlay-'+motion+'-'+width+'x'+height;
@@ -104,6 +103,7 @@ try{
     await nav.scrollIntoViewIfNeeded();await nav.click();
     await page.waitForFunction(r=>!document.querySelector('#pane-'+r).hidden,route);
     await visual(page,tag+'-'+route,route);
+    if(route==='memory')await verifyMemoryConfirmation(page,tag);
     const keys=await page.locator('#pane-'+route+' [role=tab],#pane-'+route+' [data-k^=alec070-tab-]').evaluateAll(ns=>ns.map(n=>({id:n.id,key:n.dataset.k})).filter(n=>n.id||n.key));
     for(const {id,key} of keys){
      const tab=page.locator(id?'#'+id:'[data-k="'+key+'"]');
@@ -123,3 +123,4 @@ try{
 }
 assert.equal(failures.length,0,JSON.stringify(failures,null,2));
 console.log('Fine Edge acceptance: '+results.length+' checks passed');
+

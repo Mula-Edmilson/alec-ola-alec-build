@@ -57,4 +57,4 @@ replace(panel,"    if(q.has('alec-layout-test')){","    if(q.has('alec-layout-te
 append('showcase/panel/alec-theme.css',fs.readFileSync(path.join(here,'fine-polish.css'),'utf8'));
 for(const [file,s] of files)fs.writeFileSync(path.join(root,file),s);
 fs.mkdirSync(path.dirname(receipt),{recursive:true});
-fs.writeFileSync(receipt,JSON.stringify({revision:'ALEC_FINE_POLISH_V1',base:'ce4a0166c20e201e2e842383b37a4a7c5c0af95a',files:[...files].map(([file,s])=>({file,sha256:crypto.createHash('sha256').update(s).digest('hex')}))},null,2));
+fs.writeFileSync(receipt,JSON.stringify({revision:'ALEC_FINE_POLISH_V2',base:'ce4a0166c20e201e2e842383b37a4a7c5c0af95a',files:[...files].map(([file,s])=>({file,sha256:crypto.createHash('sha256').update(s).digest('hex')}))},null,2));

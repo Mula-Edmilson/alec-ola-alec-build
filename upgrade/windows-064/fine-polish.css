@@ -71,3 +71,18 @@
  #frame.alec-nav-expanded .side #head-quit{grid-template-columns:1fr;place-items:center;gap:0;padding:5px 1px}
  #frame.alec-nav-expanded .side #head-quit>span{display:none}
 }
+
+/* Preserve the independently scrollable content and stable, visible pagination footer. */
+#frame .pane.paged>.page-body{overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-color:#526b8c transparent}
+#frame .pane.paged>.pfoot{flex:none;position:relative;min-height:36px;max-height:40%;box-sizing:border-box}
+/* Row confirmations: the icon and its caption are mutually exclusive, including in compact mode. */
+#frame .pane .row-btns.icons{display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%}
+#frame .pane .row-btns .ibtn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px;max-width:100%;padding:4px 6px;margin:0;box-sizing:border-box;transition:none}
+#frame .pane .row-btns .ibtn>span{transition:none;overflow:visible}
+#frame .pane .row-btns .ibtn[aria-pressed=false]>.yes,#frame .pane .row-btns .ibtn[aria-pressed=true]>.no{display:none;visibility:hidden;opacity:0}
+#frame .pane .row-btns .ibtn[aria-pressed=false]>.no,#frame .pane .row-btns .ibtn[aria-pressed=true]>.yes{display:inline-flex;visibility:visible;opacity:1;max-width:100%}
+#frame .pane .row-btns .ibtn[aria-pressed=true]>.yes{white-space:normal;overflow-wrap:anywhere;padding:3px 5px;border-radius:4px}
+#frame .pane .row-btns:has(>.ibtn[aria-pressed=true])>.ibtn[aria-pressed=false]{display:none}
+#frame .pane .arm[aria-pressed=false]>.yes,#frame .pane .arm[aria-pressed=true]>.no{visibility:hidden;opacity:0}
+#frame .pane .arm[aria-pressed=true]>.yes,#frame .pane .arm[aria-pressed=false]>.no{visibility:visible;opacity:1;animation:none}
+
