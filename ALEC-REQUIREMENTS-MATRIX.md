@@ -302,3 +302,12 @@ Base `3a68047d66a0b4759396b7938bd8d0fe3b466e34`, rollback confirmado; não reint
 | --- | --- |
 | Regressão CI 50151585213 / job 154650413749 | Referências indefinidas resolvidas; falha remanescente de orçamento Lite 7278/6500. Orientação compacta prevê 6099/6500; orientações completas preservadas em Normal completo e Live. |
 | Provas | 14/14 testes locais e integração controlada passam; novo teste precoce do prefixo real no CI, sem alterar limite. Aceitação nativa pendente, nenhuma publicação. |
+
+### Remediação de navegador e MCP — 17/12/2026
+
+| Critério | Estado / evidência |
+| --- | --- |
+| Inventário MCP comum | Ferramenta Normal/Live consulta os dois gestores locais e apresenta o estado cacheado sem segredos; verificador controlado passa. Não migra credenciais nem funde os transportes. |
+| Fecho de aba Windows | Implementado no helper UIA com alvo único e verificação independente; fixture Edge real obrigatória no CI. Não certificada execução no Latitude. |
+| Gmail e GitHub | Contexto de descoberta e diagnósticos melhorados; ligação autenticada e listagem real da conta pendentes de validação com as credenciais do utilizador. |
+| Paridade Live | Mantidos limiares e autorização de cada ferramenta; nenhuma publicação. Testes locais 14/14 e verificador de inventário/recibo aprovados; compilação nativa pendente. |

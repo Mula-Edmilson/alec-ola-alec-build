@@ -60,6 +60,12 @@ jobs:
           node upgrade/windows-064/verify-location-assistance.mjs upstream roamies-upgrade-evidence/location-assistance-report.json
           node --check upstream/showcase/tauri/sidecar/sidekick.mjs
           node --check upstream/showcase/panel/panel.js
+      - name: Integrate common Live connection inventory and real native tab operations
+        run: |
+          node upgrade/windows-064/live-parity.mjs upstream roamies-upgrade-evidence/live-parity-receipt.json
+          node upgrade/windows-064/verify-live-parity.mjs upstream roamies-upgrade-evidence/live-parity-report.json
+          node --check upstream/showcase/tauri/sidecar/sidekick.mjs
+          node --check upstream/showcase/tauri/sidecar/tools.mjs
       - name: Verify both renderers and appearance persistence wiring
         run: node upgrade/windows-064/test-ui-polish.mjs upstream
       - name: Test exact lock repair policy
@@ -99,6 +105,7 @@ jobs:
         run: |
           rustfmt --edition 2021 --emit stdout --config skip_children=true upstream/showcase/tauri/src-tauri/src/main.rs >/dev/null
           rustfmt --edition 2021 --emit stdout --config skip_children=true upstream/showcase/tauri/src-tauri/src/voice.rs >/dev/null
+          rustfmt --edition 2021 --emit stdout --config skip_children=true upstream/showcase/tauri/src-tauri/hands-win/src/act.rs >/dev/null
       - name: Compile and package ALEC 1.0 isolated transformation host
         if: github.ref_name == 'alec-100-cognitive-intelligence'
         shell: pwsh
@@ -393,6 +400,8 @@ jobs:
           }
           & (Join-Path $dir 'roamies-hands.exe') --self-test
           if ($LASTEXITCODE) { throw 'Hands self-test failed' }
+          & node (Join-Path $env:GITHUB_WORKSPACE 'upgrade/windows-064/test-installed-browser-tabs.mjs') (Join-Path $dir 'roamies-hands.exe') (Join-Path $env:GITHUB_WORKSPACE 'upstream/showcase/tauri/agent-runtime') (Join-Path $env:GITHUB_WORKSPACE 'roamies-upgrade-evidence/browser-tab-native-report.json')
+          if ($LASTEXITCODE) { throw 'Native browser tab acceptance failed' }
           if ($env:GITHUB_REF_NAME -eq 'alec-100-cognitive-intelligence') {
             $qaOut = Join-Path $env:GITHUB_WORKSPACE 'candidate'
             New-Item -ItemType Directory -Force $qaOut | Out-Null
@@ -622,6 +631,7 @@ jobs:
           cp roamies-upgrade-evidence/fine-polish-receipt.json candidate/
           cp roamies-upgrade-evidence/location-assistance-receipt.json candidate/
           cp roamies-upgrade-evidence/location-assistance-report.json candidate/
+          cp roamies-upgrade-evidence/live-parity-receipt.json roamies-upgrade-evidence/live-parity-report.json roamies-upgrade-evidence/browser-tab-native-report.json candidate/
           cp roamies-upgrade-evidence/verified-package-lock.json candidate/
           printf 'Roamies base: %s\nRoamies target: %s\nApproved source generator: %s\nBuild commit: %s\n' 362645466349f4c520ad453d94a94c2481776c2f ce779ad68899a3ce0b17afbecf060a8f7885177e fc84dddc3d23362dea632bbd29a79b0509af81bf "$GITHUB_SHA" > candidate/SOURCE.txt
       - name: Retain internal candidate only after native acceptance passes
@@ -636,7 +646,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p roamies-upgrade-evidence/native-source
-          for f in showcase/tauri/src-tauri/Cargo.toml showcase/tauri/src-tauri/Cargo.lock showcase/tauri/src-tauri/tauri.conf.json showcase/tauri/src-tauri/src/main.rs showcase/tauri/src-tauri/src/voice.rs showcase/tauri/build.sh showcase/tauri/sidecar/bundle.sh showcase/panel/panel.js showcase/panel/alec-theme.css showcase/roamies/jarvis.js showcase/roamies/10-dither.js showcase/roamies/agent.js showcase/roamies/host.js showcase/roamies/ask-bar.js showcase/roamies/notch.js showcase/onboarding/onboarding.css showcase/tauri/sidecar/sidekick.mjs showcase/tauri/sidecar/alec-location-runtime.mjs showcase/tauri/sidecar/alec-live-assistance-runtime.mjs showcase/tauri/sidecar/alec-live-transport.mjs showcase/tauri/sidecar/alec-evolution-boundary.mjs; do
+          for f in showcase/tauri/src-tauri/Cargo.toml showcase/tauri/src-tauri/Cargo.lock showcase/tauri/src-tauri/tauri.conf.json showcase/tauri/src-tauri/src/main.rs showcase/tauri/src-tauri/src/voice.rs showcase/tauri/build.sh showcase/tauri/sidecar/bundle.sh showcase/panel/panel.js showcase/panel/alec-theme.css showcase/roamies/jarvis.js showcase/roamies/10-dither.js showcase/roamies/agent.js showcase/roamies/host.js showcase/roamies/ask-bar.js showcase/roamies/notch.js showcase/onboarding/onboarding.css showcase/tauri/sidecar/sidekick.mjs showcase/tauri/sidecar/alec-location-runtime.mjs showcase/tauri/sidecar/alec-live-assistance-runtime.mjs showcase/tauri/sidecar/alec-live-transport.mjs showcase/tauri/sidecar/alec-evolution-boundary.mjs showcase/tauri/sidecar/alec-live-parity-runtime.mjs showcase/tauri/sidecar/tools.mjs showcase/tauri/src-tauri/hands-win/src/act.rs; do
             if [ -f "upstream/$f" ]; then mkdir -p "roamies-upgrade-evidence/native-source/$(dirname "$f")"; cp "upstream/$f" "roamies-upgrade-evidence/native-source/$f"; fi
           done
           if [ -d candidate ]; then
