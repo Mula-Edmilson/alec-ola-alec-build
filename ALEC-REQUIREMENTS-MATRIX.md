@@ -247,3 +247,18 @@ Approved 6543467 archive CI complete; matching Worker deployed with all activati
 | Ask flutuante, cápsula e configuração inicial | Ajustes responsivos de disposição; prova visual nativa pendente. |
 
 O [workflow Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/workflows/alec-roamies-064-windows.yml) mantém o gerador de migração previamente aprovado intacto, aplica a correcção posterior ao adaptador de aceitação e preserva as verificações existentes. Substitui a revisão de renderer por `ALEC_ORB_DUAL_V1` e exige prova de ambos os Orbs. Sem release nem assinatura.
+
+
+### Pente fino da interface e da interacção — 17/12/2026
+
+Baseline: `ce4a0166c20e201e2e842383b37a4a7c5c0af95a`, [execução Windows 50034864346](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/50034864346). A aceitação física revelou regressões não captadas pela auditoria anterior.
+
+| Requisito | Estado de aceitação |
+|---|---|
+| Grande e Extra grande após Cursor, interrupção e alteração de preferência | Normalização única, cancelamento de morph obsoleto e restauro explícito. Teste local das funções geradas nos dois modos de animação aprovado; prova nativa pendente. |
+| Yes/No sem seguir o cursor | Âncora em coordenadas de ecrã, dimensões estáveis, protecção de callback duplicado, disposição em dois níveis se necessário. Teste de geometria local aprovado; clique e hit-test reais exigidos no Edge do Windows. |
+| Conversas, navegação, cartões, formulários, confirmação e conteúdo extenso | Corrigida excepção de renderização e revistos alinhamentos; auditoria adicional das 15 rotas, separadores, geometria entre contentores e escalas DPI, com capturas do início/fim. Resultado Windows pendente. |
+| Ambos os Orbs e cores individuais | Teste de renderer e persistência de aparência anterior continua obrigatório e passou localmente no código corrigido. |
+| Instalador e validação física | Compilação, instalação e restantes gates Windows obrigatórios; teste no Latitude e autorização do utilizador ainda pendentes. Não publicar release. |
+
+Evidência e comandos: [pente fino](upgrade/windows-064/FINE-POLISH.md). O relatório `fine-ui-visual/fine-report.json` e a captura das fontes exactas ficam no artefacto de diagnóstico incluindo em falha. Nenhum resultado pendente representa certificação concluída.

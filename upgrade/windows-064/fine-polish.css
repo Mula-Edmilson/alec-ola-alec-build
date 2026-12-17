@@ -1,0 +1,73 @@
+/* Fine polish: rail, confirmations, long text, content tracks and reduced viewport. */
+#frame .split{min-width:0}
+#frame .side{min-width:0}
+#frame .side .nav{align-items:stretch;min-width:0;width:100%;box-sizing:border-box;padding:0;scrollbar-gutter:auto}
+#frame .side .nav>li{width:100%;min-width:0;flex:0 0 auto;margin:0!important;padding:0!important}
+#frame .side .navi{position:relative;min-width:0;max-width:100%;overflow:hidden;min-height:35px;flex-shrink:0}
+#frame .side .navi .alec-icon{flex-shrink:0}
+#frame .side .navi .sr-only{position:absolute}
+#frame .side #head-quit{display:grid;grid-template-columns:18px minmax(0,1fr);min-width:0;max-width:100%;align-items:center;gap:6px;padding:5px;overflow:hidden}
+#frame .side #head-quit>svg{grid-area:1/1;display:block;width:16px;height:16px;flex:none}
+#frame .side #head-quit>span{grid-area:1/2;min-width:0;max-width:100%;padding:2px 3px;text-align:left;white-space:normal;overflow-wrap:normal}
+#frame .side #head-quit[aria-pressed=true]{background:#47252f;outline:1px solid #e2818e}
+#frame .head .readiness{min-height:0;align-items:center}
+#frame .head #head-model,#frame .head #head-accounts{min-height:24px;max-width:100%;overflow:hidden}
+#frame .head #head-model #model-name{min-width:0}
+#frame .pane:not([hidden]) .page-body{max-width:100%;box-sizing:border-box;min-width:0}
+#frame .pane .page-body>*{min-width:0;max-width:100%;box-sizing:border-box;flex:0 0 auto}
+#frame .pane .pfoot{flex:0 0 auto;max-width:100%;align-items:center;gap:6px}
+#frame .pane .pfoot-l{min-width:0;max-width:100%;flex:1 1 100px;flex-wrap:wrap;overflow-wrap:anywhere}
+#frame .pane .pager{flex:0 1 auto;max-width:100%;gap:6px;min-width:0}
+#frame .pane .pager .pnum{min-width:0;white-space:nowrap}
+#frame .pane .pager button{flex:none;min-width:27px}
+#frame .pane :is(.group,.acct,.feed,.alec-chat-message,.alec-history,.alec-dialog-actions,.setting,.ghead,.spread,.row-btns,.links,.keyform,.tabs,.picks,.alec070-tabs){min-width:0;max-width:100%;box-sizing:border-box}
+#frame .pane :is(.group,.acct,.feed,.alec-chat-message) :is(p,h2,h3,small,code,.meta,.label){overflow-wrap:anywhere;min-width:0;max-width:100%}
+#frame .pane .alec-chat-message p{white-space:pre-wrap;line-height:1.55;overflow-wrap:anywhere;margin:5px 0 0}
+#frame .pane .alec-chat-message{padding:12px}
+#frame .pane .alec-conversation-actions{display:flex;flex-wrap:wrap;gap:8px}
+#frame .pane .feed .list{min-width:0;max-width:100%}
+#frame .pane .feed .item .text{min-width:0;overflow-wrap:anywhere;white-space:normal}
+#frame .pane .setting>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#frame .pane .setting>:is(button,select,.field,.links,.row-btns,.picks){min-width:0;max-width:100%}
+#frame .pane .setting:has(>.links),#frame .pane .setting:has(>.row-btns):not(:has(>.row-btns.icons)){grid-template-columns:minmax(0,1fr);align-items:start}
+#frame .pane .chord,#frame .pane .chord .cap{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+#frame .pane .alec-bridge-root,#frame .pane .alec-bridge-check{min-width:0;max-width:100%;flex-wrap:wrap}
+#frame .pane .alec-trait label span{float:none;display:inline;white-space:normal}
+#frame .pane .alec-route-card{min-height:48px}
+#frame .pane .alec-route-card>span:not(.alec-icon){min-width:0;max-width:100%}
+#frame #pane-home .ask-box kbd{max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#frame #pane-home .alec-action-btn{min-height:36px}
+#frame .alec-dialog h2,#frame .alec-dialog p{overflow-wrap:anywhere}
+#frame .alec-dialog .alec-dialog-actions>*{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#frame .pane.enter > *,#frame .pane.enter .list>li{animation:none!important}
+@container (max-width:300px){
+ #frame .pane .setting:not(:has(>.switch)){grid-template-columns:minmax(0,1fr);align-items:start}
+ #frame .pane .ghead{flex-wrap:wrap;gap:6px}
+ #frame .pane .picks .chord{flex:0 1 auto}
+ #frame .pane .alec070-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #frame .pane .alec-orb-choices{gap:6px}
+}
+@media(max-width:559px){
+ #frame .side .nav{scrollbar-width:none}
+ #frame .side .nav::-webkit-scrollbar{width:0}
+ #frame .side .navi{min-height:34px;padding:5px 2px}
+ #frame .side #head-quit{grid-template-columns:1fr;place-items:center;gap:0;width:100%;padding:5px 1px;min-height:32px}
+ #frame .side #head-quit>svg{grid-area:1/1}
+ #frame .side #head-quit>span{display:none}
+ #frame.alec-nav-expanded .side .nav{scrollbar-width:thin}
+ #frame.alec-nav-expanded .side #head-quit{grid-template-columns:18px minmax(0,1fr);justify-items:start;padding:5px}
+ #frame.alec-nav-expanded .side #head-quit>span{display:block}
+}
+@media(max-width:345px){
+ #frame .head .readiness{flex-wrap:nowrap}
+ #frame #pane-home .ask-box kbd{display:none}
+ #frame .pane .pfoot-l{flex-basis:100%}
+}
+/* Only one confirmation caption is painted at a time, including during reduced-motion transitions. */
+#frame .side #head-quit>span{justify-self:stretch;transition:none}
+#frame .side #head-quit[aria-pressed=false]>.yes,#frame .side #head-quit[aria-pressed=true]>.no{visibility:hidden}
+#frame .side #head-quit[aria-pressed=true]>.yes{animation:none}
+@media(min-width:560px){
+ #frame.alec-nav-expanded .side #head-quit{grid-template-columns:1fr;place-items:center;gap:0;padding:5px 1px}
+ #frame.alec-nav-expanded .side #head-quit>span{display:none}
+}
