@@ -274,3 +274,16 @@ O [run 50055277426](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions
 | Confirmações da Memória | CSS garante estados mutuamente exclusivos do ícone e legenda; primeira pressão e Escape são verificados no Edge, sem apagar dados. Aceitação Windows pendente. |
 | Compilação, instalação nativa e testes no Latitude | Mantêm-se obrigatórios. Sem redução de critérios, sem release. |
 
+
+
+### Localização e Live mais prestativo — 17/12/2026
+
+Base `3a68047d66a0b4759396b7938bd8d0fe3b466e34`, rollback confirmado; não reintegrar ALEC Live Visual Intelligence. Ver [investigação e critérios](upgrade/windows-064/LOCATION-AND-LIVE-ASSISTANCE.md). Comparação de código com EricTechPro/jarvis `af7465f8`, sem copiar código de terceiros.
+
+| Critério | Estado / evidência |
+| --- | --- |
+| Localização no Normal e Live | Serviço Windows pontual, opção explícita de consentimento local persistente independente de comandos; precisão e data reais ou motivo de indisponibilidade. Consentimento, revogação, origem local e auditoria testados com provider controlado. Localização física ainda não verificada. |
+| Live e catálogo partilhado | Removida dependência do modo Lite Normal no Gemini Live, mantendo gates de disponibilidade; confirmação redundante removida só para adaptadores com confirmação própria. |
+| Diagnóstico / recuperação | Códigos de erro distintos, schema de argumentos opcionais normalizado antes de deduplicação; alternativas seguras, sem novas tentativas de mutação incerta. Limites e Trust Kernel preservados. |
+| Verificação local | Node 24 Linux, 14/14 testes, integração controlada Normal/Live/grant/revoke, zero confirmação extra para localização; adaptador exacto e sintaxe JS verificados nas fontes do artefacto 17157918600. |
+| Próximo passo | CI Windows com validação de API nativa, consentimento em Edge e regressões; teste físico no Latitude. Não publicar release. |

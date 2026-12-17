@@ -1,0 +1,40 @@
+// Controlled integration using the exact generated Normal/Live registry and panel trust boundary.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import fs from 'node:fs';
+const [root,out]=process.argv.slice(2);if(!root||!out)throw Error('Usage: verify-location-assistance.mjs <root> <report>');
+const side=path.resolve(root,'showcase/tauri/sidecar'),load=name=>import(pathToFileURL(path.join(side,name)).href);
+const {createLiveCore,createDirectLiveActions,createReliableRegistry}=await load('alec-live-transport.mjs');
+const {mediatePanelConfiguration}=await load('alec-evolution-boundary.mjs');
+const {createLocationService,WINDOWS_LOCATION_SCRIPT}=await load('alec-location-runtime.mjs');
+const schema={safeParse:a=>a&&typeof a==='object'&&Object.keys(a).length===0?{success:true,data:a}:{success:false}};
+let enabled=false,calls=0,confirms=0;
+const service=createLocationService({enabled:()=>enabled,local:()=>true,audit:()=>{},provider:async()=>{calls++;return {latitude:12.5,longitude:45,accuracyMeters:75,timestamp:Date.now()};}});
+const raw=[{name:'alec_current_location',description:'location',rawInputSchema:{type:'object',properties:{},additionalProperties:false},parameters:schema,execute:(_,ctx)=>service.read(ctx.signal)}];
+const registry=createReliableRegistry({registry:()=>raw,available:()=>true});
+const core=createLiveCore({registry:()=>registry.tools(),nativePolicy:true,available:()=>true,actionsAllowed:()=>false,confirm:async()=>{confirms++;return false;},schema:t=>t.rawInputSchema});
+const live=createDirectLiveActions({core,authorize:()=>true,requireUserInput:true});
+const context={signal:new AbortController().signal,toolCallId:'normal'};
+assert.equal((await registry.tools()[0].execute({},context)).reason,'location_not_enabled');assert.equal(calls,0);
+let audit=[];
+assert.throws(()=>mediatePanelConfiguration({message:{type:'alec_location_consent',enabled:true},local:false,authorized:()=>true,audit:()=>{},operation:()=>{enabled=true;}}));
+mediatePanelConfiguration({message:{type:'alec_location_consent',enabled:true},local:true,authorized:()=>true,audit:e=>audit.push(e.outcome),operation:()=>{enabled=true;}});
+assert.deepEqual(audit,['started','recorded']);
+assert.equal((await registry.tools()[0].execute({},{signal:new AbortController().signal,toolCallId:'normal2'})).available,true);
+live.beginObjective();const result=await live.call({id:'loc-1',name:'alec_current_location',args:{}});
+assert.match(JSON.stringify(result),/"latitude":12.5|\\"latitude\\":12.5/);assert.equal(calls,2);assert.equal(confirms,0);
+mediatePanelConfiguration({message:{type:'alec_location_consent',enabled:false},local:true,authorized:()=>false,audit:()=>{throw Error('offline');},operation:()=>{enabled=false;service.revoke();}});
+live.beginObjective();const denied=await live.call({id:'loc-2',name:'alec_current_location',args:{}});assert.match(JSON.stringify(denied),/location_not_enabled/);assert.equal(calls,2);live.close();
+let nativeApi='not_run_non_windows';
+if(process.platform==='win32'){
+ const exe=path.win32.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+ const encoded=Buffer.from(WINDOWS_LOCATION_SCRIPT,'utf8').toString('base64');
+ // Validate the exact script syntax and the real Framework API without acquiring the CI machine's position.
+ const script="$ErrorActionPreference='Stop'; [void][ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+encoded+"'))); Add-Type -AssemblyName System.Device; if (-not [System.Device.Location.GeoCoordinateWatcher].GetMethod('TryStart')) { throw 'location API unavailable' }; Write-Output 'location_api_ready'";
+ const output=execFileSync(exe,['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8',windowsHide:true,timeout:15000});
+ assert.match(output,/location_api_ready/);nativeApi='script_and_api_verified_without_location_request';
+}
+fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,JSON.stringify({normal:'pass',live:'pass',consent:'pass',revocation:'pass',extraConfirmationCount:confirms,provider:'controlled fixture',nativeApi,physicalLocation:'not tested'},null,2)+'\n');
+console.log('Location normal/live policy integration passed; physical location not acquired');

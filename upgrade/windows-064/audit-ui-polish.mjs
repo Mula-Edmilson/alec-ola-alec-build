@@ -69,6 +69,12 @@ try{
     await audit(page,tag+'-'+route+'-'+tab);
    }
   }
+  await page.locator('#nav-general').evaluate(n=>n.click());
+  const location=page.locator('[data-k="alec-location-consent"]');
+  assert.equal(await location.getAttribute('aria-checked'),'false');
+  await location.click();await page.waitForFunction(()=>document.querySelector('[data-k="alec-location-consent"]')?.getAttribute('aria-checked')==='true');
+  await audit(page,tag+'-location-consent');
+  await location.click();await page.waitForFunction(()=>document.querySelector('[data-k="alec-location-consent"]')?.getAttribute('aria-checked')==='false');
   await page.locator('#nav-settings').evaluate(n=>n.click());
   await page.locator('[data-k="alec-folder-pending-approve"]').evaluate(n=>n.click());
   await page.waitForSelector('#alec-confirm-dialog[open]');
@@ -103,3 +109,4 @@ try{
 }
 assert.equal(failures.length,0,JSON.stringify(failures,null,2));
 console.log('Edge visual audit: '+evidence.length+' screen and state captures passed');
+
