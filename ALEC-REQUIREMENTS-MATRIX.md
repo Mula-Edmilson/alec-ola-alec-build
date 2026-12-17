@@ -287,3 +287,11 @@ Base `3a68047d66a0b4759396b7938bd8d0fe3b466e34`, rollback confirmado; não reint
 | Diagnóstico / recuperação | Códigos de erro distintos, schema de argumentos opcionais normalizado antes de deduplicação; alternativas seguras, sem novas tentativas de mutação incerta. Limites e Trust Kernel preservados. |
 | Verificação local | Node 24 Linux, 14/14 testes, integração controlada Normal/Live/grant/revoke, zero confirmação extra para localização; adaptador exacto e sintaxe JS verificados nas fontes do artefacto 17157918600. |
 | Próximo passo | CI Windows com validação de API nativa, consentimento em Edge e regressões; teste físico no Latitude. Não publicar release. |
+
+### Regressão e prova de encaminhamento comum — 17/12/2026
+
+| Critério | Estado / evidência |
+| --- | --- |
+| Falha no CI 50148135769 / job 154638213482 | Causa comum: quatro suites falham na avaliação isolada do prompt. Literais gerados eliminam as referências livres; VM Normal/Lite passa localmente. Regresso integral pendente no Windows. |
+| Autorização de comandos Normal/Live | Prova controlada com as funções integradas: mesmo objecto de ferramenta, autorização nativa concedida/negada, zero confirmação adicional Live, auditoria preservada. 14/14 testes independentes. |
+| Limites e excepções | Revisão específica de stage/close, verificação de escrita, Trust Kernel, limites de objectivo e cancelamento preservados. Não certificada equivalência integral com Jarvis nem execução física Windows. |
