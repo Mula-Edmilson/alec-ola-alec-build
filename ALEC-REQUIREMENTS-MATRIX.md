@@ -235,3 +235,15 @@ Approved 6543467 archive CI complete; matching Worker deployed with all activati
 | Reconciliação de fonte e 109 ficheiros de regressão | Aprovado no [run 49884189995](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/runs/49884189995), commit `fc84dddc3d23362dea632bbd29a79b0509af81bf`, artefacto 17040047078. Sintaxe Rust não equivale a compilação. |
 | Compilação x64 da integração 0.1.64, instalação interna, verificação do painel, integridade, migração/restauro e reinício | Pipeline isolado [alec-roamies-064-windows.yml](.github/workflows/alec-roamies-064-windows.yml) preparado; aguarda resultado real. Provas e critérios em [upgrade/windows-064/README.md](upgrade/windows-064/README.md). Não usar a compilação antiga 0.1.51 como evidência desta migração. |
 | Aceitação física dos cenários Normal/Live, OAuth Gmail, hardware e actualização assinada | Pendente; testes no runner não substituem as provas do Latitude nem autorizam release. |
+
+
+### Correcção de aparência e interface (17/12/2026)
+
+| Requisito | Estado de aceitação |
+|---|---|
+| Orb original mantido + Orb giroscópico seleccionável | Implementação e teste local de ambos os renderizadores sobre o código exacto extraído do candidato anterior; aceitação Windows pendente. |
+| Cores independentes, tamanhos Grande/Extra grande, preferências persistentes | Normalização, ligação à configuração e renderização testadas localmente; mudança e persistência no Windows por verificar. |
+| Painel de 15 rotas, formulários, cabeçalho, navegação e confirmação | Novo contrato responsivo e auditoria Edge com capturas por rota e separador; revisão visual e aceitação Windows pendentes. |
+| Ask flutuante, cápsula e configuração inicial | Ajustes responsivos de disposição; prova visual nativa pendente. |
+
+O [workflow Windows](https://github.com/Mula-Edmilson/alec-ola-alec-build/actions/workflows/alec-roamies-064-windows.yml) mantém o gerador de migração previamente aprovado intacto, aplica a correcção posterior ao adaptador de aceitação e preserva as verificações existentes. Substitui a revisão de renderer por `ALEC_ORB_DUAL_V1` e exige prova de ambos os Orbs. Sem release nem assinatura.

@@ -40,11 +40,11 @@ try{
  for(let i=0;i<45;i++){
   const r=await call('Runtime.evaluate',{expression,returnByValue:true});
   report=r.result?.value;
-  if(report?.ready&&report.revision==='ALEC_ORB_GYROSCOPE_V064'&&report.lit>100&&report.blue>50&&report.visible==='1')break;
+  if(report?.ready&&report.revision==='ALEC_ORB_DUAL_V1'&&report.lit>100&&report.blue>50&&report.visible==='1')break;
   await sleep(1000);
  }
  console.log(JSON.stringify(report,null,2));
- assert.ok(report?.ready&&report.revision==='ALEC_ORB_GYROSCOPE_V064','Wrong or absent native renderer');
+ assert.ok(report?.ready&&report.revision==='ALEC_ORB_DUAL_V1','Wrong or absent native renderer');
  assert.ok(report.lit>100&&report.blue>50&&report.visible==='1','Installed orb did not render visibly');
  assert.ok(report.compose&&report.homeComposer&&report.listen&&report.tabs===15&&report.windowWidth>=240&&report.windowWidth<=640&&report.windowHeight>=240&&report.windowHeight<=640,'Dashboard controls or tabs missing');
  const screenshot=await call('Page.captureScreenshot',{format:'png',fromSurface:true});
@@ -52,5 +52,24 @@ try{
  assert.ok(png.length>8000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'Actual screenshot unavailable');
  fs.mkdirSync(path.dirname(dest),{recursive:true});
  fs.writeFileSync(dest,png);fs.writeFileSync(path.join(path.dirname(dest),'ALEC-visual-check.json'),JSON.stringify(report,null,2));
- console.log('Installed ALEC dashboard visual check passed');
+ // Capture each actual installed pane, not only the Home canvas. No actions are approved.
+ const routes=['home','memory','abilities','model','appearance','speaking','listening','shortcuts','general','conversations','vision','remote','settings','about','whatsnew'];
+ const routeDir=path.join(path.dirname(dest),'installed-ui');fs.mkdirSync(routeDir,{recursive:true});
+ const routeReport=[];
+ try {
+   for(const route of routes){
+     const result=await call('Runtime.evaluate',{expression:`document.getElementById('nav-${route}').click(); true`,returnByValue:true});
+     assert.ok(result.result?.value,'Navigation failed '+route);
+     await sleep(350);
+     const measured=await call('Runtime.evaluate',{expression:`(()=>{const p=document.querySelector('.pane:not([hidden])'),h=document.querySelector('.head');return {pane:p?.id,width:p?.clientWidth,height:p?.clientHeight,headHeight:h?.clientHeight}})()`,returnByValue:true});
+     const layout=measured.result?.value;
+     assert.ok(layout?.pane==='pane-'+route&&layout.width>0&&layout.height>0,'Installed route not visible '+route);
+     const image=await call('Page.captureScreenshot',{format:'png',fromSurface:true});
+     fs.writeFileSync(path.join(routeDir,route+'.png'),Buffer.from(image.data,'base64'));routeReport.push({route,...layout});
+   }
+ }finally{
+   await call('Runtime.evaluate',{expression:"document.getElementById('nav-home').click()",returnByValue:true});
+   fs.writeFileSync(path.join(routeDir,'report.json'),JSON.stringify(routeReport,null,2));
+ }
+ console.log('Installed ALEC dashboard and '+routeReport.length+' routes captured');
 }finally{ws.close();}

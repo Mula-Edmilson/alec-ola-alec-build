@@ -46,6 +46,10 @@ jobs:
         run: node --test upgrade/windows-064/native-acceptance.test.mjs
       - name: Adapt only the test-mode native visual receipt to the migrated UI
         run: node upgrade/windows-064/native-acceptance.mjs upstream roamies-upgrade-evidence/native-acceptance-source.json
+      - name: Apply dual Orb and responsive UI polish to exact generated sources
+        run: node upgrade/windows-064/ui-polish.mjs upstream roamies-upgrade-evidence/ui-polish-receipt.json
+      - name: Verify both renderers and appearance persistence wiring
+        run: node upgrade/windows-064/test-ui-polish.mjs upstream
       - name: Test exact lock repair policy
         run: node --test upgrade/roamies-0.1.64/repair-lock.test.mjs
       - name: Prepare missing pinned MCP transitive dependencies
@@ -137,6 +141,8 @@ jobs:
           cp desktop-redesign/native/agent-runtime-package.json upstream/showcase/tauri/agent-runtime/package.json
           npm install --prefix upstream/showcase/tauri/agent-runtime --omit=dev --ignore-scripts --no-audit --no-fund
           node -e "for(const n of ['playwright','playwright-core'])if(require('./upstream/showcase/tauri/agent-runtime/node_modules/'+n+'/package.json').version!=='1.65.1')process.exit(1)"
+      - name: Audit all 15 routes, tabs, confirmation, appearance and setup at three Windows sizes
+        run: node upgrade/windows-064/audit-ui-polish.mjs upstream roamies-upgrade-evidence/ui-visual
       - name: Verify the bundled Playwright MCP using the Windows browser profile with an isolated browser context
         if: github.ref_name == 'alec-100-cognitive-intelligence'
         shell: pwsh
@@ -471,7 +477,7 @@ jobs:
               throw 'Installed native dashboard did not report a visible orb and all fifteen navigation entries'
             }
             $report = Get-Content $reportPath -Raw | ConvertFrom-Json
-            if ($report.revision -ne 'ALEC_ORB_GYROSCOPE_V064' -or $report.lit -le 100 -or $report.blue -le 50 -or $report.coreLit -lt 100 -or $report.motionPixels -lt 50 -or $report.voicePixels -lt 50 -or -not $report.visible -or -not $report.navigationVerified -or -not $report.compose -or -not $report.homeComposer -or -not $report.listen -or $report.tabs -ne 15 -or $report.windowWidth -lt 240 -or $report.windowWidth -gt 640 -or $report.windowHeight -lt 240 -or $report.windowHeight -gt 640) { throw 'Installed dashboard failed required runtime visual assertions' }
+            if (-not $report.variantsVerified -or $report.revision -ne 'ALEC_ORB_DUAL_V1' -or $report.lit -le 100 -or $report.blue -le 50 -or $report.coreLit -lt 100 -or $report.motionPixels -lt 50 -or $report.voicePixels -lt 50 -or -not $report.visible -or -not $report.navigationVerified -or -not $report.compose -or -not $report.homeComposer -or -not $report.listen -or $report.tabs -ne 15 -or $report.windowWidth -lt 240 -or $report.windowWidth -gt 640 -or $report.windowHeight -lt 240 -or $report.windowHeight -gt 640) { throw 'Installed dashboard failed required runtime visual assertions' }
             $visualOut = Join-Path $env:GITHUB_WORKSPACE 'candidate'
             New-Item -ItemType Directory -Force $visualOut | Out-Null
             Copy-Item $reportPath (Join-Path $visualOut 'ALEC-native-visual-report.json')
@@ -524,7 +530,7 @@ jobs:
               }
               if (!(Test-Path -LiteralPath $nativeReceipt) -or $second.HasExited) { throw 'Restart did not produce fresh native visual receipt' }
               $restartedReport = Get-Content -LiteralPath $nativeReceipt -Raw | ConvertFrom-Json
-              if ($restartedReport.revision -ne 'ALEC_ORB_GYROSCOPE_V064' -or -not $restartedReport.visible -or $restartedReport.tabs -ne 15 -or -not $restartedReport.navigationVerified -or -not $restartedReport.homeComposer) { throw 'Restarted Desktop visual receipt failed' }
+              if (-not $restartedReport.variantsVerified -or $restartedReport.revision -ne 'ALEC_ORB_DUAL_V1' -or -not $restartedReport.visible -or $restartedReport.tabs -ne 15 -or -not $restartedReport.navigationVerified -or -not $restartedReport.homeComposer) { throw 'Restarted Desktop visual receipt failed' }
               & node $migration restart $data $receipt
               if ($LASTEXITCODE -ne 0) { throw 'Restart did not preserve upgraded profile' }
               Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'ALEC-installed-profile-upgrade.json') -Destination (Join-Path $env:GITHUB_WORKSPACE 'candidate')
@@ -595,6 +601,7 @@ jobs:
           cp upstream/LICENSE candidate/LICENSE
           cp roamies-upgrade-evidence/migration-report.json candidate/
           cp roamies-upgrade-evidence/native-acceptance-source.json candidate/
+          cp roamies-upgrade-evidence/ui-polish-receipt.json candidate/
           cp roamies-upgrade-evidence/verified-package-lock.json candidate/
           printf 'Roamies base: %s\nRoamies target: %s\nApproved source generator: %s\nBuild commit: %s\n' 362645466349f4c520ad453d94a94c2481776c2f ce779ad68899a3ce0b17afbecf060a8f7885177e fc84dddc3d23362dea632bbd29a79b0509af81bf "$GITHUB_SHA" > candidate/SOURCE.txt
       - name: Retain internal candidate only after native acceptance passes
@@ -609,7 +616,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p roamies-upgrade-evidence/native-source
-          for f in showcase/tauri/src-tauri/Cargo.toml showcase/tauri/src-tauri/Cargo.lock showcase/tauri/src-tauri/tauri.conf.json showcase/tauri/src-tauri/src/main.rs showcase/tauri/src-tauri/src/voice.rs showcase/tauri/build.sh showcase/tauri/sidecar/bundle.sh showcase/panel/panel.js showcase/tauri/sidecar/sidekick.mjs; do
+          for f in showcase/tauri/src-tauri/Cargo.toml showcase/tauri/src-tauri/Cargo.lock showcase/tauri/src-tauri/tauri.conf.json showcase/tauri/src-tauri/src/main.rs showcase/tauri/src-tauri/src/voice.rs showcase/tauri/build.sh showcase/tauri/sidecar/bundle.sh showcase/panel/panel.js showcase/panel/alec-theme.css showcase/roamies/jarvis.js showcase/roamies/10-dither.js showcase/roamies/host.js showcase/roamies/ask-bar.js showcase/roamies/notch.js showcase/onboarding/onboarding.css showcase/tauri/sidecar/sidekick.mjs; do
             if [ -f "upstream/$f" ]; then mkdir -p "roamies-upgrade-evidence/native-source/$(dirname "$f")"; cp "upstream/$f" "roamies-upgrade-evidence/native-source/$f"; fi
           done
           if [ -d candidate ]; then
